@@ -1,8 +1,8 @@
 //! WebAssembly bindings: the browser build and the test suite run the same Rust engine as the
 //! desktop app. Every function exchanges JSON text, which the page parses once.
 
-use dbflow_core::analysis::Progress;
-use dbflow_core::pipeline::InputFile;
+use db2e_core::analysis::Progress;
+use db2e_core::pipeline::InputFile;
 use serde_json::{json, Value};
 use wasm_bindgen::prelude::*;
 
@@ -21,13 +21,13 @@ fn parse(s: &str) -> Value {
 /// expands when unzipped). Returns `{"ok": null}` or `{"err": "..."}`.
 #[wasm_bindgen]
 pub fn check_workbook(name: &str, bytes: &[u8]) -> String {
-    wrap(dbflow_core::spreadsheet::check_workbook(name, bytes).map(|_| Value::Null))
+    wrap(db2e_core::spreadsheet::check_workbook(name, bytes).map(|_| Value::Null))
 }
 
 /// Call any engine method with JSON arguments; returns `{"ok": ...}` or `{"err": "..."}`.
 #[wasm_bindgen]
 pub fn call(method: &str, args_json: &str) -> String {
-    wrap(dbflow_core::call(method, parse(args_json)))
+    wrap(db2e_core::call(method, parse(args_json)))
 }
 
 fn progress_fn(cb: &js_sys::Function) -> impl Fn(Progress) + '_ {
@@ -63,7 +63,7 @@ pub fn prepare(
     let ops: Vec<String> = serde_json::from_str(ops_json).unwrap_or_default();
     let cb = progress_fn(progress);
     let never = || false;
-    let (id, naming) = dbflow_core::session::prepare(files, ops, parse(options_json), &cb, &never);
+    let (id, naming) = db2e_core::session::prepare(files, ops, parse(options_json), &cb, &never);
     json!({ "session": id, "naming": naming }).to_string()
 }
 
@@ -77,7 +77,7 @@ pub fn finish(session: f64, answers_json: &str, namer_error: &str, progress: &js
         Some(namer_error.to_string())
     };
     let cb = progress_fn(progress);
-    match dbflow_core::session::finish(session as u64, answers, err, &cb) {
+    match db2e_core::session::finish(session as u64, answers, err, &cb) {
         Ok(result) => format!("{{\"ok\":{result}}}"),
         Err(e) => json!({ "err": e }).to_string(),
     }
@@ -85,31 +85,31 @@ pub fn finish(session: f64, answers_json: &str, namer_error: &str, progress: &js
 
 #[wasm_bindgen]
 pub fn discard(session: f64) {
-    dbflow_core::session::discard(session as u64);
+    db2e_core::session::discard(session as u64);
 }
 
 /// Decode a file's bytes (BOM / UTF-16 / UTF-8 / Windows-1252) and parse it as CSV.
 #[wasm_bindgen]
 pub fn parse_csv_bytes(bytes: &[u8], options_json: &str) -> String {
-    let (text, _) = dbflow_core::encoding::decode_bytes(bytes);
-    wrap(dbflow_core::call("csv.parse", json!([text, parse(options_json)])))
+    let (text, _) = db2e_core::encoding::decode_bytes(bytes);
+    wrap(db2e_core::call("csv.parse", json!([text, parse(options_json)])))
 }
 
 #[wasm_bindgen]
 pub fn decode_bytes(bytes: &[u8]) -> String {
-    let (text, enc) = dbflow_core::encoding::decode_bytes(bytes);
+    let (text, enc) = db2e_core::encoding::decode_bytes(bytes);
     json!({ "text": text, "encoding": enc.label() }).to_string()
 }
 
 #[wasm_bindgen]
 pub fn detect_encoding(bytes: &[u8]) -> String {
-    dbflow_core::encoding::detect_encoding(bytes).label().to_string()
+    db2e_core::encoding::detect_encoding(bytes).label().to_string()
 }
 
 /// Workbook to one CSV per visible sheet: `{"ok": {"files": [{name, text}], "notes": [...]}}`.
 #[wasm_bindgen]
 pub fn spreadsheet_to_csv(name: &str, bytes: &[u8]) -> String {
-    wrap(dbflow_core::spreadsheet::spreadsheet_to_csv(name, bytes).map(|c| {
+    wrap(db2e_core::spreadsheet::spreadsheet_to_csv(name, bytes).map(|c| {
         json!({
             "files": c.files.into_iter().map(|(n, b)| json!({"name": n, "text": String::from_utf8_lossy(&b)})).collect::<Vec<_>>(),
             "notes": c.notes,
@@ -119,5 +119,5 @@ pub fn spreadsheet_to_csv(name: &str, bytes: &[u8]) -> String {
 
 #[wasm_bindgen]
 pub fn is_spreadsheet(name: &str, bytes: &[u8]) -> bool {
-    dbflow_core::spreadsheet::is_spreadsheet(name, bytes)
+    db2e_core::spreadsheet::is_spreadsheet(name, bytes)
 }

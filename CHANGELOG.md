@@ -1,11 +1,22 @@
 # Changelog
 
-All notable changes to DBFlow are documented in this file.
+All notable changes to DB2E are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+### Changed
+
+- The project is renamed from DBFlow to **DB2E** and now lives at `monks-lab/db2e`. The name is replaced everywhere:
+  the app and installer names (`DB2E_<version>_…`), the window title, the Rust crates (`db2e-core`, `db2e-wasm`, the
+  `db2e` app and its `db2e_lib` library), the WebAssembly files (`db2e_wasm.*`), the Android package and application ID
+  (`com.miskatul.db2e`), the desktop app identifier, the status-bar notification icon (`ic_stat_db2e`), the saved
+  settings keys (`db2e.theme` and the others), the generated file names, the docs, the download page and every link.
+- Android: because the application ID changed, Android treats this as a different app. Install it next to the old
+  DBFlow app (or uninstall that one first); it does not update it in place. On desktop, saved preferences from the old
+  name (theme, naming choice, palette width) start from their defaults once.
 
 ## [7.0.0] - 2026-11-26
 
@@ -14,7 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Toasts and system notifications now have separate jobs. Toasts (shadcn's Sonner, on desktop and Android) answer
   what you just did: a pipeline built from a request (with **Undo**), a file that could not be read, a check that
   stopped a run. The same message replaces itself instead of stacking, and at most three show at once. System
-  notifications are only for a run that finishes or fails while you are away from DBFlow (another app, minimised,
+  notifications are only for a run that finishes or fails while you are away from DB2E (another app, minimised,
   phone in the background). A run that finishes while you are looking is a toast; one in another workspace names that
   workspace and offers **View** (Android) or **View results** (desktop). Errors are no longer shown twice, and a run
   you cancel raises nothing.
@@ -25,7 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Android: notifications show the DBFlow logo. The status-bar icon is a white silhouette of the logo and the
+- Android: notifications show the DB2E logo. The status-bar icon is a white silhouette of the logo and the
   notification carries the full-colour logo; before, Android fell back to a generic "i" icon.
 - Android: focusing the request field no longer draws a black rectangle inside it.
 - Android: the "nothing to run" message no longer mentions goals, which were removed in 6.7.3.
@@ -104,7 +115,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **Android: processing always failed with "unknown error".** Android's WebView cannot pass a binary request body to the app, so the file upload reached the engine as JSON and was rejected. On Android the app now sends each file as base64 text, which the engine decodes (it also accepts a byte array). Errors from the app engine now show their own text instead of "unknown error".
-- **Android app icon.** The Android app showed Tauri's default icon; it now uses the DBFlow logo at every screen density. CI now fails if the Android project's launcher icons differ from the ones generated in `src-tauri/icons/android`.
+- **Android app icon.** The Android app showed Tauri's default icon; it now uses the DB2E logo at every screen density. CI now fails if the Android project's launcher icons differ from the ones generated in `src-tauri/icons/android`.
 - **Download page.** Simpler: the app's name and one line about it, the download box, install help for the chosen system (now including Android), and the file list with checksums folded away. The feature list and screenshot are gone.
 - **Release workflow.** The release's CI check now receives the Android signing secrets, the draft release is addressed by id (a draft has no tag yet), and the tag is created on the commit that was built.
 
@@ -139,7 +150,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **Settings:** AI table names (off by default on a phone, where the model is slow), dark theme, and Reset everything.
   - **Tablets:** content keeps a readable width, and sheets open as centred dialogs.
   - **Navigation:** Android's back button moves back through the screens. In a browser, `?ui=mobile` shows this interface.
-- **Android app.** Each release now includes `DBFlow_<version>_android_arm64.apk` (Android 7 or newer, 64-bit ARM). It runs the same Rust engine as the desktop app, entirely on the phone. The download page has an Android tab and picks it on Android phones. The release workflow builds and signs the APK and attaches it to the release; signing uses the repository secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`.
+- **Android app.** Each release now includes `DB2E_<version>_android_arm64.apk` (Android 7 or newer, 64-bit ARM). It runs the same Rust engine as the desktop app, entirely on the phone. The download page has an Android tab and picks it on Android phones. The release workflow builds and signs the APK and attaches it to the release; signing uses the repository secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`.
 
 ### Changed — build and release
 - **Every release contains the desktop and Android apps, published together.**
@@ -188,7 +199,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - **AI naming switch.** The toolbar's *AI names / Key names* button (shared by every workspace, remembered on this machine) turns the on-device naming model off. New relations are then named from their key columns by rule (`region_code` → "Region", `order_id, line_no` → "Order Line"), marked *from key* on the Output page and renamable as before. Runs skip the model entirely, which makes them much faster. Engine option `namingMode: "rules"`.
 - **Parallel multi-file analysis.** In the desktop app the files of a run are analysed at the same time, one thread per file (largest first), within a memory budget (half of the available memory by default; `memoryBudgetMb`, `maxParallelFiles`). Progress is merged into one bar and cancelling stops every file. Results are identical to a one-thread run (tested). The desktop app keeps one CPU core free for its window.
-- A deterministic demonstration dataset generator: `cargo run --release -p dbflow-core --example demo_data -- <dir>` writes nine related retail tables of 99 columns each (999 to 99,999 rows; 431,991 rows and 891 columns in all). `examples/bench` now reports peak memory and can save the result (`DBFLOW_BENCH_OUT`).
+- A deterministic demonstration dataset generator: `cargo run --release -p db2e-core --example demo_data -- <dir>` writes nine related retail tables of 99 columns each (999 to 99,999 rows; 431,991 rows and 891 columns in all). `examples/bench` now reports peak memory and can save the result (`DB2E_BENCH_OUT`).
 - `bun run audit:design` (the script was documented but not registered).
 
 ### Changed — scalability
@@ -216,9 +227,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [6.0.0] - 2026-11-14
 
 ### Changed — the engine is now Rust
-- **Every parser and algorithm moved from TypeScript to Rust** (`crates/dbflow-core`): CSV parsing (delimiter sniffing, quotes, encodings), spreadsheet reading (calamine), cleaning, atomicity and type profiling, the column classifier, functional-dependency mining, key selection, closures and canonical cover, 1NF/2NF/3NF/BCNF, the chase, dependency preservation and the re-join check, cross-file foreign keys, schema assembly, the Mermaid/Chen/Barker/UML diagram builders, SQL DDL in every dialect, normalized-data export and all reports. React keeps only the UI.
+- **Every parser and algorithm moved from TypeScript to Rust** (`crates/db2e-core`): CSV parsing (delimiter sniffing, quotes, encodings), spreadsheet reading (calamine), cleaning, atomicity and type profiling, the column classifier, functional-dependency mining, key selection, closures and canonical cover, 1NF/2NF/3NF/BCNF, the chase, dependency preservation and the re-join check, cross-file foreign keys, schema assembly, the Mermaid/Chen/Barker/UML diagram builders, SQL DDL in every dialect, normalized-data export and all reports. React keeps only the UI.
 - **Native in the desktop app.** Runs execute on a background thread of the app process through Tauri commands (`engine_upload`, `engine_prepare`, `engine_finish`, `engine_cancel`), with progress streamed over a channel and cancellation by flag. Per-column and per-relation work runs on all CPU cores.
-- **WebAssembly everywhere else.** The same crate is compiled to WebAssembly (`crates/dbflow-wasm`, built by `bun run build:engine`) for browser development, the Web Worker fallback, the CLI and the test suite, so every runtime uses one implementation.
+- **WebAssembly everywhere else.** The same crate is compiled to WebAssembly (`crates/db2e-wasm`, built by `bun run build:engine`) for browser development, the Web Worker fallback, the CLI and the test suite, so every runtime uses one implementation.
 - **Faster.** On a 150 000-row, 10-column file with all 19 operations, a full run takes 2.8 s natively and 4.4 s as WebAssembly, against 6.5 s for the TypeScript engine of 5.0.0. Results are the same: the 671 existing tests, golden snapshots included, pass unchanged against the Rust engine, and the generated files match 5.0.0 except for time stamps and JSON key order.
 - The TypeScript modules under `src/services` keep their APIs as thin wrappers over the engine (`engine('nf.findKeys', …)`); a JSON dispatcher (`api.rs`) exposes every engine function to both WebAssembly and Tauri (`engine_call`).
 - Spreadsheets are read by the Rust engine. SheetJS remains only as a fallback for formats it cannot decode (`.xlsb` short-cell records, BIFF2-5 `.xls`, SpreadsheetML 2003 `.xml`, flat `.fods`).
@@ -226,7 +237,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Build
 - New prerequisites for building from source: the `wasm32-unknown-unknown` Rust target and `wasm-bindgen-cli` 0.2.130. `bun run dev`, `bun run build` and `bun run test` build the engine first; `bun run test:rust` runs the Rust tests.
-- The Rust code is a Cargo workspace at the repository root (`crates/dbflow-core`, `crates/dbflow-wasm`, `src-tauri`); CI runs `cargo fmt`, `clippy` and `cargo test` for the whole workspace and builds the WebAssembly engine before the frontend checks.
+- The Rust code is a Cargo workspace at the repository root (`crates/db2e-core`, `crates/db2e-wasm`, `src-tauri`); CI runs `cargo fmt`, `clippy` and `cargo test` for the whole workspace and builds the WebAssembly engine before the frontend checks.
 - Minimum Rust version is 1.80.
 
 ## [5.0.0] - 2026-11-14
@@ -240,8 +251,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [4.5.0] - 2026-11-14
 
 ### Changed
-- The software is renamed from NormaFlow to **DBFlow**: app name, window title, package and crate names, bundle identifier, repository links, documentation and the download page. The logo and all behaviour are unchanged.
-- Browser storage keys and the workflow snapshot format id use the `dbflow` prefix now; settings and saved results stored under the old `normaflow` keys are not carried over.
+- The software is renamed from NormaFlow to **DB2E**: app name, window title, package and crate names, bundle identifier, repository links, documentation and the download page. The logo and all behaviour are unchanged.
+- Browser storage keys and the workflow snapshot format id use the `db2e` prefix now; settings and saved results stored under the old `normaflow` keys are not carried over.
 
 ## [4.0.0] - 2026-11-13
 
@@ -258,7 +269,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The **NER Classifier** operation is now the **Column Classifier**. It was never named-entity recognition: it is a rule-based step that labels each column (identifier, person name, price, date, ...) from its header and sample values, and the labels are shown in the multi-file overview only. Saved pipelines, scripts and command-line calls that use the old name still work, and "run ner" still finds the step.
 
 ### Changed (quality document)
-- `docs/QUALITY.md` now states that DBFlow follows the ISO/IEC 25000 SQuaRE series as a self-assessment (not a certification), with current numbers (646 tests, 0 accessibility violations), the Windows, Linux and macOS install check, and the limits of the on-device naming model.
+- `docs/QUALITY.md` now states that DB2E follows the ISO/IEC 25000 SQuaRE series as a self-assessment (not a certification), with current numbers (646 tests, 0 accessibility violations), the Windows, Linux and macOS install check, and the limits of the on-device naming model.
 
 ### Removed
 - Root-level leftovers: `NOT_DONE.md`, `IMPROVEMENTS.md` (the audit work list and its open-items file; both remain in git history), a duplicate `icon.png` (the app uses `public/icon.png`) and `shell.nix`.
@@ -424,7 +435,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - The active workspace tab now joins the header with no gap: they share one surface colour and the header sits directly under the tab strip.
-- The header shows only the app icon; the "DBFlow" title and subtitle are gone.
+- The header shows only the app icon; the "DB2E" title and subtitle are gone.
 - Removed the "Embeddings: ready/offline" label under the natural-language box. The bundled model needs no setup, and keyword matching works regardless.
 
 ### Added

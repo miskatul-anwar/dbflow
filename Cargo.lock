@@ -769,10 +769,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "dbflow"
+name = "db2e"
 version = "7.0.0"
 dependencies = [
- "dbflow-core",
+ "db2e-core",
  "serde",
  "serde_json",
  "tauri",
@@ -784,7 +784,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "dbflow-core"
+name = "db2e-core"
 version = "7.0.0"
 dependencies = [
  "calamine",
@@ -800,10 +800,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "dbflow-wasm"
+name = "db2e-wasm"
 version = "7.0.0"
 dependencies = [
- "dbflow-core",
+ "db2e-core",
  "js-sys",
  "serde_json",
  "wasm-bindgen",

@@ -1,5 +1,5 @@
 /**
- * Chen-notation ER diagram as Graphviz DOT (Rust: crates/dbflow-core/src/erd_dot.rs).
+ * Chen-notation ER diagram as Graphviz DOT (Rust: crates/db2e-core/src/erd_dot.rs).
  * Names come from untrusted CSV headers: every string is escaped, node ids are generated.
  */
 import { engine } from '../../engine';

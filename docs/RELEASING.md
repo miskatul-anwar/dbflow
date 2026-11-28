@@ -1,4 +1,4 @@
-# Releasing DBFlow
+# Releasing DB2E
 
 This guide is for maintainers. Every release contains the desktop app (Windows, macOS, Linux) and the Android
 app, built, checked and published together by `.github/workflows/release.yml`.
@@ -28,9 +28,9 @@ Every release must be signed with the same key, or Android refuses to install an
 
 | Secret | Value |
 |---|---|
-| `ANDROID_KEYSTORE_BASE64` | the `.jks` keystore, base64-encoded (`base64 -w 0 dbflow-release.jks`) |
+| `ANDROID_KEYSTORE_BASE64` | the `.jks` keystore, base64-encoded (`base64 -w 0 db2e-release.jks`) |
 | `ANDROID_KEYSTORE_PASSWORD` | the keystore password |
-| `ANDROID_KEY_ALIAS` | the key alias (e.g. `dbflow`) |
+| `ANDROID_KEY_ALIAS` | the key alias (e.g. `db2e`) |
 | `ANDROID_KEY_PASSWORD` | the key password |
 
 Keep the keystore and its password backed up outside GitHub. Never commit them: `*.jks`, `*.keystore` and
@@ -59,12 +59,12 @@ Keep the keystore and its password backed up outside GitHub. Never commit them: 
      - Windows: `.exe` (NSIS) and `.msi`
      - macOS: `.dmg` for Apple Silicon and for Intel (and the `.app` archives)
      - Linux: `.AppImage`, `.deb` and `.rpm`
-     - Android: `DBFlow_X.Y.Z_android_arm64.apk`, signed, its signature and version checked
+     - Android: `DB2E_X.Y.Z_android_arm64.apk`, signed, its signature and version checked
    - **publish**: every expected file must be attached. `SHA256SUMS.txt` is added (from GitHub's digests),
      and the release is published and marked as latest.
 
    Nothing is public until every file is built, so the download page never shows a partial release.
-6. **After the release**: check the [download page](https://miskatul-anwar.github.io/dbflow/) and install one build.
+6. **After the release**: check the [download page](https://monks-lab.github.io/db2e/) and install one build.
 
 ## When something fails
 

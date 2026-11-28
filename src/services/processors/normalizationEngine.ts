@@ -3,7 +3,7 @@
  * decomposition, chase, dependency preservation, cardinalities and the single-file
  * ERD / relation-schema / SQL generators.
  *
- * Every algorithm is implemented in Rust (crates/dbflow-core/src/normalization.rs and legacy.rs);
+ * Every algorithm is implemented in Rust (crates/db2e-core/src/normalization.rs and legacy.rs);
  * this class keeps the original TypeScript API on top of it.
  */
 import { engine } from '../../engine';

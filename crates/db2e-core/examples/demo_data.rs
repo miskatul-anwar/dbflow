@@ -1,9 +1,9 @@
-//! Generates the DBFlow demonstration dataset: nine related, denormalised CSV exports of a retail
+//! Generates the DB2E demonstration dataset: nine related, denormalised CSV exports of a retail
 //! business (customers, suppliers, products, stores, employees, orders, order lines, shipments and
 //! payments), each with 99 columns.
 //!
 //! ```text
-//! cargo run --release -p dbflow-core --example demo_data -- <out-dir> [--scale small|full]
+//! cargo run --release -p db2e-core --example demo_data -- <out-dir> [--scale small|full]
 //! ```
 //!
 //! `full` (default) writes 9,999 to 99,999 rows per table; `small` writes 999 rows per table for
@@ -16,7 +16,7 @@
 //!
 //! Every table mixes three kinds of columns, so normalisation has real work to do:
 //!  - a key and, where relevant, foreign keys into the other files (cross-file inclusion
-//!    dependencies that DBFlow should find);
+//!    dependencies that DB2E should find);
 //!  - embedded entities copied into each row (e.g. `city_code → city_name, region_code` and
 //!    `region_code → region_name`), i.e. transitive dependencies that 3NF must split out;
 //!  - many measures that depend on the key only.

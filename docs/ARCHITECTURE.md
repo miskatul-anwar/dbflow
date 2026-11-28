@@ -1,14 +1,14 @@
-# DBFlow Architecture
+# DB2E Architecture
 
-How DBFlow is structured, how data flows through it, and where the
+How DB2E is structured, how data flows through it, and where the
 important algorithms live.
 
 ## Overview
 
-DBFlow is a [Tauri 2](https://tauri.app) desktop app with a **Rust engine** and a **React UI**.
-Every parser and algorithm lives in one Rust crate, `crates/dbflow-core`. The desktop app links
+DB2E is a [Tauri 2](https://tauri.app) desktop app with a **Rust engine** and a **React UI**.
+Every parser and algorithm lives in one Rust crate, `crates/db2e-core`. The desktop app links
 it natively and runs analyses on a background thread; the same crate is compiled to WebAssembly
-(`crates/dbflow-wasm`) for browser development, Web Workers, the CLI and the test suite. One
+(`crates/db2e-wasm`) for browser development, Web Workers, the CLI and the test suite. One
 engine therefore serves every runtime, and results are the same everywhere.
 
 ```
@@ -28,7 +28,7 @@ engine therefore serves every runtime, and results are the same everywhere.
                 │ engine_upload / prepare / finish /     │ worker, tests, CLI)
                 │ cancel / call                          │
 ┌───────────────▼───────────────────────────────────────▼────────────────────┐
-│ Rust engine — crates/dbflow-core                                           │
+│ Rust engine — crates/db2e-core                                           │
 │   csv · encoding · spreadsheet (calamine)   ingest                         │
 │   data_utils · data_processor               cleaning, atomicity, profiling │
 │   relations                                 column classifier, cross-file FKs│
@@ -116,7 +116,7 @@ file or for every file.
    swapping in the left side of a dependency, so the work is polynomial per key); `chooseKey` picks one that
    is unique and has no missing cells, preferring identifier-like single
    columns, and adds a `row_id` surrogate when none exists.
-6. **Normalize** — 1NF (non-destructive), 2NF, Bernstein 3NF synthesis, BCNF, 4NF (multivalued dependencies mined on the data, Fagin decomposition, chase with MVDs; `crates/dbflow-core/src/mvd.rs`)
+6. **Normalize** — 1NF (non-destructive), 2NF, Bernstein 3NF synthesis, BCNF, 4NF (multivalued dependencies mined on the data, Fagin decomposition, chase with MVDs; `crates/db2e-core/src/mvd.rs`)
    decomposition.
 7. **Verify** — chase (lossless with respect to the FDs), re-join of the
    projections on the data (lossless on this data), and dependency
@@ -173,7 +173,7 @@ in `useWorkflowGraph`.
 
 - State updaters are pure; logging and id bookkeeping happen outside them
   (React StrictMode double-invokes render-phase functions).
-- Snapshots are versioned JSON (`format: "dbflow-workflow"`, `version: 2`);
+- Snapshots are versioned JSON (`format: "db2e-workflow"`, `version: 2`);
   the legacy format still loads.
 - Operations are registered in `src/config/operations.ts`, the single source
   of truth for phases, dependencies and ordering.

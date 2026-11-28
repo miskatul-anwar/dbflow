@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for helping improve the DBFlow documentation!
+        Thanks for helping improve the DB2E documentation!
   - type: textarea
     id: issue-part
     attributes:

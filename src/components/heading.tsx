@@ -67,7 +67,7 @@ export default function Heading({
     // icons with a tooltip; only Run and Output carry a word. On a phone the zones wrap onto two rows.
     <div className="relative z-30 flex h-full w-full flex-wrap items-center justify-center gap-2 px-1 py-1.5 sm:grid sm:grid-cols-[1fr_auto_1fr] sm:gap-3 sm:px-3">
       <div className="flex shrink-0 items-center gap-1 sm:min-w-0">
-        <img src="/icon.png" alt="DBFlow" className="mr-2 hidden h-7 w-7 shrink-0 object-contain sm:block" />
+        <img src="/icon.png" alt="DB2E" className="mr-2 hidden h-7 w-7 shrink-0 object-contain sm:block" />
         <IconButton label="Undo (Ctrl+Z)" title="Undo" icon={<Undo2 />} onClick={onUndo} disabled={!canUndo || isRunning} />
         <IconButton label="Redo (Ctrl+Y)" title="Redo" icon={<Redo2 />} onClick={onRedo} disabled={!canRedo || isRunning} />
         <IconButton label="Reset workspace" title="Reset" icon={<RotateCcw />} onClick={handleRefresh} disabled={isRunning} />

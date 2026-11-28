@@ -49,6 +49,6 @@ const render = () =>
 // The Rust engine (WebAssembly build) serves the small synchronous calls the UI makes (diagram
 // builders, relation signatures); full runs use the native engine in the desktop app.
 initEngine().then(render, err => {
-  console.error('Failed to load the DBFlow engine', err);
+  console.error('Failed to load the DB2E engine', err);
   render();
 });

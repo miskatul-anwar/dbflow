@@ -10,17 +10,17 @@ const html = readFileSync(
   "utf8",
 );
 const url = (name) =>
-  `https://github.com/miskatul-anwar/dbflow/releases/download/v6.0.0/${name}`;
+  `https://github.com/monks-lab/db2e/releases/download/v6.0.0/${name}`;
 const release = {
   tag_name: "v6.0.0",
-  html_url: "https://github.com/miskatul-anwar/dbflow/releases/tag/v6.0.0",
+  html_url: "https://github.com/monks-lab/db2e/releases/tag/v6.0.0",
   published_at: "2026-11-14T12:00:00Z",
   assets: [
-    "DBFlow_6.0.0_x64-setup.exe",
-    "DBFlow_6.0.0_aarch64.dmg",
-    "DBFlow_6.0.0_x64.dmg",
-    "DBFlow_6.0.0_amd64.AppImage",
-    "DBFlow_6.0.0_amd64.deb",
+    "DB2E_6.0.0_x64-setup.exe",
+    "DB2E_6.0.0_aarch64.dmg",
+    "DB2E_6.0.0_x64.dmg",
+    "DB2E_6.0.0_amd64.AppImage",
+    "DB2E_6.0.0_amd64.deb",
   ].map((name) => ({
     name,
     browser_download_url: url(name),
@@ -70,7 +70,7 @@ test("shows latest installers and updates help when the visitor changes systems"
   );
   assert.equal(
     document.querySelector("#installer-list a").href,
-    url("DBFlow_6.0.0_x64-setup.exe"),
+    url("DB2E_6.0.0_x64-setup.exe"),
   );
   [...document.querySelectorAll(".system-tab")]
     .find((button) => button.textContent.includes("macOS"))
@@ -93,7 +93,7 @@ test("provides the GitHub fallback on API failure", async () => {
   );
   assert.equal(
     document.querySelector("#release-link").href,
-    "https://github.com/miskatul-anwar/dbflow/releases/latest",
+    "https://github.com/monks-lab/db2e/releases/latest",
   );
   assert.match(
     document.querySelector("#all-files").textContent,

@@ -33,7 +33,7 @@ describe('Data Loader (formerly CSV Data Loader)', () => {
   it('a workflow saved with the old name loads under the new name', () => {
     const { result } = renderHook(() => useWorkflowGraph({ log: () => {} }));
     const snapshot = {
-      format: 'dbflow-workflow', version: 2, nextId: 2,
+      format: 'db2e-workflow', version: 2, nextId: 2,
       nodes: [
         { id: '0', type: 'start', position: { x: 0, y: 0 }, data: { label: 'Start' } },
         { id: '1', type: 'operation', position: { x: 0, y: 0 }, data: { label: 'CSV Data Loader', phase: 'PREP', operationId: 'csv-loader' } },

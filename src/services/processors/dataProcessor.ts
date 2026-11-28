@@ -1,6 +1,6 @@
 /**
  * Data cleaning, atomicity (multi-valued column) detection and type profiling.
- * Implemented in Rust: crates/dbflow-core/src/data_processor.rs.
+ * Implemented in Rust: crates/db2e-core/src/data_processor.rs.
  */
 import { engine } from '../../engine';
 

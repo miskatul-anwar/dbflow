@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Status-bar icon for notifications: the DBFlow logo (a database feeding three tables) as a white silhouette.
+<!-- Status-bar icon for notifications: the DB2E logo (a database feeding three tables) as a white silhouette.
      Android tints it; colour is ignored. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"

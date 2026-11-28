@@ -24,12 +24,12 @@ describe('theme', () => {
 
   it('a stored choice wins over the system', () => {
     mockSystem(true);
-    localStorage.setItem('dbflow.theme', 'light');
+    localStorage.setItem('db2e.theme', 'light');
     expect(currentTheme()).toBe('light');
   });
 
   it('ignores a corrupt stored value', () => {
-    localStorage.setItem('dbflow.theme', 'purple');
+    localStorage.setItem('db2e.theme', 'purple');
     expect(currentTheme()).toBe('light');
   });
 
@@ -38,7 +38,7 @@ describe('theme', () => {
     render(<ThemeToggle />);
     fireEvent.click(screen.getByRole('button', { name: 'Switch to dark mode' }));
     expect(document.documentElement.dataset.theme).toBe('dark');
-    expect(localStorage.getItem('dbflow.theme')).toBe('dark');
+    expect(localStorage.getItem('db2e.theme')).toBe('dark');
     fireEvent.click(screen.getByRole('button', { name: 'Switch to light mode' }));
     expect(document.documentElement.dataset.theme).toBe('light');
   });

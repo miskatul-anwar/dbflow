@@ -1,4 +1,4 @@
-# E2E Test Infra: DBFlow Platform
+# E2E Test Infra: DB2E Platform
 
 ## Test Philosophy
 - Opaque-box, requirement-driven end-to-end integration testing.

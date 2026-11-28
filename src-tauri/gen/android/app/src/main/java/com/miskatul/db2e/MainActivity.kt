@@ -1,4 +1,4 @@
-package com.miskatul.dbflow
+package com.miskatul.db2e
 
 import android.os.Bundle
 import androidx.activity.enableEdgeToEdge

@@ -11,7 +11,7 @@ import { isTauri } from '@tauri-apps/api/core';
 import { isTauriMobile } from '../utils/platform';
 
 export type Theme = 'light' | 'dark';
-const KEY = 'dbflow.theme';
+const KEY = 'db2e.theme';
 
 function read(): Theme | null {
   try {

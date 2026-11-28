@@ -1,5 +1,5 @@
 /**
- * SQL type inference for generated DDL (Rust: crates/dbflow-core/src/sql_types.rs).
+ * SQL type inference for generated DDL (Rust: crates/db2e-core/src/sql_types.rs).
  */
 import { engine } from '../../engine';
 

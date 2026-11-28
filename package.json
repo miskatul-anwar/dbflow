@@ -1,5 +1,5 @@
 {
-  "name": "dbflow",
+  "name": "db2e",
   "description": "Turn raw CSV files into normalized database schemas — ERDs, SQL DDL and normalization reports. Local-first desktop app: a Rust engine (native in Tauri, WebAssembly in the browser) with a React UI.",
   "keywords": [
     "erd",
@@ -21,11 +21,11 @@
   "type": "module",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/miskatul-anwar/dbflow.git"
+    "url": "git+https://github.com/monks-lab/db2e.git"
   },
-  "homepage": "https://github.com/miskatul-anwar/dbflow#readme",
+  "homepage": "https://github.com/monks-lab/db2e#readme",
   "bugs": {
-    "url": "https://github.com/miskatul-anwar/dbflow/issues"
+    "url": "https://github.com/monks-lab/db2e/issues"
   },
   "author": "Miskatul Anwar <miskatul.anwar.csecu@gmail.com>",
   "engines": {

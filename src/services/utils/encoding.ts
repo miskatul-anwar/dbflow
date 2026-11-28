@@ -1,6 +1,6 @@
 /**
  * Character-encoding detection for CSV input (BOM, UTF-16 without BOM, strict UTF-8, Windows-1252).
- * Implemented in Rust (crates/dbflow-core/src/encoding.rs).
+ * Implemented in Rust (crates/db2e-core/src/encoding.rs).
  */
 import { decodeBytesRust, detectEncodingRust } from '../../engine';
 

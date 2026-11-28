@@ -4,8 +4,8 @@
  */
 import { isTauriMobile } from '../../utils/platform';
 
-const NAMES_KEY = 'dbflow.relationNames';
-const MODEL_KEY = 'dbflow.modelNaming';
+const NAMES_KEY = 'db2e.relationNames';
+const MODEL_KEY = 'db2e.modelNaming';
 
 export function loadUserNames(): Record<string, string> {
   try {

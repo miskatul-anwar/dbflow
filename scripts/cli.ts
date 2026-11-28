@@ -1,10 +1,10 @@
 /**
- * DBFlow command-line mode: the same engine as the desktop app.
+ * DB2E command-line mode: the same engine as the desktop app.
  *
  *   bun run cli analyze data/*.csv --out out/ --dialect postgresql --json
  *
  * Options
- *   --out <dir>        write every generated file here (default: ./dbflow-out)
+ *   --out <dir>        write every generated file here (default: ./db2e-out)
  *   --dialect <name>   postgresql | mysql | sqlite | ansi (default: sqlite)
  *   --ops a,b,c        operation names to run (default: all)
  *   --max-lhs <n>      largest determinant size (default: 4)
@@ -31,8 +31,8 @@ const DIALECTS: SQLDialect[] = ['postgresql', 'mysql', 'sqlite', 'ansi'];
 
 export function parseArgs(argv: string[]): Args | { error: string } {
   const [command, ...rest] = argv;
-  if (command !== 'analyze') return { error: 'usage: dbflow analyze <file.csv|xlsx|ods>... [--out dir] [--dialect d] [--ops a,b] [--json]' };
-  const args: Args = { files: [], out: 'dbflow-out', dialect: 'sqlite', ops: ALL_OPERATION_NAMES, maxLhs: 4, json: false, verbose: false };
+  if (command !== 'analyze') return { error: 'usage: db2e analyze <file.csv|xlsx|ods>... [--out dir] [--dialect d] [--ops a,b] [--json]' };
+  const args: Args = { files: [], out: 'db2e-out', dialect: 'sqlite', ops: ALL_OPERATION_NAMES, maxLhs: 4, json: false, verbose: false };
   for (let i = 0; i < rest.length; i++) {
     const a = rest[i];
     const value = () => {

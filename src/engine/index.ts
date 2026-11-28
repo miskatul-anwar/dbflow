@@ -1,12 +1,12 @@
 /**
- * Bridge to the Rust engine (crates/dbflow-core).
+ * Bridge to the Rust engine (crates/db2e-core).
  *
  * In the desktop app the full analysis runs natively through Tauri commands (see
  * `services/api/engineClient.ts`). The same crate is also compiled to WebAssembly (`./pkg`, built by
  * `scripts/build-engine.mjs`) and loaded here, so browser development, Web Workers and the test
  * suite use exactly the same code. Every engine function exchanges JSON.
  */
-import init, * as wasm from './pkg/dbflow_wasm.js';
+import init, * as wasm from './pkg/db2e_wasm.js';
 
 let ready = false;
 let loading: Promise<void> | null = null;
@@ -15,7 +15,7 @@ let loading: Promise<void> | null = null;
 export function initEngine(source?: BufferSource | URL | string): Promise<void> {
   if (ready) return Promise.resolve();
   loading ??= (async () => {
-    const module_or_path = source ?? new URL('./pkg/dbflow_wasm_bg.wasm', import.meta.url);
+    const module_or_path = source ?? new URL('./pkg/db2e_wasm_bg.wasm', import.meta.url);
     await init({ module_or_path });
     ready = true;
   })();
@@ -40,7 +40,7 @@ function unwrap<T>(json: string): T {
 }
 
 function ensureReady(): void {
-  if (!ready) throw new Error('The DBFlow engine is not loaded yet (call initEngine() first).');
+  if (!ready) throw new Error('The DB2E engine is not loaded yet (call initEngine() first).');
 }
 
 /**
