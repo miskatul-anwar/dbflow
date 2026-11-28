@@ -21,7 +21,7 @@ export type EdgeConnectionCandidate =
 
 /**
  * Validates whether an incoming -> outgoing edge connection between two nodes
- * satisfies all DBFlow pipeline rules.
+ * satisfies all DB2E pipeline rules.
  */
 export function validateEdgeConnection(
   connection: EdgeConnectionCandidate,

@@ -1,7 +1,7 @@
 /**
  * Database normalization service: the UI-facing API of the engine.
  *
- * All parsing and computation runs in the Rust engine (crates/dbflow-core): natively in the
+ * All parsing and computation runs in the Rust engine (crates/db2e-core): natively in the
  * desktop app (see `engineClient.ts`), and as WebAssembly in the browser, in Web Workers and in
  * tests. This module only moves files and results across that boundary and asks the on-device
  * naming model for relation names between the two phases of a run.

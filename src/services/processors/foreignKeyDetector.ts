@@ -1,6 +1,6 @@
 /**
  * Cross-table foreign-key detection from inclusion dependencies scored by containment, coverage,
- * name similarity and type. Implemented in Rust: crates/dbflow-core/src/relations.rs.
+ * name similarity and type. Implemented in Rust: crates/db2e-core/src/relations.rs.
  */
 import type { CrossTableRelationship } from '../../types';
 import { engine } from '../../engine';

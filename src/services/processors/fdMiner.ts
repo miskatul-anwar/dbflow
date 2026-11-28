@@ -1,6 +1,6 @@
 /**
  * Functional-dependency mining by partition refinement (TANE-style), plus sampled mining with
- * full-data validation. Implemented in Rust: crates/dbflow-core/src/fd_miner.rs.
+ * full-data validation. Implemented in Rust: crates/db2e-core/src/fd_miner.rs.
  */
 import { engine } from '../../engine';
 

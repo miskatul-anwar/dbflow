@@ -1,4 +1,4 @@
-name: Set up the DBFlow toolchain
+name: Set up the DB2E toolchain
 description: >
   Bun, Node, the Rust toolchain (with the given targets), the Rust build cache, wasm-bindgen (the web build
   embeds the WebAssembly engine), the Linux system libraries Tauri needs (optional), and the frontend

@@ -8,12 +8,12 @@ import { initEngineSync } from './index';
 
 function wasmPath(): string {
   try {
-    const p = fileURLToPath(new URL('./pkg/dbflow_wasm_bg.wasm', import.meta.url));
+    const p = fileURLToPath(new URL('./pkg/db2e_wasm_bg.wasm', import.meta.url));
     if (existsSync(p)) return p;
   } catch {
     // import.meta.url is not a file URL (e.g. jsdom test environment)
   }
-  return resolve(process.cwd(), 'src/engine/pkg/dbflow_wasm_bg.wasm');
+  return resolve(process.cwd(), 'src/engine/pkg/db2e_wasm_bg.wasm');
 }
 
 initEngineSync(readFileSync(wasmPath()));

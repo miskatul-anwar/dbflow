@@ -1,5 +1,5 @@
 /**
- * Barker and UML class-diagram notations as Graphviz DOT (Rust: crates/dbflow-core/src/erd_dot.rs).
+ * Barker and UML class-diagram notations as Graphviz DOT (Rust: crates/db2e-core/src/erd_dot.rs).
  */
 import type { ChenRelation } from './chenErd';
 import { engine } from '../../engine';

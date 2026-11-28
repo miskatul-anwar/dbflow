@@ -1,5 +1,5 @@
 /*
- * DBFlow on a phone, following Android's Material 3 conventions: the system font (Roboto on Android), a
+ * DB2E on a phone, following Android's Material 3 conventions: the system font (Roboto on Android), a
  * one-line top app bar, a navigation bar with a pill behind the active icon, sentence-case section headers,
  * press feedback as a tint (not a fade), 48px touch targets, and text that says what a control does. Colour carries meaning only (the engine's four phases, primary and
  * foreign keys, errors). Everything is scoped under .m-app, so the desktop interface is untouched.

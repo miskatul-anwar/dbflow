@@ -1,5 +1,5 @@
 /**
- * DBFlow for phones and tablets (the Android app): the desktop app's features in a touch layout.
+ * DB2E for phones and tablets (the Android app): the desktop app's features in a touch layout.
  * Workspaces (switch, create, rename, colour, close) replace the tab strip; each workspace has three screens
  * (Data, Pipeline, Results) behind a bottom bar. Settings hold AI table names, the dark theme and a full reset.
  */

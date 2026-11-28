@@ -1,5 +1,5 @@
 name: Bug report
-description: Report something broken in DBFlow
+description: Report something broken in DB2E
 labels: ["bug", "triage"]
 body:
   - type: markdown
@@ -58,7 +58,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: DBFlow version
+      label: DB2E version
       placeholder: "2.3.0"
     validations:
       required: true

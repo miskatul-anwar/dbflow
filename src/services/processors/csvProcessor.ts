@@ -1,6 +1,6 @@
 /**
  * CSV parsing (delimiter sniffing, quoted fields, header repair, null tokens).
- * Implemented in Rust: crates/dbflow-core/src/csv.rs.
+ * Implemented in Rust: crates/db2e-core/src/csv.rs.
  */
 import { engine, parseCsvBytes } from '../../engine';
 

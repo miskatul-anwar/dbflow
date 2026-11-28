@@ -5,7 +5,7 @@
  *   built from a request (with Undo), a file that could not be read, a check that stopped a run. Same message
  *   replaces itself instead of stacking.
  * - System notifications (the OS notification centre, with the app's logo): the outcome of work the user may not be
- *   watching — a run that finished or failed while DBFlow was in the background or minimised.
+ *   watching — a run that finished or failed while DB2E was in the background or minimised.
  *
  * `toast()` always stays in the app. `notify()` picks the channel: a toast when the user is looking at the app (naming
  * the workspace when the run belongs to another one), a system notification when they are away. Advisory `info` and
@@ -15,7 +15,7 @@ import { toast as sonner } from 'sonner';
 
 export type NotifyLevel = 'success' | 'error' | 'warning' | 'info';
 
-export const APP_NAME = 'DBFlow';
+export const APP_NAME = 'DB2E';
 
 type WorkspaceNameResolver = (workspaceId: string) => string | undefined;
 let resolveWorkspaceName: WorkspaceNameResolver = () => undefined;
@@ -102,9 +102,9 @@ export function isUserAway(): boolean {
 
 /**
  * Android draws the small icon as a white silhouette in the status bar, so it needs its own drawable
- * (res/drawable/ic_stat_dbflow.xml); the large icon is the full-colour logo. Without them Android shows a generic "i".
+ * (res/drawable/ic_stat_db2e.xml); the large icon is the full-colour logo. Without them Android shows a generic "i".
  */
-export const ANDROID_ICONS = { icon: 'ic_stat_dbflow', largeIcon: 'ic_notification_large', iconColor: '#7c3aed' } as const;
+export const ANDROID_ICONS = { icon: 'ic_stat_db2e', largeIcon: 'ic_notification_large', iconColor: '#7c3aed' } as const;
 
 let tauriReady: Promise<boolean> | null = null;
 async function ensureTauriPermission(): Promise<boolean> {

@@ -167,7 +167,7 @@ export function MobileWorkspace({
     },
     save: () => {
       const snapshot = graph.serializeSnapshot();
-      const name = `dbflow-workflow-${snapshot.timestamp.slice(0, 19).replace(/[:T]/g, '-')}.json`;
+      const name = `db2e-workflow-${snapshot.timestamp.slice(0, 19).replace(/[:T]/g, '-')}.json`;
       saveFileInBackground(name, JSON.stringify(snapshot, null, 2), 'application/json');
     },
     open: file => {

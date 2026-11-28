@@ -1,5 +1,5 @@
 /**
- * Value-level utilities. The implementations live in the Rust engine (crates/dbflow-core/src/data_utils.rs).
+ * Value-level utilities. The implementations live in the Rust engine (crates/db2e-core/src/data_utils.rs).
  */
 import { engine } from '../../engine';
 

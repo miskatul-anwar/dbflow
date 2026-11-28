@@ -1245,7 +1245,7 @@ pub fn generate_sql_ddl(relations: &[Relation]) -> String {
 
     let mut sql = String::new();
     sql += "-- ================================================================\n";
-    sql += "-- DBFlow schema DDL\n";
+    sql += "-- DB2E schema DDL\n";
     sql += &format!("-- Generated: {}\n", js::iso_now());
     sql += &format!("-- Relations: {} ({} schema)\n", owned.len(), complexity(&owned));
     sql += "-- Lossless join and dependency preservation are reported per run in the analysis, not guaranteed here.\n";
