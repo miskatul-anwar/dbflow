@@ -27,6 +27,9 @@ import { Logger } from './services/utils/logger';
 import { notify, setActiveWorkspace, setWorkspaceNameResolver, toast, type ToastAction } from './services/notify';
 import { setWindowTitle } from './services/windowShell';
 import { registerOpenedFilesHandler, startOpenedFiles } from './services/openedFiles';
+import { registerWorkspaceCommands } from './services/workspaceCommands';
+import { dispatchMenu, listenToMenu } from './services/menuEvents';
+import { menuOwnsShortcuts } from './services/shellInfo';
 import { OPERATIONS } from './config/operations';
 import { validateSequence } from './utils/workflowValidation';
 import { clearCachedResult, loadCachedResult, saveCachedResult } from './utils/resultCache';
@@ -366,6 +369,12 @@ function Workspace({ tabId, active, onStatus, onSuggestTitle }: WorkspaceProps) 
   );
 
   const palette = usePaletteResize();
+  // The macOS menu bar's "Save Workflow…" and "Toggle Menu Sidebar" act on the workspace on screen.
+  const toggleSidebar = palette.toggleCollapse;
+  useEffect(() => {
+    if (!active) return;
+    return registerWorkspaceCommands({ saveWorkflow: handleSaveState, toggleSidebar });
+  }, [active, handleSaveState, toggleSidebar]);
   const [aiNaming, setAiNaming] = useModelNaming();
 
   return (
@@ -547,6 +556,8 @@ function AppShell() {
     const onKey = (e: KeyboardEvent) => {
       if (dialog) return; // a dialog is open: it owns the keyboard
       const mod = e.ctrlKey || e.metaKey;
+      // In the macOS app the menu bar owns ⌘T and ⌘W (it sends them as menu items), so they are not handled twice.
+      if (e.metaKey && menuOwnsShortcuts()) return;
       if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 't') {
         e.preventDefault();
         askForNewWorkspace();
@@ -561,6 +572,22 @@ function AppShell() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [activeId, askForNewWorkspace, cycleTab, dialog, requestClose]);
+
+  // The macOS menu bar (desktop app): its items reach the page as `menu` events.
+  const onMenu = useRef<(id: string) => void>(() => {});
+  onMenu.current = id => {
+    if (dialog) return; // a dialog is open: it owns the input
+    dispatchMenu(id, { newWorkspace: askForNewWorkspace, closeWorkspace: () => requestClose(activeId) });
+  };
+  useEffect(() => {
+    let stop: (() => void) | undefined;
+    let unmounted = false;
+    void listenToMenu(id => onMenu.current(id)).then(fn => (unmounted ? fn() : (stop = fn)));
+    return () => {
+      unmounted = true;
+      stop?.();
+    };
+  }, []);
 
   return (
     <div

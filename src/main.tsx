@@ -14,10 +14,13 @@ import { wantsMobileUi } from './utils/platform';
 import { modelNamingChosen, setModelNaming } from './services/naming/userNames';
 import './styles/theme.css';
 import { initTheme } from './theme/theme';
+import { applyShellInfo } from './services/shellInfo';
 import { initEngine } from './engine';
 
 // Set data-theme before the first render so there is no flash of the wrong theme.
 initTheme();
+// Desktop app on Windows 11 / macOS: let the window material show through the tab strip.
+applyShellInfo();
 
 // The phone interface (Android app) is its own bundle; the desktop interface is unchanged.
 const MobileApp = lazy(() => import('./mobile/MobileApp'));
