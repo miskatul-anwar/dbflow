@@ -8,6 +8,8 @@ vi.mock('@tauri-apps/plugin-notification', () => ({ sendNotification, isPermissi
 
 const sonner = Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), warning: vi.fn() });
 vi.mock('sonner', () => ({ toast: sonner }));
+const requestAttention = vi.fn();
+vi.mock('./windowShell', () => ({ requestAttention }));
 
 async function load() {
   vi.resetModules();
@@ -27,6 +29,7 @@ beforeEach(() => {
   sonner.success.mockReset();
   sonner.error.mockReset();
   sonner.warning.mockReset();
+  requestAttention.mockReset();
   vi.spyOn(console, 'log').mockImplementation(() => {});
   away();
 });
@@ -83,6 +86,7 @@ describe('routing a run outcome', () => {
     await flush();
     expect(sendNotification).not.toHaveBeenCalled();
     expect(sonner.success).toHaveBeenCalledWith('Pipeline completed for 2 table(s)', expect.objectContaining({ description: undefined }));
+    expect(requestAttention).not.toHaveBeenCalled(); // the user is looking: no taskbar flash
   });
 
   it('names the workspace when the run belongs to one that is not on screen, and carries the action', async () => {
@@ -102,6 +106,7 @@ describe('routing a run outcome', () => {
     await flush();
     expect(sonner.success).not.toHaveBeenCalled();
     expect(sendNotification).toHaveBeenCalledWith({ title: 'Sales', body: 'Pipeline completed for 2 table(s)' });
+    expect(requestAttention).toHaveBeenCalledTimes(1); // and the taskbar button flashes
   });
 
   it('names the logo icons on Android, where the system would otherwise show a generic one', async () => {

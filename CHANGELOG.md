@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Desktop: a run's progress shows on the taskbar (Windows) or the dock (macOS, and Linux desktops with libunity). With
+  runs in several workspaces it shows the one furthest along; a failed run turns it red for a moment.
+- Desktop: when a run finishes while you are in another app, the taskbar button flashes (the dock icon bounces on
+  macOS) as well as the system notification.
+- Desktop: after saving a file (report, ER diagram, SQL, workflow, data) a toast offers **Show in folder**, which opens
+  the file manager with the file selected. A save that fails now says so in a toast instead of only in the log.
+- Desktop: the window title names the workspace on screen ("Sales 2026 — DB2E") and follows renames.
+- Desktop: the window opens at the size and position it was closed at (the first launch still opens maximized).
+
+### Fixed
+
+- Windows: dropping files onto the Files sidebar adds them. Tauri's own drag-and-drop handler took file drops before
+  the page could see them; it is now off, so the sidebar's drop target works on every platform.
+
 ### Changed
 
 - The project is renamed from DBFlow to **DB2E** and now lives at `monks-lab/db2e`. The name is replaced everywhere:

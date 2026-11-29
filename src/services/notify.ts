@@ -12,6 +12,7 @@
  * `warning` messages go to the console only, where a pipeline built in one go would otherwise raise one per step.
  */
 import { toast as sonner } from 'sonner';
+import { requestAttention } from './windowShell';
 
 export type NotifyLevel = 'success' | 'error' | 'warning' | 'info';
 
@@ -177,6 +178,8 @@ export function notify(level: NotifyLevel, message: string, workspaceId?: string
   if (level === 'info' || level === 'warning') return;
   if (isUserAway()) {
     systemNotify(level, content, workspaceId);
+    // The desktop app also flashes its taskbar button (bounces the dock icon on macOS) so it is easy to find.
+    requestAttention();
     return;
   }
   const elsewhere = workspaceId !== undefined && activeWorkspace !== undefined && workspaceId !== activeWorkspace;

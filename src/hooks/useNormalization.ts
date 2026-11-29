@@ -1,8 +1,9 @@
-import { useState, useCallback, useEffect, useRef } from 'react';
+import { useState, useCallback, useEffect, useId, useRef } from 'react';
 import { runEngine, type EngineRun } from '../services/api/engineClient';
 import { createWorkerNamer } from '../services/naming/workerNamer';
 import { loadUserNames, modelNamingEnabled } from '../services/naming/userNames';
 import DatabaseService, { ProcessingOptions, ProcessingResult, ProcessingState } from '../services/api/databaseService';
+import { reportRunFailed, reportRunProgress } from '../services/windowShell';
 
 export interface UseNormalizationReturn {
   isProcessing: boolean;
@@ -22,6 +23,8 @@ export const useNormalization = (): UseNormalizationReturn => {
   const [results, setResults] = useState<ProcessingResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const runRef = useRef<EngineRun | null>(null);
+  // This workspace's run on the taskbar / dock (the desktop app shows the furthest-along run).
+  const runKey = useId();
 
   // Progress can arrive many times a second; the UI takes at most one update per frame, so a long run
   // never keeps the page busy re-rendering (the tab strip, dialogs and other workspaces stay responsive).
@@ -33,9 +36,10 @@ export const useNormalization = (): UseNormalizationReturn => {
     const flush = () => {
       frame.current = null;
       setProgress(pendingProgress.current);
+      if (pendingProgress.current) reportRunProgress(runKey, pendingProgress.current.progress);
     };
     frame.current = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(flush) : (setTimeout(flush, 16) as unknown as number);
-  }, []);
+  }, [runKey]);
   const dropProgress = useCallback(() => {
     if (frame.current !== null) {
       if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(frame.current);
@@ -43,7 +47,8 @@ export const useNormalization = (): UseNormalizationReturn => {
       frame.current = null;
     }
     pendingProgress.current = null;
-  }, []);
+    reportRunProgress(runKey, null);
+  }, [runKey]);
 
   // A workspace that is closed mid-run stops its run (it would otherwise keep the CPU busy for nothing).
   useEffect(
@@ -75,12 +80,15 @@ export const useNormalization = (): UseNormalizationReturn => {
       setResults(result);
       if (!result.success) {
         setError(result.error || 'Multi-CSV processing failed');
+        // A run the user cancelled is not a failure.
+        if (!/cancel/i.test(result.error ?? '')) reportRunFailed();
       }
 
       return result;
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : String(err ?? 'unknown error');
       setError(errorMessage);
+      reportRunFailed();
 
       const failedResult: ProcessingResult = {
         success: false,

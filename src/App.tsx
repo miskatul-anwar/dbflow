@@ -25,6 +25,7 @@ import { IconButton } from './components/ui/button';
 import { useWorkflowGraph, type WorkflowSnapshot, buildChainEdges, nodePosition } from './hooks/useWorkflowGraph';
 import { Logger } from './services/utils/logger';
 import { notify, setActiveWorkspace, setWorkspaceNameResolver, toast, type ToastAction } from './services/notify';
+import { setWindowTitle } from './services/windowShell';
 import { OPERATIONS } from './config/operations';
 import { validateSequence } from './utils/workflowValidation';
 import { clearCachedResult, loadCachedResult, saveCachedResult } from './utils/resultCache';
@@ -488,6 +489,9 @@ function AppShell() {
     setWorkspaceNameResolver(id => tabsRef.current.find(t => t.id === id)?.title);
   }, []);
   useEffect(() => setActiveWorkspace(activeId), [activeId]);
+  // The window title names the workspace on screen (and follows a rename).
+  const activeTitle = tabs.find(t => t.id === activeId)?.title;
+  useEffect(() => setWindowTitle(activeTitle), [activeTitle]);
 
   const finishClose = useCallback(
     (id: string, replacementName?: string) => {
