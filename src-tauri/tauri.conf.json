@@ -3,7 +3,13 @@
   "productName": "DB2E",
   "version": "7.0.0",
   "identifier": "com.miskatul.db2e",
-  "plugins": {},
+  "plugins": {
+    "updater": {
+      "pubkey": "REPLACE_WITH_THE_UPDATER_PUBLIC_KEY",
+      "endpoints": ["https://github.com/monks-lab/db2e/releases/latest/download/latest.json"],
+      "windows": { "installMode": "passive" }
+    }
+  },
   "build": {
     "beforeDevCommand": "bun run dev",
     "devUrl": "http://localhost:1420",
@@ -41,7 +47,7 @@
   "bundle": {
     "active": true,
     "targets": "all",
-    "createUpdaterArtifacts": false,
+    "createUpdaterArtifacts": true,
     "fileAssociations": [
       { "ext": ["csv"], "name": "CSV data", "description": "Comma-separated values", "mimeType": "text/csv", "role": "Viewer" },
       { "ext": ["xlsx"], "name": "Excel workbook", "description": "Excel workbook", "mimeType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "role": "Viewer" },

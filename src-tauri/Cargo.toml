@@ -32,6 +32,9 @@ tauri-plugin-fs = "2"
 tauri-plugin-window-state = "2"
 # A second launch hands its files to the running window.
 tauri-plugin-single-instance = "2"
+# In-app updates from GitHub releases, and the restart after installing one.
+tauri-plugin-updater = "2"
+tauri-plugin-process = "2"
 
 # Windows: read the OS build, to use Mica on Windows 11 only.
 [target.'cfg(windows)'.dependencies]

@@ -25,6 +25,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Desktop: a native look. On Windows 11 the tab strip shows the system's Mica material, and on macOS its vibrancy,
   with the title bar overlaid on the strip (the window buttons sit beside the tabs, and the strip's empty space moves
   the window). Everything below the strip stays opaque. Windows 10 and Linux keep the opaque window.
+- Desktop: in-app updates (Windows, macOS, and the Linux AppImage). A few seconds after launch DB2E checks the latest
+  release; when a newer, correctly signed version exists, a toast offers **Update**, which installs it and restarts
+  the app. It never interrupts a running pipeline. Android and the `.deb`/`.rpm` packages still update from the
+  download page.
 - macOS: a full menu bar. File has New Workspace (⌘T), Open Workflow… (⌘O), Add Files… (⇧⌘O), Save Workflow… (⌘S)
   and Close Workspace (⌘W); View has Toggle Menu Sidebar (⌘B), Toggle Dark Mode (⇧⌘L) and full screen; Help links to
   the project and its issue tracker. Open and Add use the system's file dialog.

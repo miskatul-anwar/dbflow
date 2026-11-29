@@ -36,6 +36,26 @@ Every release must be signed with the same key, or Android refuses to install an
 Keep the keystore and its password backed up outside GitHub. Never commit them: `*.jks`, `*.keystore` and
 `src-tauri/gen/android/keystore.properties` are ignored.
 
+**Updater signing key** (in-app updates on Windows, macOS and the Linux AppImage). The desktop builds sign their
+update files with it, and the installed app only installs updates signed with the matching public key. The release
+fails without it.
+
+1. Generate the key pair once, on your own machine (choose a password when asked):
+   `bunx tauri signer generate -w ~/.tauri/db2e-updater.key`
+2. Add two secrets (Settings → Secrets and variables → Actions):
+
+   | Secret | Value |
+   |---|---|
+   | `TAURI_SIGNING_PRIVATE_KEY` | the contents of `~/.tauri/db2e-updater.key` |
+   | `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | its password |
+
+3. Put the **public** key (`~/.tauri/db2e-updater.key.pub`, safe to share) in `src-tauri/tauri.conf.json` under
+   `plugins.updater.pubkey`.
+
+Keep the private key backed up outside GitHub: with a new key, apps already installed cannot verify the next update
+and have to be updated once by hand from the download page. The publish job builds `latest.json` (the manifest the app
+checks) from the signed files. Android and the `.deb`/`.rpm` packages update through the download page.
+
 **GitHub Pages** (for the download page): Settings → Pages → Source: *GitHub Actions*.
 
 ## Release checklist

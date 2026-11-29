@@ -152,13 +152,28 @@ jobs:
           cache-key: ${{ matrix.name }}
           linux-deps: "true"
 
+      # The in-app updater only installs files signed with this key (its public half is in tauri.conf.json).
+      - name: Updater signing key
+        env:
+          KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        shell: bash
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "::error::The updater signing secret TAURI_SIGNING_PRIVATE_KEY is not set (Settings > Secrets and variables > Actions). See docs/RELEASING.md."
+            exit 1
+          fi
+
       - name: Build and upload the installers
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           releaseId: ${{ needs.prepare.outputs.release_id }}
           args: ${{ matrix.args }}
+          # Four jobs run at once: each editing one shared latest.json would race. The publish job builds it once.
+          includeUpdaterJson: false
 
   android:
     name: Android (signed APK)
@@ -261,6 +276,16 @@ jobs:
             fi
           done
           exit $missing
+
+      - name: Add latest.json (in-app updates)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          RELEASE_ID: ${{ needs.prepare.outputs.release_id }}
+        run: |
+          node .github/scripts/updater-json.mjs > latest.json
+          cat latest.json
+          bash .github/scripts/upload-asset.sh "$RELEASE_ID" latest.json application/json
 
       - name: Add SHA256SUMS.txt
         env:
