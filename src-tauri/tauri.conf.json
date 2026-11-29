@@ -39,6 +39,11 @@
     "active": true,
     "targets": "all",
     "createUpdaterArtifacts": false,
+    "fileAssociations": [
+      { "ext": ["csv"], "name": "CSV data", "description": "Comma-separated values", "mimeType": "text/csv", "role": "Viewer" },
+      { "ext": ["xlsx"], "name": "Excel workbook", "description": "Excel workbook", "mimeType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "role": "Viewer" },
+      { "ext": ["xls"], "name": "Excel 97-2003 workbook", "description": "Excel 97-2003 workbook", "mimeType": "application/vnd.ms-excel", "role": "Viewer" }
+    ],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

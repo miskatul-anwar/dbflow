@@ -29,3 +29,5 @@ tauri-plugin-fs = "2"
 # Desktop only: remember the window's size, position and maximized state between launches.
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-window-state = "2"
+# A second launch hands its files to the running window.
+tauri-plugin-single-instance = "2"

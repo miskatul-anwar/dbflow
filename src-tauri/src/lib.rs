@@ -11,15 +11,22 @@
 //!   `engine_finish`   apply relation names from the on-device model and build every output;
 //!   `engine_cancel`   stop a running `engine_prepare`.
 //! `engine_call` exposes any single engine function (JSON in, JSON out).
+//!
+//! Files opened from the operating system ("Open with DB2E", a file association, or a file dropped on the app's icon)
+//! reach the UI through `take_opened_paths` and `read_opened_file`. Only paths the OS handed over can be read: the app
+//! gets no general permission to read the disk.
 
 use db2e_core::analysis::Progress;
 use db2e_core::pipeline::InputFile;
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::ipc::{Channel, InvokeBody, InvokeResponseBody, Request, Response};
 use tauri::State;
+#[cfg(desktop)]
+use tauri::{AppHandle, Emitter, Manager};
 
 #[derive(Default)]
 struct Engine {
@@ -194,12 +201,130 @@ async fn engine_call(method: String, args: Value) -> Result<Value, String> {
         .map_err(|e| e.to_string())?
 }
 
+/// Extensions the app opens from the OS: data files (as in the Files sidebar) and saved workflows (`.json`).
+const OPENABLE: &[&str] = &[
+    "csv", "xml", "json", "xlsx", "xlsm", "xlsb", "xltx", "xltm", "xlam", "xls", "xlt", "xla", "xlw", "ods", "ots",
+    "fods",
+];
+
+/// Largest file opened from the OS: the same ceiling as an upload (100 MB).
+const MAX_OPEN_BYTES: u64 = 100 * 1024 * 1024;
+
+fn openable(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| OPENABLE.contains(&e.to_ascii_lowercase().as_str()))
+}
+
+/// The files among command-line arguments: flags, missing paths and unsupported types are skipped; relative paths are
+/// resolved against `cwd` (the second launch's working directory, not this process's).
+fn paths_from_args<I: IntoIterator<Item = String>>(args: I, cwd: &Path) -> Vec<PathBuf> {
+    args.into_iter()
+        .filter(|a| !a.starts_with('-'))
+        .map(|a| {
+            let p = PathBuf::from(a);
+            if p.is_absolute() {
+                p
+            } else {
+                cwd.join(p)
+            }
+        })
+        .filter(|p| p.is_file() && openable(p))
+        .collect()
+}
+
+/// Paths the operating system handed to the app. `pending` holds those the UI has not taken yet; `allowed` those it may
+/// still read (each once).
+#[derive(Default)]
+struct OpenedPaths {
+    pending: Mutex<Vec<String>>,
+    allowed: Mutex<HashSet<PathBuf>>,
+}
+
+impl OpenedPaths {
+    /// Queue paths for the UI; returns how many were queued.
+    fn offer(&self, paths: Vec<PathBuf>) -> usize {
+        let (Ok(mut pending), Ok(mut allowed)) = (self.pending.lock(), self.allowed.lock()) else {
+            return 0;
+        };
+        let n = paths.len();
+        for p in paths {
+            pending.push(p.to_string_lossy().into_owned());
+            allowed.insert(p);
+        }
+        n
+    }
+
+    fn take(&self) -> Vec<String> {
+        self.pending
+            .lock()
+            .map(|mut p| std::mem::take(&mut *p))
+            .unwrap_or_default()
+    }
+
+    /// The path, if the OS handed it over and it has not been read yet (it can be read once).
+    fn claim(&self, path: &str) -> Result<PathBuf, String> {
+        let p = PathBuf::from(path);
+        let mut allowed = self.allowed.lock().map_err(|e| e.to_string())?;
+        if allowed.remove(&p) {
+            Ok(p)
+        } else {
+            Err("only files opened from the system can be read".into())
+        }
+    }
+}
+
+fn read_capped(path: &Path, max: u64) -> Result<Vec<u8>, String> {
+    let len = std::fs::metadata(path).map_err(|e| e.to_string())?.len();
+    if len > max {
+        return Err(format!("the file is larger than {} MB", max / (1024 * 1024)));
+    }
+    std::fs::read(path).map_err(|e| e.to_string())
+}
+
+/// Paths opened from the OS that the UI has not taken yet (each path is handed out once).
+#[tauri::command]
+fn take_opened_paths(opened: State<'_, OpenedPaths>) -> Vec<String> {
+    opened.take()
+}
+
+/// The bytes of a file the OS opened with the app. Refuses any other path.
+#[tauri::command]
+async fn read_opened_file(path: String, opened: State<'_, OpenedPaths>) -> Result<Response, String> {
+    let p = opened.claim(&path)?;
+    let bytes = tauri::async_runtime::spawn_blocking(move || read_capped(&p, MAX_OPEN_BYTES))
+        .await
+        .map_err(|e| e.to_string())??;
+    Ok(Response::new(InvokeResponseBody::Raw(bytes)))
+}
+
+/// Queue files the OS opened and tell the UI to take them; bring the window forward.
+#[cfg(desktop)]
+fn deliver_opened(app: &AppHandle, paths: Vec<PathBuf>) {
+    if app.state::<OpenedPaths>().offer(paths) > 0 {
+        let _ = app.emit("opened-paths", ());
+    }
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // One core stays free for the window, so tabs, dialogs and other workspaces respond during a large run.
     db2e_core::reserve_cores(1);
-    let builder = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // A second launch (a file opened from Explorer/Finder while the app runs) hands its files to this window instead
+    // of opening another one. It must be the first plugin.
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
+        deliver_opened(app, paths_from_args(argv.into_iter().skip(1), Path::new(&cwd)));
+    }));
+    let builder = builder
         .manage(Engine::default())
+        .manage(OpenedPaths::default())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
@@ -208,15 +333,39 @@ pub fn run() {
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_window_state::Builder::default().build());
     builder
+        .setup(|_app| {
+            // Files the app was launched with (Windows and Linux pass them as arguments).
+            #[cfg(desktop)]
+            {
+                let cwd = std::env::current_dir().unwrap_or_default();
+                _app.state::<OpenedPaths>()
+                    .offer(paths_from_args(std::env::args().skip(1), &cwd));
+            }
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             engine_upload,
             engine_prepare,
             engine_finish,
             engine_cancel,
-            engine_call
+            engine_call,
+            take_opened_paths,
+            read_opened_file
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|_app, _event| {
+            // macOS hands opened files to the running app as an event, not as arguments.
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Opened { urls } = _event {
+                let paths = urls
+                    .into_iter()
+                    .filter_map(|u| u.to_file_path().ok())
+                    .filter(|p| p.is_file() && openable(p))
+                    .collect();
+                deliver_opened(_app, paths);
+            }
+        });
 }
 
 #[cfg(test)]
@@ -250,6 +399,61 @@ mod tests {
     fn decodes_percent_encoded_names() {
         assert_eq!(decode_name("caf%C3%A9%20orders.csv"), "café orders.csv");
         assert_eq!(decode_name("plain.csv"), "plain.csv");
+    }
+
+    /// A fresh scratch directory under the system temp dir.
+    fn scratch(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("db2e-test-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn launch_arguments_yield_only_existing_supported_files() {
+        let dir = scratch("args");
+        for f in ["orders.csv", "Book.XLSX", "flow.json", "notes.txt"] {
+            std::fs::write(dir.join(f), b"x").unwrap();
+        }
+        let abs = dir.join("flow.json").to_string_lossy().into_owned();
+        let args = [
+            "--flag",
+            "orders.csv",
+            "Book.XLSX",
+            "notes.txt",
+            "missing.csv",
+            abs.as_str(),
+        ]
+        .map(String::from);
+        let found = paths_from_args(args, &dir);
+        assert_eq!(
+            found,
+            vec![dir.join("orders.csv"), dir.join("Book.XLSX"), dir.join("flow.json")]
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn only_files_the_os_handed_over_can_be_read_and_each_once() {
+        let dir = scratch("claim");
+        let file = dir.join("data.csv");
+        std::fs::write(&file, b"a,b\n1,2\n").unwrap();
+        let opened = OpenedPaths::default();
+        let path = file.to_string_lossy().into_owned();
+        assert!(
+            opened.claim(&path).is_err(),
+            "a path the OS did not hand over is refused"
+        );
+        assert_eq!(opened.offer(vec![file.clone()]), 1);
+        assert_eq!(opened.take(), vec![path.clone()]);
+        assert!(opened.take().is_empty(), "each path is handed out once");
+        assert_eq!(
+            read_capped(&opened.claim(&path).unwrap(), MAX_OPEN_BYTES).unwrap(),
+            b"a,b\n1,2\n"
+        );
+        assert!(opened.claim(&path).is_err(), "and can be read once");
+        assert!(read_capped(&file, 3).unwrap_err().contains("larger than"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
