@@ -26,6 +26,7 @@ import { useWorkflowGraph, type WorkflowSnapshot, buildChainEdges, nodePosition 
 import { Logger } from './services/utils/logger';
 import { notify, setActiveWorkspace, setWorkspaceNameResolver, toast, type ToastAction } from './services/notify';
 import { setWindowTitle } from './services/windowShell';
+import { registerOpenedFilesHandler, startOpenedFiles } from './services/openedFiles';
 import { OPERATIONS } from './config/operations';
 import { validateSequence } from './utils/workflowValidation';
 import { clearCachedResult, loadCachedResult, saveCachedResult } from './utils/resultCache';
@@ -333,6 +334,12 @@ function Workspace({ tabId, active, onStatus, onSuggestTitle }: WorkspaceProps) 
     [graph, logMessage],
   );
 
+  // Files opened from the OS ("Open with DB2E") go to the workspace on screen.
+  useEffect(() => {
+    if (!active) return;
+    return registerOpenedFilesHandler({ addFiles: handleFileUpload, openWorkflow: handleLoadState });
+  }, [active, handleFileUpload, handleLoadState]);
+
   const nl = useNLWorkflow({
     graph,
     run: handleRun,
@@ -492,6 +499,16 @@ function AppShell() {
   // The window title names the workspace on screen (and follows a rename).
   const activeTitle = tabs.find(t => t.id === activeId)?.title;
   useEffect(() => setWindowTitle(activeTitle), [activeTitle]);
+  // Desktop app: receive files opened from Explorer/Finder (at launch and while running).
+  useEffect(() => {
+    let stop: (() => void) | undefined;
+    let unmounted = false;
+    void startOpenedFiles().then(fn => (unmounted ? fn() : (stop = fn)));
+    return () => {
+      unmounted = true;
+      stop?.();
+    };
+  }, []);
 
   const finishClose = useCallback(
     (id: string, replacementName?: string) => {

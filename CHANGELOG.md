@@ -17,6 +17,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the file manager with the file selected. A save that fails now says so in a toast instead of only in the log.
 - Desktop: the window title names the workspace on screen ("Sales 2026 — DB2E") and follows renames.
 - Desktop: the window opens at the size and position it was closed at (the first launch still opens maximized).
+- Desktop: open files from Explorer or Finder. `.csv`, `.xlsx` and `.xls` files can be opened with DB2E (double-click
+  once it is set as their app, or "Open with"); a saved workflow `.json` opens through "Open with". Data files are added
+  to the workspace on screen and a workflow loads as its pipeline. While DB2E is open, a second launch hands its files
+  to the running window and brings it forward instead of starting another copy. The app can read only the files the
+  system opened with it (each once, up to 100 MB), not the rest of the disk.
 
 ### Fixed
 
