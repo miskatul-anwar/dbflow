@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/db2e-core", "crates/db2e-wasm", "src-tauri"]
 
 [workspace.package]
-version = "7.0.0"
+version = "7.1.0"
 authors = ["Miskatul Anwar <miskatul.anwar.csecu@gmail.com>"]
 license = "MIT"
 repository = "https://github.com/monks-lab/db2e"

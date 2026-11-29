@@ -780,7 +780,7 @@ dependencies = [
 
 [[package]]
 name = "db2e"
-version = "7.0.0"
+version = "7.1.0"
 dependencies = [
  "db2e-core",
  "serde",
@@ -800,7 +800,7 @@ dependencies = [
 
 [[package]]
 name = "db2e-core"
-version = "7.0.0"
+version = "7.1.0"
 dependencies = [
  "calamine",
  "encoding_rs",
@@ -816,7 +816,7 @@ dependencies = [
 
 [[package]]
 name = "db2e-wasm"
-version = "7.0.0"
+version = "7.1.0"
 dependencies = [
  "db2e-core",
  "js-sys",

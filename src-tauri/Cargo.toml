@@ -1,6 +1,6 @@
 [package]
 name = "db2e"
-version = "7.0.0"
+version = "7.1.0"
 description = "DB2E — turn raw CSVs into normalized database schemas"
 authors = ["Miskatul Anwar <miskatul.anwar.csecu@gmail.com>"]
 license = "MIT"

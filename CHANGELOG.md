@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [7.1.0] - 2026-11-29
+
 ### Added
 
 - Desktop: a run's progress shows on the taskbar (Windows) or the dock (macOS, and Linux desktops with libunity). With
