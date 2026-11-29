@@ -61,6 +61,8 @@ export interface ToastOptions {
   /** Shown under the message, e.g. the workspace a background run belongs to. */
   description?: string;
   action?: ToastAction;
+  /** Stays until dismissed (an update waiting to be installed). */
+  sticky?: boolean;
 }
 
 /** How long a toast stays: errors until read (or 8 s), confirmations briefly, longer when they offer an action. */
@@ -76,7 +78,7 @@ export function toast(level: NotifyLevel, message: string, opts: ToastOptions = 
   const options = {
     id: `${level}\u0000${text}`,
     description: opts.description,
-    duration: toastDuration(level, Boolean(opts.action)),
+    duration: opts.sticky ? Number.POSITIVE_INFINITY : toastDuration(level, Boolean(opts.action)),
     action: opts.action,
   };
   try {

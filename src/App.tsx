@@ -30,6 +30,7 @@ import { registerOpenedFilesHandler, startOpenedFiles } from './services/openedF
 import { registerWorkspaceCommands } from './services/workspaceCommands';
 import { dispatchMenu, listenToMenu } from './services/menuEvents';
 import { menuOwnsShortcuts } from './services/shellInfo';
+import { startUpdateCheck } from './services/updater';
 import { OPERATIONS } from './config/operations';
 import { validateSequence } from './utils/workflowValidation';
 import { clearCachedResult, loadCachedResult, saveCachedResult } from './utils/resultCache';
@@ -508,6 +509,10 @@ function AppShell() {
   // The window title names the workspace on screen (and follows a rename).
   const activeTitle = tabs.find(t => t.id === activeId)?.title;
   useEffect(() => setWindowTitle(activeTitle), [activeTitle]);
+  // Desktop app: offer a newer release once, shortly after launch (never while a pipeline is running).
+  const statusRef = useRef(status);
+  statusRef.current = status;
+  useEffect(() => startUpdateCheck(() => Object.values(statusRef.current).some(s => s?.running)), []);
   // Desktop app: receive files opened from Explorer/Finder (at launch and while running).
   useEffect(() => {
     let stop: (() => void) | undefined;

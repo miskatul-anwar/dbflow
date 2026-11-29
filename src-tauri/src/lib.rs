@@ -333,7 +333,11 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init());
     // The window opens where and how it was left (the config's `maximized` applies to the first launch only).
     #[cfg(desktop)]
-    let builder = builder.plugin(tauri_plugin_window_state::Builder::default().build());
+    let builder = builder
+        .plugin(tauri_plugin_window_state::Builder::default().build())
+        // In-app updates (checked from the page; see src/services/updater.ts) and the restart that applies one.
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init());
     builder
         .setup(|_app| {
             // The main window, with the material this OS supports (see shell.rs), and the macOS menu bar.
