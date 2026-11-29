@@ -3,6 +3,10 @@ import { Loader2, Pencil, Plus, X } from 'lucide-react';
 import { MAX_TABS, type TabStatus, type WorkspaceTab } from '../../hooks/useWorkspaceTabs';
 import { ThemeToggle } from '../../theme/ThemeToggle';
 import { activeSurface, inactiveSurface, isHexColor, TAB_COLOR_PRESETS } from '../../utils/tabColors';
+import { overlayTitleBar } from '../../services/shellInfo';
+
+/** Marks an element whose empty space moves the window (macOS app, where the title bar sits over the strip). */
+const dragRegion: Record<string, string> = overlayTitleBar() ? { 'data-tauri-drag-region': '' } : {};
 
 interface Props {
   tabs: WorkspaceTab[];
@@ -75,7 +79,8 @@ export function WorkspaceTabBar({ tabs, activeId, status, onSelect, onAdd, onClo
   };
 
   return (
-    <nav className="nf-tabbar" aria-label="Workspaces">
+    // In the macOS app the title bar is overlaid on this strip: its empty space moves the window.
+    <nav className="nf-tabbar" aria-label="Workspaces" {...dragRegion}>
       {tabs.map(tab => {
         const active = tab.id === activeId;
         const running = status[tab.id]?.running;
@@ -274,7 +279,7 @@ export function WorkspaceTabBar({ tabs, activeId, status, onSelect, onAdd, onClo
         <Plus size={14} />
       </button>
       {/* One theme switch for both pages, at the end of the strip. */}
-      <div className="nf-tabbar-end">
+      <div className="nf-tabbar-end" {...dragRegion}>
         <ThemeToggle />
       </div>
     </nav>

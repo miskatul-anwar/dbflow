@@ -22,9 +22,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   to the workspace on screen and a workflow loads as its pipeline. While DB2E is open, a second launch hands its files
   to the running window and brings it forward instead of starting another copy. The app can read only the files the
   system opened with it (each once, up to 100 MB), not the rest of the disk.
+- Desktop: a native look. On Windows 11 the tab strip shows the system's Mica material, and on macOS its vibrancy,
+  with the title bar overlaid on the strip (the window buttons sit beside the tabs, and the strip's empty space moves
+  the window). Everything below the strip stays opaque. Windows 10 and Linux keep the opaque window.
+- macOS: a full menu bar. File has New Workspace (⌘T), Open Workflow… (⌘O), Add Files… (⇧⌘O), Save Workflow… (⌘S)
+  and Close Workspace (⌘W); View has Toggle Menu Sidebar (⌘B), Toggle Dark Mode (⇧⌘L) and full screen; Help links to
+  the project and its issue tracker. Open and Add use the system's file dialog.
 
 ### Fixed
 
+- macOS: ⌘W closes the workspace, as its hint says. Tauri's default menu, which the app used until now, bound ⌘W to
+  closing the whole window.
 - Windows: dropping files onto the Files sidebar adds them. Tauri's own drag-and-drop handler took file drops before
   the page could see them; it is now off, so the sidebar's drop target works on every platform.
 

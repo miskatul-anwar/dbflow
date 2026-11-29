@@ -879,3 +879,19 @@ code, pre, kbd, samp, .font-mono, pre *, code * {
   border-radius: 14px;
   box-shadow: 0 16px 40px -12px rgba(var(--nf-shadow), 0.3);
 }
+
+/* ---- Native window material (desktop app: Mica on Windows 11, vibrancy on macOS) ----------------------------------
+   The native side announces it (src/services/shellInfo.ts sets data-material on <html>). Only the tab strip lets the
+   material through; every page below it stays opaque, so text contrast is unchanged. Browsers, Windows 10, Linux and
+   Android never get the attribute and look exactly as before. */
+html[data-material] .nf-app {
+  background-color: transparent;
+}
+html[data-material] .nf-tab-pane {
+  background-color: var(--nf-bg);
+}
+/* macOS: the title bar is overlaid on the strip. Room for the window buttons, and the strip is as tall as a title bar. */
+html[data-platform='macos'][data-material='vibrancy'] .nf-tabbar {
+  padding-left: 80px;
+  min-height: 38px;
+}

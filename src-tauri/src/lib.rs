@@ -16,6 +16,8 @@
 //! reach the UI through `take_opened_paths` and `read_opened_file`. Only paths the OS handed over can be read: the app
 //! gets no general permission to read the disk.
 
+mod shell;
+
 use db2e_core::analysis::Progress;
 use db2e_core::pipeline::InputFile;
 use serde_json::{json, Value};
@@ -334,6 +336,10 @@ pub fn run() {
     let builder = builder.plugin(tauri_plugin_window_state::Builder::default().build());
     builder
         .setup(|_app| {
+            // The main window, with the material this OS supports (see shell.rs), and the macOS menu bar.
+            shell::create_main_window(_app)?;
+            #[cfg(target_os = "macos")]
+            shell::install_menu(_app)?;
             // Files the app was launched with (Windows and Linux pass them as arguments).
             #[cfg(desktop)]
             {
