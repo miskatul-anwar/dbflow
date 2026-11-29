@@ -7,8 +7,11 @@
  *    file-system plugin writes the file. (Android's WebView cannot follow download links at all.)
  *  - Browser: the File System Access save picker where the browser has one (Chrome, Edge). Browsers without it
  *    (Firefox, Safari) download through a link, which asks only when the browser is set to ask where to save.
+ *
+ * After a save in the desktop app a toast offers "Show in folder"; a save that fails says so in a toast.
  */
 
+import { toast } from '../services/notify';
 import { isTauriMobile } from './platform';
 
 export { isTauriMobile };
@@ -56,7 +59,25 @@ async function saveInApp(blob: Blob, name: string): Promise<boolean> {
       });
   if (!path) return false;
   await writeFile(path, new Uint8Array(await blob.arrayBuffer()));
+  if (!isTauriMobile()) {
+    toast('success', `Saved ${baseName(path)}`, { action: { label: 'Show in folder', onClick: () => void reveal(path) } });
+  }
   return true;
+}
+
+/** The file name at the end of a path, on any platform. */
+export function baseName(path: string): string {
+  return path.split(/[\\/]/).pop() || path;
+}
+
+/** Open the system file manager with the saved file selected. */
+async function reveal(path: string): Promise<void> {
+  try {
+    const { revealItemInDir } = await import('@tauri-apps/plugin-opener');
+    await revealItemInDir(path);
+  } catch {
+    toast('error', 'Could not open the folder.');
+  }
 }
 
 interface SavePickerWindow {
@@ -111,5 +132,8 @@ export async function saveFile(name: string, data: Blob | string, type = 'text/p
 
 /** `saveFile` for click handlers: failures are logged instead of being lost in an unhandled promise. */
 export function saveFileInBackground(name: string, data: Blob | string, type = 'text/plain'): void {
-  saveFile(name, data, type).catch(err => console.error(`Could not save ${name}:`, err));
+  saveFile(name, data, type).catch(err => {
+    console.error(`Could not save ${name}:`, err);
+    toast('error', `Could not save ${name}.`);
+  });
 }

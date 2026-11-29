@@ -5,12 +5,16 @@ const save = vi.fn();
 const writeFile = vi.fn();
 vi.mock('@tauri-apps/plugin-dialog', () => ({ save }));
 vi.mock('@tauri-apps/plugin-fs', () => ({ writeFile }));
+// saveFile imports the notifier eagerly, so its mock must exist before the hoisted vi.mock runs.
+const { toast, revealItemInDir } = vi.hoisted(() => ({ toast: vi.fn(), revealItemInDir: vi.fn(async (_path: string) => {}) }));
+vi.mock('../services/notify', () => ({ toast }));
+vi.mock('@tauri-apps/plugin-opener', () => ({ revealItemInDir }));
 vi.mock('@tauri-apps/api/path', () => ({
   downloadDir: async () => '/home/me/Downloads',
   join: async (...parts: string[]) => parts.join('/'),
 }));
 
-import { isTauriMobile, saveFile } from './saveFile';
+import { baseName, isTauriMobile, saveFile, saveFileInBackground } from './saveFile';
 
 const ua = (value: string) => vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(value);
 const ANDROID = 'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 Chrome/131 Mobile Safari/537.36';
@@ -24,6 +28,8 @@ describe('saveFile', () => {
     vi.restoreAllMocks();
     save.mockReset();
     writeFile.mockReset();
+    toast.mockReset();
+    revealItemInDir.mockClear();
     delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__;
     delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
   });
@@ -81,6 +87,32 @@ describe('saveFile', () => {
     expect(writeFile).toHaveBeenCalledWith('/home/me/Documents/report.pdf', new Uint8Array([97, 98, 99]));
   });
 
+  it('offers "Show in folder" after a desktop save, which opens the file manager on the saved file', async () => {
+    (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
+    save.mockResolvedValue('C:\\Users\\me\\Documents\\schema.sql');
+    await saveFile('schema.sql', 'abc');
+    expect(toast).toHaveBeenCalledWith('success', 'Saved schema.sql', {
+      action: { label: 'Show in folder', onClick: expect.any(Function) },
+    });
+    toast.mock.calls[0][2].action.onClick();
+    await vi.waitFor(() => expect(revealItemInDir).toHaveBeenCalledWith('C:\\Users\\me\\Documents\\schema.sql'));
+  });
+
+  it('says so in a toast when a background save fails', async () => {
+    (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    save.mockResolvedValue('/home/me/a.csv');
+    writeFile.mockRejectedValue(new Error('read-only'));
+    saveFileInBackground('a.csv', 'x');
+    await vi.waitFor(() => expect(toast).toHaveBeenCalledWith('error', 'Could not save a.csv.'));
+  });
+
+  it('takes the file name from Windows and Unix paths', () => {
+    expect(baseName('C:\\Users\\me\\out.pdf')).toBe('out.pdf');
+    expect(baseName('/home/me/out.pdf')).toBe('out.pdf');
+    expect(baseName('out.pdf')).toBe('out.pdf');
+  });
+
   it('asks where to save and writes the bytes in the Android app', async () => {
     (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
     ua(ANDROID);
@@ -89,6 +121,7 @@ describe('saveFile', () => {
     await expect(saveFile('schema.sql', 'abc')).resolves.toBe(true);
     expect(save).toHaveBeenCalledWith({ defaultPath: 'schema.sql' });
     expect(writeFile).toHaveBeenCalledWith('content://downloads/schema.sql', new Uint8Array([97, 98, 99]));
+    expect(toast).not.toHaveBeenCalled(); // Android has no folder to show
   });
 
   it('writes nothing when the save picker is cancelled', async () => {

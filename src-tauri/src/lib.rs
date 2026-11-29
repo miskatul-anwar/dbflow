@@ -198,12 +198,16 @@ async fn engine_call(method: String, args: Value) -> Result<Value, String> {
 pub fn run() {
     // One core stays free for the window, so tabs, dialogs and other workspaces respond during a large run.
     db2e_core::reserve_cores(1);
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .manage(Engine::default())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_fs::init())
+        .plugin(tauri_plugin_fs::init());
+    // The window opens where and how it was left (the config's `maximized` applies to the first launch only).
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_window_state::Builder::default().build());
+    builder
         .invoke_handler(tauri::generate_handler![
             engine_upload,
             engine_prepare,
