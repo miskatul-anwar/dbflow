@@ -107,7 +107,7 @@ fn strict_numeric(s: &str) -> bool {
     re!(r"^[-+]?(?:(?:[0-9]+(?:\.[0-9]*)?)|(?:\.[0-9]+))(?:[eE][-+]?[0-9]+)?$").is_match(s)
 }
 
-fn is_date_value(s: &str) -> bool {
+pub(crate) fn is_date_value(s: &str) -> bool {
     if strict_numeric(s) {
         return false;
     }

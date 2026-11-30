@@ -182,10 +182,10 @@ Canvas state transitions, canonical chain sorting, `petgraph`-backed topological
 
 ## Security notes
 
-- Untrusted text (headers, cell values) reaches Markdown and Mermaid. Raw HTML
-  in Markdown is not rendered, table/span text is escaped, Mermaid runs with
-  `securityLevel: 'strict'`, and the webview has a strict
-  Content-Security-Policy (`src-tauri/tauri.conf.json`).
+- Untrusted text (headers, cell values) reaches Markdown and the ER diagrams. Raw HTML
+  in Markdown is not rendered, table/span text is escaped, every name in the Graphviz
+  DOT is escaped (`erd_dot.rs`) and the SVG is sanitised with DOMPurify, and the webview
+  has a strict Content-Security-Policy (`src-tauri/tauri.conf.json`).
 - No network requests are made. The natural-language box uses a model bundled with the app; there is no server and no download.
 
 ## Testing

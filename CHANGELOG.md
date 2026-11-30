@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- ER diagrams follow the standard academic conventions of each notation, black on white
+  (`crates/db2e-core/src/erd_dot.rs`): Chen as in Elmasri & Navathe (UPPERCASE entities, double rectangle / diamond
+  for weak entities and identifying relationships, key underlined and partial key dashed, 1 / N / M beside each line,
+  double lines for total participation); Barker as in Oracle CASE (`#` / `*` / `o`, no foreign-key columns, each line
+  split into must / may halves, UID bar, crow's feet pointing up); Crow's foot as in Information Engineering
+  (`||` `o|` `|<` `o<`, PK / FK column, identifying lines solid, others dashed); UML as in Connolly & Begg
+  (`name : type {PK} {FK}`, `1..1` `0..1` `0..*` `1..*`, many-to-many as an association or association class).
+  Participation and optionality are read from the data. Crow's foot is now drawn with Graphviz like the others, and
+  the `mermaid` dependency is removed. Key names keep their underscores (underlines are drawn below the text).
+- Engine: column type inference no longer uses JavaScript's lenient date parsing, so identifiers such as `S001` or
+  `C050` are typed `string`, not `date`.
+
 ### Added
 
 - Output page: skeleton loading. Opening results shows grey placeholder shapes of the page (header, sidebar, stat

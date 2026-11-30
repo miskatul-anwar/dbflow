@@ -688,8 +688,8 @@ pub fn legacy_infer_data_type(values: &[&Cell]) -> String {
         }
         .into();
     }
-    let date_re = re!(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{2}/[0-9]{2}/[0-9]{4}|[0-9]{2}-[0-9]{2}-[0-9]{4}");
-    if text.iter().all(|t| date_re.is_match(t) || js::date_parse_valid(t)) {
+    // The strict calendar check the profiler uses, not JavaScript's lenient Date.parse (which reads "S001" as 2001).
+    if text.iter().all(|t| crate::data_utils::is_date_value(js::trim(t))) {
         return "date".into();
     }
     "string".into()

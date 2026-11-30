@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildBarkerDot, buildUmlDot, optionalColumns, type BoxRelation } from './boxNotations';
+import { buildBarkerDot, buildCrowDot, buildUmlDot, optionalColumns, type BoxRelation } from './boxNotations';
 import { renderDot } from './renderDot';
 
 const customer: BoxRelation = {
@@ -27,15 +27,16 @@ describe('optionality', () => {
 
 describe('Barker notation', () => {
   const dot = buildBarkerDot(rels);
-  it('marks identifiers, mandatory and optional attributes and hides foreign-key columns', () => {
-    expect(dot).toContain('#&nbsp;* id');
-    expect(dot).toContain('o&nbsp;&nbsp; fax');
-    expect(dot).toContain('*&nbsp;&nbsp; name');
-    expect(dot).not.toContain('customer_id</TD>');
+  it('marks # identifiers, * mandatory and o optional attributes and hides foreign-key columns', () => {
+    expect(dot).toContain('>#</TD><TD ALIGN="LEFT">id</TD>');
+    expect(dot).toContain('>o</TD><TD ALIGN="LEFT">fax</TD>');
+    expect(dot).toContain('>*</TD><TD ALIGN="LEFT">name</TD>');
+    expect(dot).not.toContain('>customer_id</TD>');
+    expect(dot).toContain('>CUSTOMER</TD>');
   });
-  it('draws crow\'s feet, dashes optional relationships and bars identifying ones', () => {
-    expect(dot).toContain('arrowhead=crow, style=dashed'); // Order -> Customer is optional (empty customer_id)
-    expect(dot).toContain('arrowhead=crowtee'); // Line's key includes the foreign key
+  it('splits each line into must / may halves, crow\'s foot at the many end, bar for identifying ones', () => {
+    expect(dot).toMatch(/arrowtail=crow, weight=8, style=dashed/); // an order may lack a customer (empty customer_id)
+    expect(dot).toContain('arrowtail=crowtee'); // Line's identifier includes its relationship to Order
   });
   it('escapes hostile names', () => {
     const d = buildBarkerDot([{ name: '<b>x"', attributes: ['<script>'], primaryKey: ['<script>'], foreignKeys: [] }]);
@@ -44,14 +45,26 @@ describe('Barker notation', () => {
   });
 });
 
+describe('Crow\'s foot notation', () => {
+  const dot = buildCrowDot(rels);
+  it('uses Information Engineering end symbols and solid / dashed lines', () => {
+    expect(dot).toContain('arrowtail=teeodot'); // zero or one customer per order (optional FK)
+    expect(dot).toMatch(/arrowhead=crow(odot|tee)/); // many orders per customer
+    expect(dot).toContain('style=dashed'); // Order -> Customer is non-identifying
+    expect(dot).toContain('style=solid'); // Line -> Order is identifying
+    expect(dot).toContain('>PK</TD>');
+    expect(dot).toContain('>FK</TD>');
+  });
+});
+
 describe('UML notation', () => {
   const dot = buildUmlDot(rels);
-  it('lists typed attributes with stereotypes and multiplicities', () => {
-    expect(dot).toContain('+ <U>id</U> : integer &#171;PK&#187;');
-    expect(dot).toContain('&#171;FK&#187;');
+  it('lists name : type {PK} / {FK} with Connolly & Begg multiplicities', () => {
+    expect(dot).toContain('id : integer {PK}');
+    expect(dot).toContain('{FK}');
     expect(dot).toContain('taillabel="0..1"'); // optional foreign key
-    expect(dot).toContain('headlabel="0..*"');
-    expect(dot).toContain('headlabel="1..*"'); // identifying: at least one
+    expect(dot).toMatch(/headlabel="[01]\.\.\*"/);
+    expect(dot).not.toContain('+ '); // no programming visibility markers in a data model
   });
   it('can hide attributes', () => {
     expect(buildUmlDot(rels, { attributes: false })).not.toContain('PK');
@@ -59,22 +72,11 @@ describe('UML notation', () => {
 });
 
 describe('all notations render with the bundled Graphviz', () => {
-  it('produces SVG for Barker and UML', async () => {
-    for (const dot of [buildBarkerDot(rels), buildUmlDot(rels)]) {
+  it('produces SVG for Barker, crow\'s foot and UML', async () => {
+    for (const dot of [buildBarkerDot(rels), buildCrowDot(rels), buildUmlDot(rels)]) {
       const svg = await renderDot(dot, 'dot');
       expect(svg).toContain('<svg');
       expect(svg).toContain('Customer'.toUpperCase().slice(0, 1));
     }
   }, 30_000);
-});
-
-import { withoutAttributes } from './renderMermaid';
-describe('Mermaid without attributes', () => {
-  it('collapses entity blocks and leaves relationships alone', () => {
-    const src = 'erDiagram\n  customer {\n    int id PK\n    string name\n  }\n  order {\n    int id PK\n  }\n  customer ||--o{ order : "places"\n';
-    const out = withoutAttributes(src);
-    expect(out).not.toContain('int id');
-    expect(out).toContain('customer {');
-    expect(out).toContain('customer ||--o{ order : "places"');
-  });
 });

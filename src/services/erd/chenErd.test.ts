@@ -28,23 +28,34 @@ describe('Chen ERD', () => {
     expect(isWeak(order)).toBe(false);
   });
 
-  it('draws entities, relationship diamonds with 1/N, and a junction as one N:M diamond', () => {
+  it('draws Elmasri & Navathe Chen: entities, diamonds with 1 / N, and a junction as one M:N diamond', () => {
     const dot = buildChenDot([customer, order, product, line]);
-    expect(dot).toContain('shape=box');
+    expect(dot).toContain('label="CUSTOMER", shape=box');
     expect(dot).toContain('shape=diamond');
-    expect(dot).toContain('headlabel="1"');
-    expect(dot).toContain('headlabel="N"');
-    expect(dot).toContain('headlabel="M"');
-    expect(dot).not.toContain('label="OrderLine", shape=box'); // junction is not an entity
-    expect(dot).toContain('label="OrderLine", shape=diamond');
+    expect(dot).toContain('taillabel="1"');
+    expect(dot).toContain('taillabel="N"');
+    expect(dot).toContain('taillabel="M"');
+    expect(dot).not.toContain('label="ORDERLINE", shape=box'); // junction is not an entity
+    expect(dot).toContain('label="ORDERLINE", shape=diamond');
     expect(dot).not.toMatch(/label="customer_id", shape=ellipse/); // FK columns are relationships, not attributes
-    expect(dot).toContain('<U>id</U>'); // key attributes underlined
+    expect(dot).toContain('SIDES="B">id</TD>'); // key underlined below the text (keeps underscores visible)
     expect(dot).toContain('label="qty"'); // junction attribute hangs off the diamond
+    expect(dot).not.toContain('fillcolor="#'); // black on white
   });
 
-  it('weak entities get a double border and an identifying relationship', () => {
+  it('weak entities get a double border, an identifying relationship and a dashed partial key', () => {
     const dot = buildChenDot([customer, order, item]);
     expect(dot.match(/peripheries=2/g)?.length).toBe(2);
+    expect(dot).toContain('STYLE="dashed">n</TD>');
+  });
+
+  it('reads total participation from the rows: double lines', () => {
+    const c = { ...customer, rows: [{ id: 1, name: 'A' }] };
+    const o = { ...order, rows: [{ id: 9, customer_id: 1, date: 'x' }] };
+    // Every customer has an order: the CUSTOMER side of HAS is a double line.
+    const parentSide = 'taillabel="1", len=1.6, color="black:invis:black"';
+    expect(buildChenDot([c, o])).toContain(parentSide);
+    expect(buildChenDot([customer, order])).not.toContain(parentSide); // no rows: partial, the weaker claim
   });
 
   it('can omit attributes', () => {
@@ -53,7 +64,8 @@ describe('Chen ERD', () => {
 
   it('escapes hostile names', () => {
     const dot = buildChenDot([{ name: 'a"b\\c\n<d>', attributes: ['x"y', '<script>'], primaryKey: ['<script>'], foreignKeys: [] }]);
-    expect(dot).not.toMatch(/[^\\]"b/);
+    expect(dot).toContain('label="A\\"B\\\\C <D>"'); // quote and backslash escaped, newline flattened
+    expect(dot).not.toContain('A"B');
     expect(dot).toContain('&lt;script&gt;');
     expect(dot).not.toContain('\n<d>');
   });
@@ -61,7 +73,7 @@ describe('Chen ERD', () => {
   it('renders to SVG with the bundled WebAssembly Graphviz', async () => {
     const svg = await renderDot(buildChenDot([customer, order, product, line]));
     expect(svg).toContain('<svg');
-    expect(svg).toContain('Customer');
-    expect(svg).toContain('OrderLine');
+    expect(svg).toContain('CUSTOMER');
+    expect(svg).toContain('ORDERLINE');
   }, 30_000);
 });

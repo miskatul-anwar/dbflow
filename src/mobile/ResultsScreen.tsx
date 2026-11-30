@@ -175,7 +175,7 @@ export function ResultsScreen({
         )}
         {tab === 'diagram' && (
           <Card>
-            <ErdSection relations={v.erdRelations} erdContent={v.erdContent} />
+            <ErdSection relations={v.erdRelations} />
           </Card>
         )}
         {tab === 'sql' && (

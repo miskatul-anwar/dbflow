@@ -126,7 +126,7 @@ The *Normal Forms* view has a 4NF tab that lists each dependency with its eviden
 
 ## Outputs
 
-- **ER diagram** in Crow's foot, Chen, Barker or UML notation (Mermaid and Graphviz; copy or download as source or SVG).
+- **ER diagram** in the standard academic form of each notation: Chen (Elmasri & Navathe), Crow's foot (Information Engineering), Barker (Oracle CASE) or UML (Connolly & Begg). Drawn with the bundled Graphviz; copy or download as DOT or SVG. A Mermaid ER file is also generated with the outputs.
 - **SQL DDL** for PostgreSQL, MySQL, SQLite or standard SQL, with sized types, `NOT NULL`, `UNIQUE`, primary and foreign keys, tables ordered parents first.
 - **Normalized data**: one CSV file per table, an INSERT script, and queries that check every foreign key after loading.
 - **Report**: what each step found and every check's verdict, shown in the app and exported as Markdown or PDF.
