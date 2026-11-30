@@ -1019,6 +1019,7 @@ version = "8.0.0"
 dependencies = [
  "base64 0.23.1",
  "candle-core",
+ "candle-nn",
  "candle-transformers",
  "db2e-core",
  "log",

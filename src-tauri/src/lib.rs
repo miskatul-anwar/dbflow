@@ -10,12 +10,15 @@
 //!   `engine_prepare`  parse and analyse the uploads on a background thread, streaming progress;
 //!   `engine_finish`   apply relation names from the on-device model and build every output;
 //!   `engine_cancel`   stop a running `engine_prepare`.
+//! `nl_embed` embeds workflow-builder sentences with the native MiniLM model (desktop).
 //! `engine_call` exposes any single engine function (JSON in, JSON out).
 //!
 //! Files opened from the operating system ("Open with DB2E", a file association, or a file dropped on the app's icon)
 //! reach the UI through `take_opened_paths` and `read_opened_file`. Only paths the OS handed over can be read: the app
 //! gets no general permission to read the disk.
 
+#[cfg(desktop)]
+mod embed_model;
 mod export;
 mod files;
 #[cfg(desktop)]
@@ -236,6 +239,24 @@ async fn engine_name_relations(
     }
 }
 
+/// Sentence embeddings for the natural-language workflow builder (desktop: native Candle MiniLM).
+#[tauri::command]
+async fn nl_embed(
+    #[cfg_attr(not(desktop), allow(unused_variables))] app: tauri::AppHandle,
+    #[cfg_attr(not(desktop), allow(unused_variables))] texts: Vec<String>,
+) -> Result<Vec<Vec<f32>>, String> {
+    #[cfg(desktop)]
+    {
+        tauri::async_runtime::spawn_blocking(move || embed_model::embed(&app, &texts))
+            .await
+            .map_err(|e| e.to_string())?
+    }
+    #[cfg(not(desktop))]
+    {
+        Err("native embedding model is only available on desktop builds".into())
+    }
+}
+
 #[tauri::command]
 async fn engine_finish(
     session: u64,
@@ -334,6 +355,7 @@ pub fn run() {
             engine_upload_path,
             engine_prepare,
             engine_name_relations,
+            nl_embed,
             engine_finish,
             engine_cancel,
             engine_call,

@@ -49,5 +49,6 @@ public/ort/
 # Relation-naming model: fetched by scripts/prepare-nl-assets.mjs (too large to commit)
 public/models/HuggingFaceTB/
 src-tauri/resources/models/smollm2-360m-instruct/
+src-tauri/resources/models/all-minilm-l6-v2/
 *.part
 src/engine/pkg/

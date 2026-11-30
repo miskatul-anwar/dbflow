@@ -1,4 +1,6 @@
-/** Page-side client for `embed.worker.ts`, plus the provider the app uses. */
+/** Page-side client for `embed.worker.ts`, the native desktop client, and the provider the app uses. */
+import { invoke } from '@tauri-apps/api/core';
+import { isDesktopTauri } from '../../../utils/platform';
 import type { EmbedRequest, EmbedResponse } from '../../../workers/embed.worker';
 import { NullProvider, type EmbeddingProvider } from './embeddingProvider';
 import { LocalModelProvider, type Extractor } from './localModelProvider';
@@ -50,8 +52,32 @@ export function workerExtractor(): Extractor {
     });
 }
 
-/** The app's provider: the bundled model in a worker, or keywords only where workers do not exist. */
+/** Desktop: the same model run natively in Rust with Candle (`nl_embed`, multi-threaded CPU). */
+export const nativeExtractor: Extractor = texts => invoke<number[][]>('nl_embed', { texts });
+
+/**
+ * The app's provider. Desktop uses the native model and falls back to the worker for the rest of the session if it
+ * fails (for example a build made without the native weights); browsers use the worker; keywords only where neither
+ * exists.
+ */
 export function createAppProvider(): EmbeddingProvider {
-  if (typeof Worker === 'undefined') return new NullProvider();
-  return new LocalModelProvider(workerExtractor());
+  const hasWorker = typeof Worker !== 'undefined';
+  if (!isDesktopTauri()) return hasWorker ? new LocalModelProvider(workerExtractor()) : new NullProvider();
+
+  let useNative = true;
+  let worker: Extractor | null = null;
+  const extract: Extractor = async texts => {
+    if (useNative) {
+      try {
+        return await nativeExtractor(texts);
+      } catch (e) {
+        if (!hasWorker) throw e;
+        console.warn('[nl] native embedding model unavailable, using the WebAssembly worker:', e);
+        useNative = false;
+      }
+    }
+    worker ??= workerExtractor();
+    return worker(texts);
+  };
+  return new LocalModelProvider(extract, () => (useNative ? 'f32' : 'q8'));
 }
