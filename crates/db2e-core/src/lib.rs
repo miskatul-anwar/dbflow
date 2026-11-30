@@ -154,7 +154,12 @@ pub mod session {
             .map_err(|e| e.to_string())?
             .remove(&id)
             .ok_or("unknown or finished engine session")?;
-        Ok(crate::results::keep(pipeline::finish(p, answers, namer_error, progress)))
+        Ok(crate::results::keep(pipeline::finish(
+            p,
+            answers,
+            namer_error,
+            progress,
+        )))
     }
 
     pub fn discard(id: u64) {

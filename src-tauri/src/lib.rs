@@ -439,13 +439,10 @@ mod tests {
                 name: "orders.csv".into(),
                 bytes: csv.as_bytes().to_vec(),
             }],
-            vec![
-                "Data Loader".into(),
-                "FD Miner".into(),
-                "Key Discovery".into(),
-                "3NF".into(),
-                "SQL Generator".into(),
-            ],
+            // A valid pipeline (the engine validates every run): 3NF and SQL with their prerequisites.
+            db2e_core::workflow::planner::plan_for(&["3NF".into(), "SQL Generator".into()], &Default::default())
+                .expect("plannable")
+                .plan,
             json!({}),
         );
         assert_eq!(result["success"], json!(true), "{result}");
