@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Architecture: the engine owns finished results. `session::finish` keeps each result (`db2e_core::results`, at most
+  16, as JSON text) and tags it with a `resultId`; the Output page and the phone results screen ask for its display
+  views by id (`engine_result_views`, or the WebAssembly engine in the browser build) and show placeholders until
+  they arrive, instead of deriving them in the WebView. A result restored from the interface's cache after a restart
+  is handed back once (`engine_result_register`). The `result.extractViews` entry point is removed.
+- Engine: every run's pipeline is validated; the opt-in `validatePipeline` option is removed.
+
+### Changed
+
 - ER diagrams follow the standard academic conventions of each notation, black on white
   (`crates/db2e-core/src/erd_dot.rs`): Chen as in Elmasri & Navathe (UPPERCASE entities, double rectangle / diamond
   for weak entities and identifying relationships, key underlined and partial key dashed, 1 / N / M beside each line,

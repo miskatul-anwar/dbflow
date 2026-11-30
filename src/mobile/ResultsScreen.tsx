@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- engine results are untyped (see useResultViews) */
 import { useMemo, useState, type ReactNode } from 'react';
 import { Check, Copy, Download } from 'lucide-react';
-import { useResultViews } from '../hooks/useResultViews';
+import { useResultViews, type ResultViews } from '../hooks/useResultViews';
 import { useCopy } from '../hooks/useCopy';
 import { saveFileInBackground } from '../utils/saveFile';
 import { InputChecksSection } from '../components/output/InputChecksSection';
@@ -25,31 +25,56 @@ function Card({ children }: { children: ReactNode }) {
   return <div className="m-panel">{children}</div>;
 }
 
-export function ResultsScreen({
-  results,
-  onGoData,
-  onMerge,
-}: {
+interface ResultsScreenProps {
   results: any | null;
   onGoData: () => void;
   onMerge: () => void;
-}) {
-  const v = useResultViews(results);
-  const [tab, setTab] = useState<Tab>('overview');
-  const { copied, copy } = useCopy();
+}
 
-  const finalRelations: any[] = useMemo(() => (Array.isArray(v.erdRelations) ? v.erdRelations : []), [v.erdRelations]);
+/** Placeholder rows while the engine prepares the views. */
+function ResultsSkeleton() {
+  return (
+    <div className="m-group" role="status" aria-busy="true" data-testid="results-skeleton">
+      <span className="sr-only">Loading results…</span>
+      {[70, 45, 85, 60].map((w, i) => (
+        <div key={i} className="m-row" aria-hidden>
+          <div className="m-skeleton" style={{ height: 14, width: `${w}%` }} />
+        </div>
+      ))}
+    </div>
+  );
+}
 
-  if (!results) {
+/** Asks the engine for the result's views (`useResultViews`) and renders them; placeholders meanwhile. */
+export function ResultsScreen(props: ResultsScreenProps) {
+  const views = useResultViews(props.results);
+  if (!props.results) {
     return (
       <div className="m-group m-empty-note">
         <p style={{ marginTop: 0 }}>No results yet</p>
-        <button className="m-btn m-btn-outline" onClick={onGoData}>
+        <button className="m-btn m-btn-outline" onClick={props.onGoData}>
           Data
         </button>
       </div>
     );
   }
+  if (views.status === 'loading') return <ResultsSkeleton />;
+  if (views.status === 'error') {
+    return (
+      <div className="m-group m-empty-note" role="alert">
+        <p style={{ marginTop: 0 }}>These results could not be shown</p>
+        <p>{views.message}</p>
+      </div>
+    );
+  }
+  return <ResultsContent {...props} v={views.views} />;
+}
+
+function ResultsContent({ results, onMerge, v }: Omit<ResultsScreenProps, "onGoData"> & { v: ResultViews }) {
+  const [tab, setTab] = useState<Tab>('overview');
+  const { copied, copy } = useCopy();
+
+  const finalRelations: any[] = useMemo(() => (Array.isArray(v.erdRelations) ? v.erdRelations : []), [v.erdRelations]);
 
   const links = v.isMultiTable ? v.crossTableRelationships.length : Object.keys(v.cardinalityAnalysis).length;
   const fdCount = results.stats?.functionalDependencies || v.fdData.length;
