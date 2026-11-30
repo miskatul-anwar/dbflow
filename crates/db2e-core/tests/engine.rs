@@ -472,12 +472,10 @@ fn the_former_csv_data_loader_name_still_runs() {
             "t.csv",
             "id,city,region\n1,A,X\n2,B,Y\n3,A,X\n4,C,Y\n5,B,Y\n6,A,X\n7,C,Y\n8,A,X\n9,B,Y\n10,C,Y\n11,A,X\n12,B,Y\n",
         )],
-        vec![
-            "CSV Data Loader".into(),
-            "FD Miner".into(),
-            "Key Discovery".into(),
-            "3NF".into(),
-        ],
+        // A full, valid pipeline whose first step uses the former name.
+        std::iter::once("CSV Data Loader".to_string())
+            .chain(ALL_OPS[1..].iter().map(|s| s.to_string()))
+            .collect(),
         json!({}),
     );
     assert_eq!(old["success"], json!(true), "{old}");
@@ -882,7 +880,7 @@ fn fourth_normal_form_in_a_multi_file_run() {
 }
 
 #[test]
-fn pipeline_rejects_unknown_ops_and_invalid_sequences_when_validated() {
+fn pipeline_always_rejects_unknown_ops_and_invalid_sequences() {
     let unknown = process(
         vec![file("orders.csv", &orders_csv())],
         vec!["Data Loader".into(), "Bogus Step".into()],
@@ -900,7 +898,8 @@ fn pipeline_rejects_unknown_ops_and_invalid_sequences_when_validated() {
     let invalid = process(
         vec![file("orders.csv", &orders_csv())],
         vec!["Data Loader".into(), "3NF".into(), "SQL Generator".into()],
-        json!({ "validatePipeline": true }),
+        // No option needed (and none can switch it off): the engine always validates.
+        json!({}),
     );
     assert_eq!(invalid["success"], json!(false));
     assert!(

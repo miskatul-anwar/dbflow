@@ -172,7 +172,7 @@ function Workspace({ tabId, active, onStatus, onSuggestTitle }: WorkspaceProps) 
   const executePipeline = useCallback(
     async (files: File[], operations: string[], extra: ProcessingOptions = {}) => {
       try {
-        const result = await processFiles(files, operations, { sqlDialect, validatePipeline: true, ...extra });
+        const result = await processFiles(files, operations, { sqlDialect, ...extra });
         if (result?.success) {
           setProcessedResults(result);
           saveCachedResult(result, tabId);

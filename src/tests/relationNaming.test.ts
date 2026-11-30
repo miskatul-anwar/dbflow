@@ -2,9 +2,10 @@ import { describe, it, expect } from 'vitest';
 import { DatabaseService } from '../services/api/databaseService';
 import { cleanModelName, mainOf, nameRelationSet, relationSignature } from '../services/naming/relationNames';
 import { namingMessages } from '../services/naming/namingPrompt';
+import { validPipeline } from './validPipeline';
 
 const csv = (name: string, text: string) => new File([text], name, { type: 'text/csv' });
-const OPS = ['Data Loader', 'Atomicity Checker', '1NF', 'FD Miner', 'Key Discovery', '2NF', '3NF', 'Lossless Check', 'ERD Generator', 'SQL Generator', 'Report Generator'];
+const OPS = validPipeline(['Data Loader', 'Atomicity Checker', '1NF', 'FD Miner', 'Key Discovery', '2NF', '3NF', 'Lossless Check', 'ERD Generator', 'SQL Generator', 'Report Generator']);
 // order_id -> customer_id -> customer_city: a transitive dependency, so 3NF splits out the customer columns.
 const orders = (() => {
   const lines = ['order_id,customer_id,customer_city,total'];

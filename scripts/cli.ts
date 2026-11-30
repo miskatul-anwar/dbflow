@@ -83,7 +83,6 @@ async function main() {
   const result = await service.processFiles(files, args.ops, undefined, {
     maxLhsSize: args.maxLhs,
     sqlDialect: args.dialect,
-    validatePipeline: true,
   });
 
   if (!result.success) {

@@ -5,6 +5,7 @@ import { OPERATIONS, ALL_OPERATION_NAMES, canonicalOperationName } from '../conf
 import { DatabaseService } from '../services/api/databaseService';
 import { useWorkflowGraph } from '../hooks/useWorkflowGraph';
 import { resolveLexical } from '../services/nlp/workflow/lexicalResolver';
+import { validPipeline } from './validPipeline';
 
 const csv = (name: string, text: string) => new File([text], name, { type: 'text/csv' });
 
@@ -19,7 +20,7 @@ describe('Data Loader (formerly CSV Data Loader)', () => {
   it('the engine accepts the old name', async () => {
     const rows = ['order_id,customer,city'];
     for (let i = 1; i <= 30; i++) rows.push(`${i},c${i % 5},city${i % 5}`);
-    const r: any = await new DatabaseService().processFile(csv('orders.csv', rows.join('\n')), ['CSV Data Loader', 'FD Miner', 'Key Discovery', '3NF']);
+    const r: any = await new DatabaseService().processFile(csv('orders.csv', rows.join('\n')), ['CSV Data Loader', ...validPipeline(['3NF']).slice(1)]);
     expect(r.success).toBe(true);
     expect(r.relations.length).toBeGreaterThan(1);
   });
