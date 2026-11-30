@@ -18,27 +18,18 @@ interface AnchorCatalogDto {
   hash: string;
 }
 
-const catalog = engine<AnchorCatalogDto>('nl.anchors');
+let cached: Record<string, Anchor> | null = null;
 
-export const ANCHORS: Record<string, Anchor> = Object.fromEntries(
-  Object.entries(catalog.anchors).map(([op, a]) => [
-    op,
-    {
-      aliases: a.aliases.map(p => new RegExp(p, 'i')),
-      phrases: a.phrases,
-    },
-  ]),
-);
-
-/** Weaker, generic wording used only when a clause has no specific alias hit. */
-export const WEAK_ALIASES: Array<{ operation: string; pattern: RegExp }> = catalog.weakAliases.map(w => ({
-  operation: w.operation,
-  pattern: new RegExp(w.pattern, 'i'),
-}));
-
-export const NEGATION = new RegExp(catalog.negation, 'i');
-export const RUN_WORDS = new RegExp(catalog.runWords, 'i');
-/** Negation after the operation: "sql is not needed", "skip nothing but erd is unnecessary". */
-export const TRAILING_NEGATION = new RegExp(catalog.trailingNegation);
-
-export const ALL_STEPS_PATTERNS: RegExp[] = catalog.allStepsPatterns.map(p => new RegExp(p, 'i'));
+/**
+ * Every operation's anchor phrases and aliases. Read from the WebAssembly engine on first use: only the browser
+ * build resolves requests in the interface (the apps do it in the backend).
+ */
+export function anchorCatalog(): Record<string, Anchor> {
+  cached ??= Object.fromEntries(
+    Object.entries(engine<AnchorCatalogDto>('nl.anchors').anchors).map(([op, a]) => [
+      op,
+      { aliases: a.aliases.map(p => new RegExp(p, 'i')), phrases: a.phrases },
+    ]),
+  );
+  return cached;
+}

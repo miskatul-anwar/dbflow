@@ -3,12 +3,14 @@ import { Shield, Lock, Unlock, Zap, CheckCircle, AlertCircle, ChevronDown, Chevr
 import { Button } from '@/components/ui/button';
 import { engine } from '../../engine';
 import { StatCard } from './StatCard';
+import { useBackendValue } from '../../hooks/useBackendValue';
 
 interface QualityAssuranceSectionProps {
   losslessCheck?: any;
   dependencyPreservation?: any;
 }
 
+/** The engine's preservation rate, synchronously from the WebAssembly engine (tests and the browser build only). */
 export function calculatePreservationRate(dependencyPreservation?: {
   preserved?: any[];
   lost?: any[];
@@ -21,6 +23,7 @@ export function calculatePreservationRate(dependencyPreservation?: {
 export function QualityAssuranceSection({ losslessCheck, dependencyPreservation }: QualityAssuranceSectionProps) {
   const [showAllPreserved, setShowAllPreserved] = useState(false);
   const [showAllLost, setShowAllLost] = useState(false);
+  const preservationRate = useBackendValue<string>('qa.preservationRate', dependencyPreservation ?? null);
 
   if (!losslessCheck && !dependencyPreservation) {
     return (
@@ -103,7 +106,7 @@ export function QualityAssuranceSection({ losslessCheck, dependencyPreservation 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
               <StatCard label="Preserved dependencies" value={dependencyPreservation.preserved?.length || 0} tone="good" />
               <StatCard label="Lost dependencies" value={dependencyPreservation.lost?.length || 0} tone={dependencyPreservation.lost?.length > 0 ? 'bad' : 'neutral'} />
-              <StatCard label="Preservation rate" value={`${calculatePreservationRate(dependencyPreservation)}%`} tone="info" />
+              <StatCard label="Preservation rate" value={preservationRate === undefined ? '…' : `${preservationRate}%`} tone="info" />
             </div>
 
             <div className="space-y-6">

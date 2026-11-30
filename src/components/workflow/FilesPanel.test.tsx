@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { FilesPanel, type FilesPanelProps } from './FilesPanel';
 
 afterEach(cleanup);
@@ -11,7 +11,7 @@ function setup(over: Partial<FilesPanelProps> = {}) {
   const props: FilesPanelProps = {
     files: [csv('orders.csv'), csv('customers.csv')],
     onAdd: vi.fn(),
-    onRename: vi.fn(() => undefined),
+    onRename: vi.fn(async () => undefined),
     onReplace: vi.fn(),
     onMove: vi.fn(),
     onRemove: vi.fn(),
@@ -50,19 +50,19 @@ describe('FilesPanel', () => {
     expect(p.onAdd).toHaveBeenLastCalledWith(dropped);
   });
 
-  it('renames in place on double-click, keeping the extension, and shows a refusal', () => {
-    const onRename = vi.fn((_: number, name: string) => (name === 'customers' ? 'Another file is already named customers.csv.' : undefined));
+  it('renames in place on double-click, keeping the extension, and shows a refusal', async () => {
+    const onRename = vi.fn(async (_: number, name: string) => (name === 'customers' ? 'Another file is already named customers.csv.' : undefined));
     setup({ onRename });
     fireEvent.doubleClick(screen.getByText('orders.csv'));
     const field = screen.getByRole('textbox', { name: 'New name for orders.csv' }) as HTMLInputElement;
     expect(field.value).toBe('orders');
     fireEvent.change(field, { target: { value: 'customers' } });
     fireEvent.keyDown(field, { key: 'Enter' });
-    expect(screen.getByRole('alert').textContent).toMatch(/already named/);
+    expect((await screen.findByRole('alert')).textContent).toMatch(/already named/);
     fireEvent.change(field, { target: { value: 'sales' } });
     fireEvent.keyDown(field, { key: 'Enter' });
     expect(onRename).toHaveBeenLastCalledWith(0, 'sales');
-    expect(screen.queryByRole('textbox', { name: /New name/ })).toBeNull();
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: /New name/ })).toBeNull());
   });
 
   it('offers rename, replace, save, move and remove for each file', () => {

@@ -12,9 +12,9 @@
 //!   `engine_cancel`   stop a running `engine_prepare`.
 //! `nl_resolve` turns a workflow-builder sentence into a plan in the backend (native MiniLM, desktop and Android);
 //! `nl_warm` loads the model ahead of the first request.
-//! `engine_result_views` returns a finished result's display views by its `resultId` (the engine keeps results;
-//! `engine_result_register` hands one back after a restart).
-//! `engine_call` exposes any single engine function (JSON in, JSON out).
+//! `engine_call` exposes any single engine function (JSON in, JSON out). It is the interface's one way into the
+//! engine for everything but runs, uploads and the models: the workflow graph (`workflow.dispatch`), result views
+//! (`result.views`), diagrams, file-list rules. The WebAssembly engine is never loaded in the app.
 //!
 //! Files opened from the operating system ("Open with DB2E", a file association, or a file dropped on the app's icon)
 //! reach the UI through `take_opened_paths` and `read_opened_file`. Only paths the OS handed over can be read: the app
@@ -130,6 +130,22 @@ async fn engine_upload(request: Request<'_>, engine: State<'_, Engine>) -> Resul
         .map_err(|e| e.to_string())?
         .insert(id, (run, InputFile { name, bytes }));
     Ok(id)
+}
+
+/// Checks a workbook's bytes before the interface's legacy reader (SheetJS) opens it: file kind, and how far a zipped
+/// workbook expands, so a compression bomb or a renamed file never reaches that reader. Name in `x-file-name`.
+#[tauri::command]
+async fn engine_check_workbook(request: Request<'_>) -> Result<(), String> {
+    let bytes = upload_bytes(request.body())?;
+    let name = request
+        .headers()
+        .get("x-file-name")
+        .and_then(|v| v.to_str().ok())
+        .map(decode_name)
+        .unwrap_or_else(|| "workbook".into());
+    tauri::async_runtime::spawn_blocking(move || db2e_core::spreadsheet::check_workbook(&name, &bytes))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 /// Zero-copy desktop upload: reads an OS-granted path directly from disk on a blocking thread
@@ -273,22 +289,6 @@ async fn engine_finish(
     .map_err(|e| e.to_string())?
 }
 
-/// The display views of a finished result, by the `resultId` it carries; `null` when the engine no longer has it.
-#[tauri::command]
-async fn engine_result_views(result_id: String) -> Result<Value, String> {
-    tauri::async_runtime::spawn_blocking(move || db2e_core::results::views(&result_id).unwrap_or(Value::Null))
-        .await
-        .map_err(|e| e.to_string())
-}
-
-/// Hands back a result the engine no longer has (restored from the interface's cache); returns its new id.
-#[tauri::command]
-async fn engine_result_register(result: Value) -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(move || db2e_core::results::register(&result))
-        .await
-        .map_err(|e| e.to_string())
-}
-
 #[tauri::command]
 fn engine_cancel(run_id: String, engine: State<'_, Engine>) {
     if let Ok(c) = engine.cancels.lock() {
@@ -366,13 +366,12 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             engine_upload,
             engine_upload_path,
+            engine_check_workbook,
             engine_prepare,
             engine_name_relations,
             nl_resolve,
             nl_warm,
             engine_finish,
-            engine_result_views,
-            engine_result_register,
             engine_cancel,
             engine_call,
             pick_data_files,

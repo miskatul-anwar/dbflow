@@ -9,10 +9,10 @@
 import { invoke, Channel, isTauri, type InvokeArgs } from '@tauri-apps/api/core';
 import { isTauriMobile } from '../../utils/platform';
 import { canReadNativePathDirectly, getNativePath, readNativeFileBlob } from '../nativeFiles';
+import { isSpreadsheetXml, legacySpreadsheetToCsvFiles, needsLegacyReader } from '../processors/spreadsheetProcessor';
 import DatabaseService, {
   askNamer,
   engineOptions,
-  prepareEngineFiles,
   type ProcessingResult,
   type ProcessingState,
 } from './databaseService';
@@ -79,7 +79,7 @@ function runNative(
       const skipped: Array<{ file: string; reason: string }> = [];
 
       // Preserve original file order: zero-copy desktop paths read straight from disk in Rust;
-      // browser/JS-backed or legacy SheetJS-only files go through prepareEngineFiles + engine_upload.
+      // other files are uploaded as bytes (engine_upload).
       for (const f of files) {
         if (cancelled) throw new Error('Processing was cancelled.');
         const nativePath = getNativePath(f);
@@ -92,13 +92,26 @@ function runNative(
             nativePath && f.size > 0
               ? new File([await readNativeFileBlob(f)], f.name, { type: f.type, lastModified: f.lastModified })
               : f;
-          const prepared = await prepareEngineFiles([materialized]);
-          notes.push(...prepared.notes);
-          skipped.push(...prepared.skipped);
-          for (const ef of prepared.files) {
+          // The backend reads CSV and every workbook calamine can; only the legacy formats it cannot are converted
+          // here (SheetJS), after the backend has checked the bytes. The WebAssembly engine is never used.
+          let toUpload: File[] = [materialized];
+          if (needsLegacyReader(f.name) && (f.name.toLowerCase().endsWith('.xml') ? await isSpreadsheetXml(materialized) : true)) {
+            try {
+              const conv = await legacySpreadsheetToCsvFiles(materialized, (name, bytes) =>
+                invoke<void>('engine_check_workbook', uploadBody(bytes), { headers: { 'x-file-name': encodeURIComponent(name) } }),
+              );
+              notes.push(...conv.notes);
+              toUpload = conv.files;
+            } catch (e) {
+              skipped.push({ file: f.name, reason: asError(e).message });
+              toUpload = [];
+            }
+          }
+          for (const ef of toUpload) {
             if (cancelled) throw new Error('Processing was cancelled.');
+            const bytes = new Uint8Array(await ef.arrayBuffer());
             uploads.push(
-              await invoke<number>('engine_upload', uploadBody(ef.bytes), {
+              await invoke<number>('engine_upload', uploadBody(bytes), {
                 headers: { 'x-file-name': encodeURIComponent(ef.name), 'x-run-id': runId },
               }),
             );

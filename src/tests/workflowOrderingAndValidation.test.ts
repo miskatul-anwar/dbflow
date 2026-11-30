@@ -2,12 +2,10 @@
 import { createElement } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import fc from 'fast-check';
-import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import type { Edge, Node } from '@xyflow/react';
 import { ALL_OPERATION_NAMES, OPERATIONS } from '../config/operations';
 import {
-  buildChainEdges,
-  nodePosition,
   SNAPSHOT_FORMAT,
   SNAPSHOT_VERSION,
   START_NODE_ID,
@@ -19,6 +17,11 @@ import { planFor, prerequisitesToAdd } from '../services/nlp/workflow/planner';
 import { TERMINAL_OPERATIONS, validateEdgeConnection } from '../utils/edgeRules';
 import { topologicalSortWorkflow, validateSequence } from '../utils/workflowValidation';
 import * as engineClient from '../services/api/engineClient';
+import { engine } from '../engine';
+
+// Fixture builders: the engine's own layout and chaining (the app asks the engine through workflow actions).
+const nodePosition = (n: number) => engine<{ x: number; y: number }>('workflow.nodePosition', n);
+const buildChainEdges = (nodes: Node[]) => engine<Edge[]>('workflow.buildChainEdges', nodes);
 import App from '../App';
 import { MobileWorkspace } from '../mobile/MobileWorkspace';
 
@@ -277,11 +280,12 @@ describe('validateSequence enforces edge connection rules consistently', () => {
 });
 
 describe('useWorkflowGraph keeps chains canonically ordered and edge-valid', () => {
-  it('reproducing the screenshot palette click sequence yields the canonical valid pipeline', () => {
+  it('reproducing the screenshot palette click sequence yields the canonical valid pipeline', async () => {
     const logs: Array<[string, string]> = [];
     const { result } = renderHook(() =>
       useWorkflowGraph({ log: (level, msg) => void logs.push([level, msg]) }),
     );
+    await act(async () => { await result.current.settled(); });
 
     const clicks = [
       '4NF',
@@ -294,9 +298,9 @@ describe('useWorkflowGraph keeps chains canonically ordered and edge-valid', () 
     ];
 
     for (const target of clicks) {
-      act(() => {
+      await act(async () => {
         const { add } = prerequisitesToAdd(target, result.current.placedOperationLabels);
-        result.current.addOperationsBatch(add);
+        await result.current.addOperationsBatch(add);
       });
     }
 
@@ -313,7 +317,7 @@ describe('useWorkflowGraph keeps chains canonically ordered and edge-valid', () 
     expect(result.current.edges.filter(e => e.source === reportNode.id)).toEqual([]);
 
     // Full workflow validation passes
-    const validation = result.current.validateWorkflow();
+    const validation = result.current.validation;
     expect(validation.isValid, JSON.stringify(validation.errors)).toBe(true);
 
     // Positions match canonical grid with no overlaps
@@ -322,11 +326,11 @@ describe('useWorkflowGraph keeps chains canonically ordered and edge-valid', () 
     });
   });
 
-  it('inserting Column Classifier after 1NF splices it between Data Type Profiler and 1NF', () => {
+  it('inserting Column Classifier after 1NF splices it between Data Type Profiler and 1NF', async () => {
     const { result } = renderHook(() => useWorkflowGraph());
-
-    act(() => {
-      result.current.addOperationsBatch(planFor(['1NF']).plan);
+    await act(async () => { await result.current.settled(); });
+    await act(async () => {
+      await result.current.addOperationsBatch(planFor(['1NF']).plan);
     });
     expect(result.current.operationLabels).toEqual([
       'Data Loader',
@@ -336,8 +340,8 @@ describe('useWorkflowGraph keeps chains canonically ordered and edge-valid', () 
       '1NF',
     ]);
 
-    act(() => {
-      expect(result.current.tryAddOperation('Column Classifier')).toBe(true);
+    await act(async () => {
+      expect(await result.current.tryAddOperation('Column Classifier')).toBe(true);
     });
 
     expect(result.current.operationLabels).toEqual([
@@ -349,24 +353,25 @@ describe('useWorkflowGraph keeps chains canonically ordered and edge-valid', () 
       '1NF',
     ]);
     assertAllEdgesValid(result.current.nodes, result.current.edges);
-    expect(result.current.validateWorkflow().isValid).toBe(true);
+    expect(result.current.validation.isValid).toBe(true);
   });
 
-  it('property: arbitrary sequences of palette clicks always yield a canonically ordered, edge-valid pipeline', () => {
-    fc.assert(
-      fc.property(
+  it('property: arbitrary sequences of palette clicks always yield a canonically ordered, edge-valid pipeline', async () => {
+    await fc.assert(
+      fc.asyncProperty(
         fc.array(fc.constantFrom(...ALL_OPERATION_NAMES), { minLength: 1, maxLength: 10 }),
-        clicks => {
+        async clicks => {
           const logs: Array<[string, string]> = [];
           const { result } = renderHook(() =>
             useWorkflowGraph({ log: (level, msg) => void logs.push([level, msg]) }),
           );
+          await act(async () => { await result.current.settled(); });
 
           for (const target of clicks) {
-            act(() => {
+            await act(async () => {
               if (result.current.placedOperationLabels.includes(target)) return;
               const { add } = prerequisitesToAdd(target, result.current.placedOperationLabels);
-              result.current.addOperationsBatch(add);
+              await result.current.addOperationsBatch(add);
             });
           }
 
@@ -386,23 +391,23 @@ describe('useWorkflowGraph keeps chains canonically ordered and edge-valid', () 
           }
 
           assertAllEdgesValid(result.current.nodes, result.current.edges);
-          expect(result.current.validateWorkflow().isValid).toBe(true);
+          expect(result.current.validation.isValid).toBe(true);
         },
       ),
       { numRuns: 50 },
     );
   });
 
-  it('undo and redo preserve canonical ordering, positions, and edge validity after mid-chain insertions', () => {
+  it('undo and redo preserve canonical ordering, positions, and edge validity after mid-chain insertions', async () => {
     const { result } = renderHook(() => useWorkflowGraph());
-
-    act(() => {
-      result.current.addOperationsBatch(planFor(['Report Generator']).plan);
+    await act(async () => { await result.current.settled(); });
+    await act(async () => {
+      await result.current.addOperationsBatch(planFor(['Report Generator']).plan);
     });
     const beforeInsert = [...result.current.operationLabels];
 
-    act(() => {
-      expect(result.current.tryAddOperation('Column Classifier')).toBe(true);
+    await act(async () => {
+      expect(await result.current.tryAddOperation('Column Classifier')).toBe(true);
     });
     expect(result.current.operationLabels).toContain('Column Classifier');
     expect(result.current.operationLabels.indexOf('Column Classifier')).toBe(4);
@@ -410,38 +415,40 @@ describe('useWorkflowGraph keeps chains canonically ordered and edge-valid', () 
     assertAllEdgesValid(result.current.nodes, result.current.edges);
 
     // Undo removes Column Classifier (most recently added) and closes Data Type Profiler -> 1NF cleanly
-    act(() => result.current.undo());
+    await act(async () => { await result.current.undo(); });
     expect(result.current.operationLabels).toEqual(beforeInsert);
-    expect(result.current.validateWorkflow().isValid).toBe(true);
+    expect(result.current.validation.isValid).toBe(true);
     assertAllEdgesValid(result.current.nodes, result.current.edges);
     result.current.nodes.forEach((node, idx) => {
       expect(node.position).toEqual(nodePosition(idx));
     });
 
     // Redo restores Column Classifier back into its canonical slot (not after Report Generator)
-    act(() => result.current.redo());
+    await act(async () => { await result.current.redo(); });
     expect(result.current.operationLabels.indexOf('Column Classifier')).toBe(4);
     expect(result.current.operationLabels.at(-1)).toBe('Report Generator');
-    expect(result.current.validateWorkflow().isValid).toBe(true);
+    expect(result.current.validation.isValid).toBe(true);
     assertAllEdgesValid(result.current.nodes, result.current.edges);
   });
 
-  it('redo refuses to restore an operation whose dependency was manually removed', () => {
+  it('redo refuses to restore an operation whose dependency was manually removed', async () => {
     const logs: Array<[string, string]> = [];
     const { result } = renderHook(() =>
       useWorkflowGraph({ log: (level, msg) => void logs.push([level, msg]) }),
     );
+    await act(async () => { await result.current.settled(); });
 
-    act(() => {
-      result.current.addOperationsBatch(['Data Loader', 'Data Cleaner', 'Atomicity Checker']);
+    await act(async () => {
+      await result.current.addOperationsBatch(['Data Loader', 'Data Cleaner', 'Atomicity Checker']);
     });
-    act(() => result.current.undo()); // removes Atomicity Checker
+    await act(async () => { await result.current.undo(); }); // removes Atomicity Checker
     expect(result.current.canRedo).toBe(true);
 
     // Manually delete Data Cleaner via React Flow node change
     const cleaner = result.current.nodes.find(n => n.data?.label === 'Data Cleaner')!;
-    act(() => {
+    await act(async () => {
       result.current.onNodesChange([{ type: 'remove', id: cleaner.id }]);
+      await result.current.settled();
       result.current.onEdgesChange(
         result.current.edges
           .filter(e => e.source === cleaner.id || e.target === cleaner.id)
@@ -449,16 +456,16 @@ describe('useWorkflowGraph keeps chains canonically ordered and edge-valid', () 
       );
     });
 
-    act(() => result.current.redo());
+    await act(async () => { await result.current.redo(); });
     expect(result.current.placedOperationLabels).not.toContain('Atomicity Checker');
     expect(logs.some(([level, msg]) => level === 'error' && msg.includes('Missing dependencies'))).toBe(true);
   });
 
-  it('preserves a custom branching DAG when adding operations from the palette', () => {
+  it('preserves a custom branching DAG when adding operations from the palette', async () => {
     const { result } = renderHook(() => useWorkflowGraph());
-
-    act(() => {
-      result.current.addOperationsBatch(planFor(['Key Discovery', '2NF']).plan);
+    await act(async () => { await result.current.settled(); });
+    await act(async () => {
+      await result.current.addOperationsBatch(planFor(['Key Discovery', '2NF']).plan);
     });
 
     // Convert Key Discovery -> 2NF into a branch: FD Miner -> Key Discovery AND FD Miner -> 2NF
@@ -467,8 +474,9 @@ describe('useWorkflowGraph keeps chains canonically ordered and edge-valid', () 
     const nf2 = result.current.nodes.find(n => n.data?.label === '2NF')!;
     const edgeToRemove = result.current.edges.find(e => e.source === keyDisc.id && e.target === nf2.id)!;
 
-    act(() => {
+    await act(async () => {
       result.current.onEdgesChange([{ type: 'remove', id: edgeToRemove.id }]);
+      await result.current.settled();
       result.current.onConnect({
         source: fdMiner.id,
         target: nf2.id,
@@ -478,9 +486,9 @@ describe('useWorkflowGraph keeps chains canonically ordered and edge-valid', () 
     });
 
     // Adding ERD Generator should attach to Key Discovery without wiping the custom branch
-    act(() => {
-      expect(result.current.tryAddOperation('ERD Generator')).toBe(true);
-      expect(result.current.tryAddOperation('3NF')).toBe(true);
+    await act(async () => {
+      expect(await result.current.tryAddOperation('ERD Generator')).toBe(true);
+      expect(await result.current.tryAddOperation('3NF')).toBe(true);
     });
 
     const erd = result.current.nodes.find(n => n.data?.label === 'ERD Generator')!;
@@ -490,14 +498,15 @@ describe('useWorkflowGraph keeps chains canonically ordered and edge-valid', () 
     expect(result.current.edges.some(e => e.source === keyDisc.id && e.target === erd.id)).toBe(true);
     expect(result.current.edges.some(e => e.source === nf2.id && e.target === nf3.id)).toBe(true);
     assertAllEdgesValid(result.current.nodes, result.current.edges);
-    expect(result.current.validateWorkflow().isValid).toBe(true);
+    expect(result.current.validation.isValid).toBe(true);
   });
 
-  it('rejects tryAddOperation when a custom graph already contains an invalid edge', () => {
+  it('rejects tryAddOperation when a custom graph already contains an invalid edge', async () => {
     const logs: Array<[string, string]> = [];
     const { result } = renderHook(() =>
       useWorkflowGraph({ log: (level, msg) => void logs.push([level, msg]) }),
     );
+    await act(async () => { await result.current.settled(); });
 
     // Inject a custom non-chain graph containing an invalid Report Generator -> Data Cleaner edge
     const { nodes, edges } = makeChain(planFor(['Report Generator']).plan);
@@ -508,13 +517,13 @@ describe('useWorkflowGraph keeps chains canonically ordered and edge-valid', () 
       { id: 'bad-terminal', source: reportNode.id, target: cleanerNode.id },
     ];
 
-    act(() => {
-      result.current.replaceGraph(nodes, badEdges);
+    await act(async () => {
+      await result.current.replaceGraph(nodes, badEdges);
     });
 
     let added = true;
-    act(() => {
-      added = result.current.tryAddOperation('Column Classifier');
+    await act(async () => {
+      added = await result.current.tryAddOperation('Column Classifier');
     });
 
     expect(added).toBe(false);
@@ -522,17 +531,18 @@ describe('useWorkflowGraph keeps chains canonically ordered and edge-valid', () 
     expect(logs.some(([level]) => level === 'error')).toBe(true);
   });
 
-  it('loadSnapshot rejects saved workflows with invalid edges and accepts valid serialized snapshots', () => {
+  it('loadSnapshot rejects saved workflows with invalid edges and accepts valid serialized snapshots', async () => {
     const logs: Array<[string, string]> = [];
     const { result } = renderHook(() =>
       useWorkflowGraph({ log: (level, msg) => void logs.push([level, msg]) }),
     );
+    await act(async () => { await result.current.settled(); });
 
     // Invalid screenshot snapshot (with edges)
     const invalid = makeChain(SCREENSHOT_INVALID_PIPELINE);
     let loaded = true;
-    act(() => {
-      loaded = result.current.loadSnapshot({
+    await act(async () => {
+      loaded = await result.current.loadSnapshot({
         format: SNAPSHOT_FORMAT,
         version: SNAPSHOT_VERSION,
         timestamp: new Date().toISOString(),
@@ -547,8 +557,8 @@ describe('useWorkflowGraph keeps chains canonically ordered and edge-valid', () 
     expect(logs.some(([level, msg]) => level === 'error' && msg.includes('invalid sequence'))).toBe(true);
 
     // Invalid screenshot snapshot (with empty edges array)
-    act(() => {
-      loaded = result.current.loadSnapshot({
+    await act(async () => {
+      loaded = await result.current.loadSnapshot({
         format: SNAPSHOT_FORMAT,
         version: SNAPSHOT_VERSION,
         timestamp: new Date().toISOString(),
@@ -562,21 +572,21 @@ describe('useWorkflowGraph keeps chains canonically ordered and edge-valid', () 
 
     // Valid snapshot built synchronously via addOperationsBatch + serializeSnapshot
     let snapshot: ReturnType<typeof result.current.serializeSnapshot> | null = null;
-    act(() => {
-      result.current.addOperationsBatch(planFor(['3NF', 'Report Generator']).plan);
-      result.current.tryAddOperation('Column Classifier');
+    await act(async () => {
+      await result.current.addOperationsBatch(planFor(['3NF', 'Report Generator']).plan);
+      await result.current.tryAddOperation('Column Classifier');
       snapshot = result.current.serializeSnapshot();
     });
     expect(snapshot!.edges.length).toBe(snapshot!.nodes.length - 1);
 
-    act(() => result.current.clearGraph());
+    await act(async () => { await result.current.clearGraph(); });
     expect(result.current.placedOperationLabels).toEqual([]);
 
-    act(() => {
-      loaded = result.current.loadSnapshot(snapshot!);
+    await act(async () => {
+      loaded = await result.current.loadSnapshot(snapshot!);
     });
     expect(loaded).toBe(true);
-    expect(result.current.validateWorkflow().isValid).toBe(true);
+    expect(result.current.validation.isValid).toBe(true);
     expect(result.current.operationLabels).toContain('Column Classifier');
     expect(result.current.operationLabels.at(-1)).toBe('Report Generator');
   });
@@ -605,12 +615,12 @@ describe('useWorkflowGraph keeps chains canonically ordered and edge-valid', () 
     expect(res.errors.some(e => e.includes('No operations are connected to Start'))).toBe(true);
   });
 
-  it('undo bridges incoming -> outgoing edges in a branching DAG instead of severing downstream nodes', () => {
+  it('undo bridges incoming -> outgoing edges in a branching DAG instead of severing downstream nodes', async () => {
     const { result } = renderHook(() => useWorkflowGraph());
-
-    act(() => {
-      result.current.addOperationsBatch(planFor(['Key Discovery', '3NF']).plan);
-      result.current.tryAddOperation('Column Classifier');
+    await act(async () => { await result.current.settled(); });
+    await act(async () => {
+      await result.current.addOperationsBatch(planFor(['Key Discovery', '3NF']).plan);
+      await result.current.tryAddOperation('Column Classifier');
     });
 
     // Manually convert downstream into a valid branching DAG: FD Miner -> Key Discovery & FD Miner -> 2NF
@@ -619,13 +629,15 @@ describe('useWorkflowGraph keeps chains canonically ordered and edge-valid', () 
     const nf2 = result.current.nodes.find(n => n.data?.label === '2NF')!;
     const edgeToRemove = result.current.edges.find(e => e.source === keyDisc.id && e.target === nf2.id)!;
 
-    act(() => {
+    await act(async () => {
       result.current.onEdgesChange([{ type: 'remove', id: edgeToRemove.id }]);
+      await result.current.settled();
       result.current.onConnect({ source: fdMiner.id, target: nf2.id, sourceHandle: 'b', targetHandle: 't' });
+      await result.current.settled();
     });
 
     // Undo removes Column Classifier (most recently added) and must reconnect Data Type Profiler -> 1NF
-    act(() => result.current.undo());
+    await act(async () => { await result.current.undo(); });
 
     expect(result.current.placedOperationLabels).not.toContain('Column Classifier');
     expect(result.current.operationLabels).toContain('1NF');
@@ -633,12 +645,12 @@ describe('useWorkflowGraph keeps chains canonically ordered and edge-valid', () 
     expect(result.current.operationLabels).toContain('Key Discovery');
     expect(result.current.operationLabels.length).toBe(result.current.placedOperationLabels.length);
     assertAllEdgesValid(result.current.nodes, result.current.edges);
-    expect(result.current.validateWorkflow().isValid).toBe(true);
+    expect(result.current.validation.isValid).toBe(true);
   });
 
-  it('undo after loadSnapshot removes a dependent-free leaf even when snapshot nodes are unsorted', () => {
+  it('undo after loadSnapshot removes a dependent-free leaf even when snapshot nodes are unsorted', async () => {
     const { result } = renderHook(() => useWorkflowGraph());
-
+    await act(async () => { await result.current.settled(); });
     // Valid DAG where nodes array is stored in reverse order (Data Loader is last in nodes[])
     const nodes: Node[] = [
       { id: START_NODE_ID, position: nodePosition(0), data: { label: 'Start' }, type: 'startNode' },
@@ -657,8 +669,8 @@ describe('useWorkflowGraph keeps chains canonically ordered and edge-valid', () 
     ];
 
     let loaded = false;
-    act(() => {
-      loaded = result.current.loadSnapshot({
+    await act(async () => {
+      loaded = await result.current.loadSnapshot({
         format: SNAPSHOT_FORMAT,
         version: SNAPSHOT_VERSION,
         timestamp: new Date().toISOString(),
@@ -670,7 +682,7 @@ describe('useWorkflowGraph keeps chains canonically ordered and edge-valid', () 
     });
     expect(loaded).toBe(true);
 
-    act(() => result.current.undo());
+    await act(async () => { await result.current.undo(); });
 
     // Must remove 1NF (leaf), NOT Data Loader (root dependency)
     expect(result.current.placedOperationLabels).not.toContain('1NF');
@@ -681,21 +693,22 @@ describe('useWorkflowGraph keeps chains canonically ordered and edge-valid', () 
       'Atomicity Checker',
       'Data Type Profiler',
     ]);
-    expect(result.current.validateWorkflow().isValid).toBe(true);
+    expect(result.current.validation.isValid).toBe(true);
   });
 
-  it('does not overlap node positions when adding an operation after deleting a mid-chain node', () => {
+  it('does not overlap node positions when adding an operation after deleting a mid-chain node', async () => {
     const { result } = renderHook(() => useWorkflowGraph());
-
-    act(() => {
-      result.current.addOperationsBatch(planFor(['1NF']).plan);
-      result.current.tryAddOperation('Column Classifier');
+    await act(async () => { await result.current.settled(); });
+    await act(async () => {
+      await result.current.addOperationsBatch(planFor(['1NF']).plan);
+      await result.current.tryAddOperation('Column Classifier');
     });
 
     // Manually delete Column Classifier via React Flow changes, leaving 1NF at nodePosition(6)
     const classifier = result.current.nodes.find(n => n.data?.label === 'Column Classifier')!;
-    act(() => {
+    await act(async () => {
       result.current.onNodesChange([{ type: 'remove', id: classifier.id }]);
+      await result.current.settled();
       result.current.onEdgesChange(
         result.current.edges
           .filter(e => e.source === classifier.id || e.target === classifier.id)
@@ -703,8 +716,8 @@ describe('useWorkflowGraph keeps chains canonically ordered and edge-valid', () 
       );
     });
 
-    act(() => {
-      expect(result.current.tryAddOperation('FD Miner')).toBe(true);
+    await act(async () => {
+      expect(await result.current.tryAddOperation('FD Miner')).toBe(true);
     });
 
     const nf1 = result.current.nodes.find(n => n.data?.label === '1NF')!;
@@ -712,22 +725,23 @@ describe('useWorkflowGraph keeps chains canonically ordered and edge-valid', () 
     expect(fdMiner.position).not.toEqual(nf1.position);
   });
 
-  it('loadSnapshot rejects malformed v2 snapshots with non-array nodes or edges without mutating state', () => {
+  it('loadSnapshot rejects malformed v2 snapshots with non-array nodes or edges without mutating state', async () => {
     const logs: Array<[string, string]> = [];
     const { result } = renderHook(() =>
       useWorkflowGraph({ log: (level, msg) => void logs.push([level, msg]) }),
     );
+    await act(async () => { await result.current.settled(); });
 
     let ok1 = true;
     let ok2 = true;
-    act(() => {
-      ok1 = result.current.loadSnapshot({
+    await act(async () => {
+      ok1 = await result.current.loadSnapshot({
         format: SNAPSHOT_FORMAT,
         version: SNAPSHOT_VERSION,
         nodes: [{ id: START_NODE_ID, position: nodePosition(0), data: { label: 'Start' } }],
         edges: {} as unknown as Edge[],
       });
-      ok2 = result.current.loadSnapshot({
+      ok2 = await result.current.loadSnapshot({
         format: SNAPSHOT_FORMAT,
         version: SNAPSHOT_VERSION,
         nodes: 'not-an-array' as unknown as Node[],
@@ -741,8 +755,9 @@ describe('useWorkflowGraph keeps chains canonically ordered and edge-valid', () 
     expect(logs.filter(([level, msg]) => level === 'error' && msg.includes('Invalid workflow file format')).length).toBe(2);
   });
 
-  it('keeps Start node first when inserting into a snapshot where Start is not at index 0', () => {
+  it('keeps Start node first when inserting into a snapshot where Start is not at index 0', async () => {
     const { result } = renderHook(() => useWorkflowGraph());
+    await act(async () => { await result.current.settled(); });
     const start: Node = { id: START_NODE_ID, position: nodePosition(0), data: { label: 'Start' }, type: 'startNode' };
     const loader: Node = {
       id: '1',
@@ -752,16 +767,16 @@ describe('useWorkflowGraph keeps chains canonically ordered and edge-valid', () 
     };
 
     // Case 1: replaceGraph with omitted edges materializes valid Start -> Data Loader
-    act(() => {
-      result.current.replaceGraph([loader, start]);
+    await act(async () => {
+      await result.current.replaceGraph([loader, start]);
     });
     expect(result.current.edges.length).toBe(1);
     expect(result.current.edges[0].source).toBe(START_NODE_ID);
     expect(result.current.edges[0].target).toBe('1');
 
     let added = false;
-    act(() => {
-      added = result.current.tryAddOperation('Data Cleaner');
+    await act(async () => {
+      added = await result.current.tryAddOperation('Data Cleaner');
     });
 
     expect(added).toBe(true);
@@ -770,11 +785,11 @@ describe('useWorkflowGraph keeps chains canonically ordered and edge-valid', () 
     assertAllEdgesValid(result.current.nodes, result.current.edges);
 
     // Case 2: replaceGraph with explicit Start -> Data Loader edge while Start is at index 1
-    act(() => {
-      result.current.replaceGraph([loader, start], [{ id: 'e0-1', source: START_NODE_ID, target: '1' }]);
+    await act(async () => {
+      await result.current.replaceGraph([loader, start], [{ id: 'e0-1', source: START_NODE_ID, target: '1' }]);
     });
-    act(() => {
-      added = result.current.tryAddOperation('Data Cleaner');
+    await act(async () => {
+      added = await result.current.tryAddOperation('Data Cleaner');
     });
     expect(added).toBe(true);
     expect(result.current.nodes[0].id).toBe(START_NODE_ID);
@@ -782,17 +797,17 @@ describe('useWorkflowGraph keeps chains canonically ordered and edge-valid', () 
     assertAllEdgesValid(result.current.nodes, result.current.edges);
   });
 
-  it('deleting all edges on a canvas disconnects operations in validateWorkflow, operationLabels, and tryAddOperation', () => {
+  it('deleting all edges on a canvas disconnects operations in validateWorkflow, operationLabels, and tryAddOperation', async () => {
     const { result } = renderHook(() => useWorkflowGraph());
-
-    act(() => {
-      result.current.addOperationsBatch(['Data Loader', 'Data Cleaner']);
+    await act(async () => { await result.current.settled(); });
+    await act(async () => {
+      await result.current.addOperationsBatch(['Data Loader', 'Data Cleaner']);
     });
     expect(result.current.operationLabels).toEqual(['Data Loader', 'Data Cleaner']);
-    expect(result.current.validateWorkflow().isValid).toBe(true);
+    expect(result.current.validation.isValid).toBe(true);
 
     // Delete every edge via React Flow edge changes
-    act(() => {
+    await act(async () => {
       result.current.onEdgesChange(
         result.current.edges.map(e => ({ type: 'remove' as const, id: e.id })),
       );
@@ -801,17 +816,15 @@ describe('useWorkflowGraph keeps chains canonically ordered and edge-valid', () 
     expect(result.current.edges).toEqual([]);
     expect(result.current.placedOperationLabels).toEqual(['Data Loader', 'Data Cleaner']);
     expect(result.current.operationLabels).toEqual([]);
-    expect(result.current.getExecutionPlan().operationLabels).toEqual([]);
-    expect(result.current.getExecutionPlan().unreachableNodeLabels).toEqual(['Data Loader', 'Data Cleaner']);
 
-    const validation = result.current.validateWorkflow();
+    const validation = result.current.validation;
     expect(validation.isValid).toBe(false);
     expect(validation.errors).toContain('No operations are connected to Start');
 
     // Adding a downstream op onto a fully disconnected canvas must not silently bypass Start disconnection
     let added = true;
-    act(() => {
-      added = result.current.tryAddOperation('Atomicity Checker');
+    await act(async () => {
+      added = await result.current.tryAddOperation('Atomicity Checker');
     });
     expect(added).toBe(false);
     expect(result.current.placedOperationLabels).toEqual(['Data Loader', 'Data Cleaner']);
@@ -819,25 +832,28 @@ describe('useWorkflowGraph keeps chains canonically ordered and edge-valid', () 
     // Reconnecting Start -> Data Loader -> Data Cleaner restores execution validity
     const loader = result.current.nodes.find(n => n.data?.label === 'Data Loader')!;
     const cleaner = result.current.nodes.find(n => n.data?.label === 'Data Cleaner')!;
-    act(() => {
+    await act(async () => {
       result.current.onConnect({ source: START_NODE_ID, target: loader.id, sourceHandle: 'b', targetHandle: 't' });
+      await result.current.settled();
       result.current.onConnect({ source: loader.id, target: cleaner.id, sourceHandle: 'b', targetHandle: 't' });
+      await result.current.settled();
     });
     expect(result.current.operationLabels).toEqual(['Data Loader', 'Data Cleaner']);
-    expect(result.current.validateWorkflow().isValid).toBe(true);
+    expect(result.current.validation.isValid).toBe(true);
   });
 
-  it('loadSnapshot materializes chain edges when edges are omitted, rejects v3 explicit edges: [] with ops, and keeps legacy v2 edges: [] loadable', () => {
+  it('loadSnapshot materializes chain edges when edges are omitted, rejects v3 explicit edges: [] with ops, and keeps legacy v2 edges: [] loadable', async () => {
     const logs: Array<[string, string]> = [];
     const { result } = renderHook(() =>
       useWorkflowGraph({ log: (level, msg) => void logs.push([level, msg]) }),
     );
+    await act(async () => { await result.current.settled(); });
 
     // 1. Valid v2 snapshot omitting `edges` completely
     const validChain = makeChain(['Data Loader', 'Data Cleaner', 'Atomicity Checker']);
     let ok = false;
-    act(() => {
-      ok = result.current.loadSnapshot({
+    await act(async () => {
+      ok = await result.current.loadSnapshot({
         format: SNAPSHOT_FORMAT,
         version: 2,
         timestamp: new Date().toISOString(),
@@ -849,14 +865,14 @@ describe('useWorkflowGraph keeps chains canonically ordered and edge-valid', () 
     expect(ok).toBe(true);
     expect(result.current.edges.length).toBe(3);
     expect(result.current.operationLabels).toEqual(['Data Loader', 'Data Cleaner', 'Atomicity Checker']);
-    expect(result.current.validateWorkflow().isValid).toBe(true);
+    expect(result.current.validation.isValid).toBe(true);
     assertAllEdgesValid(result.current.nodes, result.current.edges);
 
     // 2. Valid v3 snapshot omitting `edges` where Start is not at index 0
     const startNode = validChain.nodes[0];
     const loaderNode = validChain.nodes[1];
-    act(() => {
-      ok = result.current.loadSnapshot({
+    await act(async () => {
+      ok = await result.current.loadSnapshot({
         format: SNAPSHOT_FORMAT,
         version: SNAPSHOT_VERSION,
         nodes: [loaderNode, startNode],
@@ -867,12 +883,12 @@ describe('useWorkflowGraph keeps chains canonically ordered and edge-valid', () 
     expect(result.current.edges.length).toBe(1);
     expect(result.current.edges[0].source).toBe(START_NODE_ID);
     expect(result.current.edges[0].target).toBe(loaderNode.id);
-    expect(result.current.validateWorkflow().isValid).toBe(true);
+    expect(result.current.validation.isValid).toBe(true);
 
     // 3. Invalid v2 snapshot omitting `edges` is rejected
     const invalidChain = makeChain(SCREENSHOT_INVALID_PIPELINE);
-    act(() => {
-      ok = result.current.loadSnapshot({
+    await act(async () => {
+      ok = await result.current.loadSnapshot({
         format: SNAPSHOT_FORMAT,
         version: 2,
         nodes: invalidChain.nodes,
@@ -883,8 +899,8 @@ describe('useWorkflowGraph keeps chains canonically ordered and edge-valid', () 
     expect(result.current.operationLabels).toEqual(['Data Loader']);
 
     // 4. Snapshot with explicit non-empty edges disconnected from Start is rejected
-    act(() => {
-      ok = result.current.loadSnapshot({
+    await act(async () => {
+      ok = await result.current.loadSnapshot({
         format: SNAPSHOT_FORMAT,
         version: SNAPSHOT_VERSION,
         nodes: validChain.nodes,
@@ -897,11 +913,11 @@ describe('useWorkflowGraph keeps chains canonically ordered and edge-valid', () 
     );
 
     // 5. Current v3 snapshot with explicit `edges: []` and operation nodes (e.g. saved after deleting all edges) is rejected
-    act(() => {
-      result.current.clearGraph();
-      result.current.addOperationsBatch(['Data Loader', 'Data Cleaner']);
+    await act(async () => {
+      await result.current.clearGraph();
+      await result.current.addOperationsBatch(['Data Loader', 'Data Cleaner']);
     });
-    act(() => {
+    await act(async () => {
       result.current.onEdgesChange(
         result.current.edges.map(e => ({ type: 'remove' as const, id: e.id })),
       );
@@ -909,9 +925,9 @@ describe('useWorkflowGraph keeps chains canonically ordered and edge-valid', () 
     const disconnectedSaved = result.current.serializeSnapshot();
     expect(disconnectedSaved.version).toBe(SNAPSHOT_VERSION);
     expect(disconnectedSaved.edges).toEqual([]);
-    act(() => {
-      result.current.clearGraph();
-      ok = result.current.loadSnapshot(disconnectedSaved);
+    await act(async () => {
+      await result.current.clearGraph();
+      ok = await result.current.loadSnapshot(disconnectedSaved);
     });
     expect(ok).toBe(false);
     expect(result.current.placedOperationLabels).toEqual([]);
@@ -921,18 +937,18 @@ describe('useWorkflowGraph keeps chains canonically ordered and edge-valid', () 
       { format: SNAPSHOT_FORMAT, version: SNAPSHOT_VERSION, nodes: [startNode] },
       { format: SNAPSHOT_FORMAT, version: SNAPSHOT_VERSION, nodes: [startNode], edges: [] },
     ]) {
-      act(() => {
-        ok = result.current.loadSnapshot(emptySnap);
+      await act(async () => {
+        ok = await result.current.loadSnapshot(emptySnap);
       });
       expect(ok).toBe(true);
       expect(result.current.edges).toEqual([]);
       expect(result.current.operationLabels).toEqual([]);
-      expect(result.current.validateWorkflow().isValid).toBe(true);
+      expect(result.current.validation.isValid).toBe(true);
     }
 
     // 7. Legacy v2 snapshot with valid node list and `edges: []` remains backwards-compatible and materializes chain edges
-    act(() => {
-      ok = result.current.loadSnapshot({
+    await act(async () => {
+      ok = await result.current.loadSnapshot({
         format: SNAPSHOT_FORMAT,
         version: 2,
         nodes: validChain.nodes,
@@ -942,13 +958,13 @@ describe('useWorkflowGraph keeps chains canonically ordered and edge-valid', () 
     expect(ok).toBe(true);
     expect(result.current.edges.length).toBe(3);
     expect(result.current.operationLabels).toEqual(['Data Loader', 'Data Cleaner', 'Atomicity Checker']);
-    expect(result.current.validateWorkflow().isValid).toBe(true);
+    expect(result.current.validation.isValid).toBe(true);
     assertAllEdgesValid(result.current.nodes, result.current.edges);
   });
 
-  it('replaceGraph and loadSnapshot clamp nextIdRef above maxNumericId and below MAX_SAFE_INTEGER to prevent node ID collisions', () => {
+  it('replaceGraph and loadSnapshot clamp nextIdRef above maxNumericId and below MAX_SAFE_INTEGER to prevent node ID collisions', async () => {
     const { result } = renderHook(() => useWorkflowGraph());
-
+    await act(async () => { await result.current.settled(); });
     const start: Node = { id: START_NODE_ID, position: nodePosition(0), data: { label: 'Start' }, type: 'startNode' };
     const loader5: Node = {
       id: '5',
@@ -959,11 +975,11 @@ describe('useWorkflowGraph keeps chains canonically ordered and edge-valid', () 
     const edge05: Edge = { id: 'e0-5', source: START_NODE_ID, target: '5' };
 
     // Stale explicit nextId (2 <= maxNumericId 5) passed directly to replaceGraph
-    act(() => {
-      result.current.replaceGraph([start, loader5], [edge05], 2);
+    await act(async () => {
+      await result.current.replaceGraph([start, loader5], [edge05], 2);
     });
-    act(() => {
-      expect(result.current.tryAddOperation('Data Cleaner')).toBe(true);
+    await act(async () => {
+      expect(await result.current.tryAddOperation('Data Cleaner')).toBe(true);
     });
     const idsAfterReplace = result.current.nodes.map(n => n.id);
     expect(new Set(idsAfterReplace).size).toBe(idsAfterReplace.length);
@@ -971,8 +987,8 @@ describe('useWorkflowGraph keeps chains canonically ordered and edge-valid', () 
 
     // Equal explicit nextId (5 === maxNumericId 5) via loadSnapshot
     let loaded = false;
-    act(() => {
-      loaded = result.current.loadSnapshot({
+    await act(async () => {
+      loaded = await result.current.loadSnapshot({
         format: SNAPSHOT_FORMAT,
         version: SNAPSHOT_VERSION,
         nodes: [start, loader5],
@@ -981,29 +997,29 @@ describe('useWorkflowGraph keeps chains canonically ordered and edge-valid', () 
       });
     });
     expect(loaded).toBe(true);
-    act(() => {
-      expect(result.current.tryAddOperation('Data Cleaner')).toBe(true);
+    await act(async () => {
+      expect(await result.current.tryAddOperation('Data Cleaner')).toBe(true);
     });
     expect(result.current.nodes.find(n => n.data?.label === 'Data Cleaner')?.id).toBe('6');
     expect(result.current.serializeSnapshot().nextId).toBe(7);
 
     // Valid larger explicit nextId (20 > maxNumericId 5) is preserved
-    act(() => {
-      result.current.replaceGraph([start, loader5], [edge05], 20);
+    await act(async () => {
+      await result.current.replaceGraph([start, loader5], [edge05], 20);
     });
-    act(() => {
-      expect(result.current.tryAddOperation('Data Cleaner')).toBe(true);
+    await act(async () => {
+      expect(await result.current.tryAddOperation('Data Cleaner')).toBe(true);
     });
     expect(result.current.nodes.find(n => n.data?.label === 'Data Cleaner')?.id).toBe('20');
 
     // Invalid / non-positive / NaN / unsafe-precision nextId falls back safely and produces unique sequential IDs
     for (const badNextId of [0, -4, Number.NaN, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER, 1e20]) {
-      act(() => {
-        result.current.replaceGraph([start, loader5], [edge05], badNextId);
+      await act(async () => {
+        await result.current.replaceGraph([start, loader5], [edge05], badNextId);
       });
-      act(() => {
-        expect(result.current.tryAddOperation('Data Cleaner')).toBe(true);
-        expect(result.current.tryAddOperation('Atomicity Checker')).toBe(true);
+      await act(async () => {
+        expect(await result.current.tryAddOperation('Data Cleaner')).toBe(true);
+        expect(await result.current.tryAddOperation('Atomicity Checker')).toBe(true);
       });
       const ids = result.current.nodes.map(n => n.id);
       expect(new Set(ids).size).toBe(ids.length);
@@ -1014,7 +1030,7 @@ describe('useWorkflowGraph keeps chains canonically ordered and edge-valid', () 
     }
   });
 
-  it('handles snapshots whose Start node uses a non-zero id consistently across graph and NL operations', () => {
+  it('handles snapshots whose Start node uses a non-zero id consistently across graph and NL operations', async () => {
     const runSpy = vi.fn();
     const { result } = renderHook(() => {
       const graph = useWorkflowGraph();
@@ -1026,6 +1042,7 @@ describe('useWorkflowGraph keeps chains canonically ordered and edge-valid', () 
       });
       return { graph, nl };
     });
+    await act(async () => { await result.current.graph.settled(); });
 
     const customStart: Node = {
       id: 'start',
@@ -1041,8 +1058,8 @@ describe('useWorkflowGraph keeps chains canonically ordered and edge-valid', () 
     }));
 
     let ok = false;
-    act(() => {
-      ok = result.current.graph.loadSnapshot({
+    await act(async () => {
+      ok = await result.current.graph.loadSnapshot({
         format: SNAPSHOT_FORMAT,
         version: SNAPSHOT_VERSION,
         nodes: [customStart, ...ops],
@@ -1061,8 +1078,8 @@ describe('useWorkflowGraph keeps chains canonically ordered and edge-valid', () 
     expect(result.current.graph.serializeSnapshot().operationCount).toBe(5);
 
     // Mid-chain insertion keeps custom Start at nodePosition(0)
-    act(() => {
-      expect(result.current.graph.tryAddOperation('Column Classifier')).toBe(true);
+    await act(async () => {
+      expect(await result.current.graph.tryAddOperation('Column Classifier')).toBe(true);
     });
     const startAfterInsert = result.current.graph.nodes.find(n => n.id === 'start')!;
     expect(startAfterInsert.position).toEqual(nodePosition(0));
@@ -1077,8 +1094,8 @@ describe('useWorkflowGraph keeps chains canonically ordered and edge-valid', () 
     assertAllEdgesValid(result.current.graph.nodes, result.current.graph.edges);
 
     // useNLWorkflow extend works when Start has custom id
-    act(() => {
-      result.current.nl.apply(
+    await act(async () => {
+      await result.current.nl.apply(
         {
           targets: ['FD Miner'],
           excluded: [],
@@ -1096,17 +1113,18 @@ describe('useWorkflowGraph keeps chains canonically ordered and edge-valid', () 
 
     // Undoing all operations stops at Start and never removes Start
     for (let i = 0; i < 10; i++) {
-      act(() => result.current.graph.undo());
+      await act(async () => { await result.current.graph.undo(); });
     }
     expect(result.current.graph.nodes.map(n => n.id)).toEqual(['start']);
     expect(result.current.graph.canUndo).toBe(false);
   });
 
-  it('rejects malformed snapshot entries, duplicate node IDs, and sanitizes missing positions cleanly', () => {
+  it('rejects malformed snapshot entries, duplicate node IDs, and sanitizes missing positions cleanly', async () => {
     const logs: Array<[string, string]> = [];
     const { result } = renderHook(() =>
       useWorkflowGraph({ log: (level, msg) => void logs.push([level, msg]) }),
     );
+    await act(async () => { await result.current.settled(); });
 
     // Malformed null/primitive elements in nodes or edges fail with format error, not crash
     for (const bad of [
@@ -1120,8 +1138,8 @@ describe('useWorkflowGraph keeps chains canonically ordered and edge-valid', () 
       },
     ]) {
       let ok = true;
-      act(() => {
-        ok = result.current.loadSnapshot(bad as object);
+      await act(async () => {
+        ok = await result.current.loadSnapshot(bad as object);
       });
       expect(ok).toBe(false);
     }
@@ -1143,8 +1161,8 @@ describe('useWorkflowGraph keeps chains canonically ordered and edge-valid', () 
     expect(valDup.errors.some(e => e.includes('Duplicate node id'))).toBe(true);
 
     let dupLoaded = true;
-    act(() => {
-      dupLoaded = result.current.loadSnapshot({
+    await act(async () => {
+      dupLoaded = await result.current.loadSnapshot({
         format: SNAPSHOT_FORMAT,
         version: SNAPSHOT_VERSION,
         nodes: dupNodes,
@@ -1155,8 +1173,8 @@ describe('useWorkflowGraph keeps chains canonically ordered and edge-valid', () 
 
     // Missing position on an otherwise valid snapshot node is filled with a valid grid position
     let okMissingPos = false;
-    act(() => {
-      okMissingPos = result.current.loadSnapshot({
+    await act(async () => {
+      okMissingPos = await result.current.loadSnapshot({
         format: SNAPSHOT_FORMAT,
         version: SNAPSHOT_VERSION,
         nodes: [
@@ -1172,8 +1190,9 @@ describe('useWorkflowGraph keeps chains canonically ordered and edge-valid', () 
     expect(typeof result.current.edges[0].id).toBe('string');
   });
 
-  it('undo never fabricates an invalid Start -> non-PREP bridge edge on a linear chain', () => {
+  it('undo never fabricates an invalid Start -> non-PREP bridge edge on a linear chain', async () => {
     const { result } = renderHook(() => useWorkflowGraph());
+    await act(async () => { await result.current.settled(); });
     const start: Node = { id: START_NODE_ID, position: nodePosition(0), data: { label: 'Start' }, type: 'startNode' };
     const nf1: Node = {
       id: '2',
@@ -1183,21 +1202,22 @@ describe('useWorkflowGraph keeps chains canonically ordered and edge-valid', () 
     };
 
     // Start with [Start, 1NF] (custom incomplete graph), then add Data Loader so Data Loader is last in history
-    act(() => {
-      result.current.replaceGraph([start, nf1], []);
+    await act(async () => {
+      await result.current.replaceGraph([start, nf1], []);
     });
-    act(() => {
+    await act(async () => {
       // Data Loader is inserted into [Start, Data Loader, 1NF] with Start -> Data Loader
-      expect(result.current.tryAddOperation('Data Loader')).toBe(true);
+      expect(await result.current.tryAddOperation('Data Loader')).toBe(true);
     });
     // Wire Data Loader -> 1NF to form a linear chain [Start, Data Loader, 1NF]
     const loader = result.current.nodes.find(n => n.data?.label === 'Data Loader')!;
-    act(() => {
+    await act(async () => {
       result.current.onConnect({ source: loader.id, target: nf1.id, sourceHandle: 'b', targetHandle: 't' });
+      await result.current.settled();
     });
 
     // Undo picks Data Loader (most recent in history with no direct semantic dependent in [Data Loader, 1NF])
-    act(() => result.current.undo());
+    await act(async () => { await result.current.undo(); });
     // Must NOT fabricate invalid Start -> 1NF edge
     expect(result.current.edges.some(e => e.source === START_NODE_ID && e.target === nf1.id)).toBe(false);
     assertAllEdgesValid(result.current.nodes, result.current.edges);
@@ -1209,27 +1229,36 @@ describe('useWorkflowGraph keeps chains canonically ordered and edge-valid', () 
     expect(res.errors.some(e => e.includes('does not exist'))).toBe(true);
   });
 
-  it('does not replay a stale validation error in onConnectEnd after a valid connection check', () => {
+  it('does not replay a stale validation error in onConnectEnd after a valid connection check', async () => {
     const logs: Array<[string, string]> = [];
     const { result } = renderHook(() =>
       useWorkflowGraph({ log: (level, msg) => void logs.push([level, msg]) }),
     );
+    await act(async () => { await result.current.settled(); });
 
-    act(() => {
-      result.current.addOperationsBatch(['Data Loader', 'Data Cleaner']);
+    await act(async () => {
+      await result.current.addOperationsBatch(['Data Loader', 'Data Cleaner']);
     });
 
-    // Trigger an invalid connection check (Data Cleaner -> Data Loader), then a valid one (Start -> Data Cleaner)
-    act(() => {
-      expect(result.current.isValidConnection({ source: '2', target: '1', sourceHandle: 'b', targetHandle: 't' })).toBe(false);
-      expect(result.current.isValidConnection({ source: START_NODE_ID, target: '2', sourceHandle: 'b', targetHandle: 't' })).toBe(true);
-      result.current.onConnectEnd({} as MouseEvent, { toNode: { id: '2' }, isValid: false });
+    // The engine says which targets are valid when a drag starts; the canvas only looks them up.
+    await act(async () => {
+      await result.current.onConnectStart(null, { nodeId: '2' });
+    });
+    expect(result.current.isValidConnection({ source: '2', target: '1', sourceHandle: 'b', targetHandle: 't' })).toBe(false);
+    await act(async () => {
+      await result.current.onConnectStart(null, { nodeId: START_NODE_ID });
+    });
+    expect(result.current.isValidConnection({ source: START_NODE_ID, target: '2', sourceHandle: 'b', targetHandle: 't' })).toBe(true);
+    // A drop the engine allowed reports nothing.
+    await act(async () => {
+      result.current.onConnectEnd({} as MouseEvent, { fromNode: { id: START_NODE_ID } as Node, toNode: { id: '2' } as Node, isValid: true });
+      await result.current.settled();
     });
 
     expect(logs.filter(([level]) => level === 'error')).toEqual([]);
   });
 
-  it('useNLWorkflow rolls back extend when graph rejects additions instead of claiming success', () => {
+  it('useNLWorkflow rolls back extend when graph rejects additions instead of claiming success', async () => {
     const runSpy = vi.fn();
     const { result } = renderHook(() => {
       const graph = useWorkflowGraph();
@@ -1241,16 +1270,17 @@ describe('useWorkflowGraph keeps chains canonically ordered and edge-valid', () 
       });
       return { graph, nl };
     });
+    await act(async () => { await result.current.graph.settled(); });
 
     // Inject an invalid custom graph (Data Loader -> Data Cleaner with Start edge removed)
     const { nodes, edges } = makeChain(['Data Loader', 'Data Cleaner']);
     const disconnectedEdges = edges.filter(e => e.source !== START_NODE_ID);
-    act(() => {
-      result.current.graph.replaceGraph(nodes, disconnectedEdges);
+    await act(async () => {
+      await result.current.graph.replaceGraph(nodes, disconnectedEdges);
     });
 
-    act(() => {
-      result.current.nl.apply(
+    await act(async () => {
+      await result.current.nl.apply(
         {
           targets: ['1NF'],
           excluded: [],
@@ -1271,11 +1301,11 @@ describe('useWorkflowGraph keeps chains canonically ordered and edge-valid', () 
     expect(runSpy).not.toHaveBeenCalled();
 
     // Same rollback guarantee when ALL edges have been deleted (edges = [])
-    act(() => {
-      result.current.graph.replaceGraph(nodes, []);
+    await act(async () => {
+      await result.current.graph.replaceGraph(nodes, []);
     });
-    act(() => {
-      result.current.nl.apply(
+    await act(async () => {
+      await result.current.nl.apply(
         {
           targets: ['1NF'],
           excluded: [],
@@ -1313,15 +1343,19 @@ describe('UI integration: desktop App palette & MobileWorkspace out-of-order bui
     window.history.pushState({}, '', '/');
   });
 
-  it('desktop App allows clicking operations out of canonical order via the palette without errors', () => {
+  it('desktop App allows clicking operations out of canonical order via the palette without errors', async () => {
     render(createElement(App));
-    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Start' }));
 
     const pane = document.querySelector('.nf-tab-pane:not([hidden])') as HTMLElement;
     const palette = within(pane).getByTestId('operation-palette');
-    const clickOp = (name: string) => {
+    // Each click is applied by the engine before the next one.
+    const clickOp = async (name: string) => {
       const btn = within(palette).getByRole('button', { name: new RegExp(`^${name}\\.`) });
-      fireEvent.click(btn);
+      await act(async () => {
+        fireEvent.click(btn);
+        await new Promise(r => setTimeout(r, 0));
+      });
     };
 
     for (const target of [
@@ -1333,11 +1367,11 @@ describe('UI integration: desktop App palette & MobileWorkspace out-of-order bui
       'SQL Generator',
       'Column Classifier',
     ]) {
-      clickOp(target);
+      await clickOp(target);
     }
 
     // All 20 operations are now placed (counter reads 20/20)
-    expect(within(palette).getByLabelText('20 of 20 on the canvas')).toBeTruthy();
+    expect(await within(palette).findByLabelText('20 of 20 on the canvas')).toBeTruthy();
     // Every palette button is marked added
     const buttons = palette.querySelectorAll('button[data-palette-item]');
     expect(buttons.length).toBe(ALL_OPERATION_NAMES.length);
@@ -1346,7 +1380,7 @@ describe('UI integration: desktop App palette & MobileWorkspace out-of-order bui
     }
   });
 
-  it('MobileWorkspace toggles Column Classifier and 4NF after default Report Generator without errors', () => {
+  it('MobileWorkspace toggles Column Classifier and 4NF after default Report Generator without errors', async () => {
     const messages: Array<{ text: string; error?: boolean }> = [];
     render(
       createElement(MobileWorkspace, {
@@ -1363,17 +1397,21 @@ describe('UI integration: desktop App palette & MobileWorkspace out-of-order bui
 
     // Switch to Pipeline screen
     fireEvent.click(screen.getByRole('button', { name: /Pipeline/ }));
+    // The engine applies the default goal to the new workspace.
+    await waitFor(() =>
+      expect(screen.getByRole('checkbox', { name: /^Report Generator/ }).getAttribute('aria-checked')).toBe('true'),
+    );
 
     // Toggle Column Classifier (order 5) and 4NF (order 14) while Report Generator (order 20) is already enabled
     const classifier = screen.getByRole('checkbox', { name: /^Column Classifier/ });
     expect(classifier.getAttribute('aria-checked')).toBe('false');
     fireEvent.click(classifier);
-    expect(classifier.getAttribute('aria-checked')).toBe('true');
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: /^Column Classifier/ }).getAttribute('aria-checked')).toBe('true'));
 
     const nf4 = screen.getByRole('checkbox', { name: /^4NF/ });
     expect(nf4.getAttribute('aria-checked')).toBe('false');
     fireEvent.click(nf4);
-    expect(nf4.getAttribute('aria-checked')).toBe('true');
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: /^4NF/ }).getAttribute('aria-checked')).toBe('true'));
 
     // No error messages emitted by validation
     expect(messages.filter(m => m.error)).toEqual([]);

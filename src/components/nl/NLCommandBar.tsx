@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Send, Sparkles } from 'lucide-react';
 import { Button } from '../ui/button';
 import { dependencyClosure } from '../../services/nlp/workflow/planner';
-import { extensionFor, type NLWorkflow } from '../../hooks/useNLWorkflow';
+import type { NLWorkflow } from '../../hooks/useNLWorkflow';
 
 const PLACEHOLDER = 'Describe a pipeline, e.g. “Convert it to 1NF”';
 /** Narrow screens: short enough not to be cut off. */
@@ -48,7 +48,7 @@ export function NLCommandBar({ nl, active = true, inline = false }: { nl: NLWork
     [nl, draft],
   );
 
-  const canExtend = res && nl.hasNodes ? extensionFor(nl.placed, res.plan) !== null : false;
+  const canExtend = Boolean(res && nl.hasNodes && nl.canExtend);
 
   return (
     <div

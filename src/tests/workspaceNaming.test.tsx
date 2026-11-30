@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import App from '../App';
 
 beforeAll(() => {
@@ -114,7 +114,7 @@ describe('closing workspaces', () => {
     expect(tabTitles()).toEqual(['Enrollment']);
   });
 
-  it('asks in an in-app dialog (never the browser confirm box) before closing a workspace with steps', () => {
+  it('asks in an in-app dialog (never the browser confirm box) before closing a workspace with steps', async () => {
     const confirmSpy = vi.spyOn(window, 'confirm');
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: 'Start' }));
@@ -123,9 +123,11 @@ describe('closing workspaces', () => {
     // Give the new workspace a step.
     const pane = document.querySelector('.nf-tab-pane:not([hidden])') as HTMLElement;
     fireEvent.click(within(pane).getAllByText('Data Loader')[0]);
+    // The engine adds the step; the tab learns its step count from the graph it returns.
+    await waitFor(() => expect(within(pane).getByLabelText(/^1 of \d+ on the canvas$/)).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: 'Close Workspace 2' }));
 
-    const alert = screen.getByRole('alertdialog');
+    const alert = await screen.findByRole('alertdialog');
     expect(within(alert).getByText(/has 1 pipeline step/)).toBeTruthy();
     // Destructive question: focus starts on Cancel, and the page behind is inert.
     expect(document.activeElement).toBe(within(alert).getByRole('button', { name: 'Cancel' }));

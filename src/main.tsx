@@ -15,6 +15,8 @@ import './styles/theme.css';
 import { initTheme } from './theme/theme';
 import { applyShellInfo } from './services/shellInfo';
 import { initEngine } from './engine';
+import { inTauri } from './utils/platform';
+import { loadOperationsCatalog } from './config/operations';
 
 // Set data-theme before the first render so there is no flash of the wrong theme.
 initTheme();
@@ -23,7 +25,7 @@ applyShellInfo();
 // Hydrate persisted Tauri store settings into the synchronous localStorage cache.
 void hydrateUserSettings();
 
-// Lazy-load both desktop and mobile shells so they evaluate after `initEngine()` loads WASM.
+// Lazy-load both desktop and mobile shells so they evaluate after the engine (and its catalog) is ready.
 const App = lazy(() => import('./App'));
 const MobileApp = lazy(() => import('./mobile/MobileApp'));
 const mobile = wantsMobileUi();
@@ -45,9 +47,10 @@ const render = () =>
     </React.StrictMode>
   );
 
-// The Rust engine (WebAssembly build) serves the small synchronous calls the UI makes (workflow
-// rules, diagram builders, relation signatures); full runs use the native engine in the desktop app.
-initEngine().then(render, err => {
-  console.error('Failed to load the DB2E engine', err);
+// The desktop and Android apps talk only to the native backend: the WebAssembly engine is never loaded there.
+// The browser build loads it as its stand-in backend.
+const ready = inTauri() ? loadOperationsCatalog() : initEngine();
+ready.then(render, err => {
+  console.error('Failed to start the DB2E engine', err);
   render();
 });

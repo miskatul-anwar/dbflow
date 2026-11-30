@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Architecture: the engine owns each workspace's workflow graph (`db2e_core::workflow::store`). The canvas and the
+  phone's step list send actions (add, add with prerequisites, apply a plan, connect, remove, move, undo, redo, load,
+  toggle) to `workflow.dispatch` and draw the view the engine returns, including the run order and validation;
+  edge drags look up the targets the engine allows (`workflow.connectableTargets`). The frontend no longer applies
+  pipeline rules or plans itself.
+- Architecture: the desktop and Android apps no longer load the WebAssembly engine. Every engine call goes through
+  `services/api/backend.ts` to Tauri's `engine_call`; the operation catalog is loaded from the backend at start-up;
+  diagrams, file-list rules, CSV export text and the QA rate come from the backend; workbooks are read by the
+  backend (legacy formats still convert with SheetJS after the backend's `engine_check_workbook`). The browser build
+  keeps the WebAssembly engine as its stand-in backend.
+
 - Architecture: natural-language requests are resolved in the backend. `db2e_core::nl::service` runs the whole flow
   (keywords, embeddings, scoring, thresholds, plan) behind an `Embedder`, with the anchor vectors cached per model;
   the Tauri app calls it with the native MiniLM (`nl_resolve`, `nl_warm`), and the WebView only sends the sentence
@@ -16,9 +27,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Architecture: the engine owns finished results. `session::finish` keeps each result (`db2e_core::results`, at most
   16, as JSON text) and tags it with a `resultId`; the Output page and the phone results screen ask for its display
-  views by id (`engine_result_views`, or the WebAssembly engine in the browser build) and show placeholders until
+  views by id (`result.views`, or the WebAssembly engine in the browser build) and show placeholders until
   they arrive, instead of deriving them in the WebView. A result restored from the interface's cache after a restart
-  is handed back once (`engine_result_register`). The `result.extractViews` entry point is removed.
+  is handed back once (`result.register`). The `result.extractViews` entry point is removed.
 - Engine: every run's pipeline is validated; the opt-in `validatePipeline` option is removed.
 
 ### Changed

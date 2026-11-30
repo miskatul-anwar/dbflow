@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { OPERATIONS } from '../../../config/operations';
-import { ANCHORS } from './anchors';
+import { anchorCatalog } from './anchors';
+
+const ANCHORS = anchorCatalog();
 import { resolveLexical, splitClauses } from './lexicalResolver';
 
 describe('anchors', () => {

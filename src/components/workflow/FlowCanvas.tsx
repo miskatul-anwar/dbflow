@@ -14,6 +14,7 @@ import {
   type OnEdgesChange,
   type OnConnect,
   type OnConnectEnd,
+  type OnConnectStart,
   type IsValidConnection,
 } from '@xyflow/react';
 import { StartNode, TealNode } from '../flow/CustomNodes';
@@ -53,6 +54,7 @@ interface FlowCanvasProps {
   onNodesChange: OnNodesChange;
   onEdgesChange: OnEdgesChange;
   onConnect: OnConnect;
+  onConnectStart?: OnConnectStart;
   onConnectEnd?: OnConnectEnd;
   isValidConnection?: IsValidConnection;
 }
@@ -64,6 +66,7 @@ export function FlowCanvas({
   onNodesChange,
   onEdgesChange,
   onConnect,
+  onConnectStart,
   onConnectEnd,
   isValidConnection,
 }: FlowCanvasProps) {
@@ -93,6 +96,7 @@ export function FlowCanvas({
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
         onConnect={onConnect}
+        onConnectStart={onConnectStart}
         onConnectEnd={onConnectEnd}
         isValidConnection={isValidConnection}
         proOptions={proOptions}

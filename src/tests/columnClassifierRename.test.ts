@@ -31,7 +31,7 @@ describe('Column Classifier (formerly NER Classifier)', () => {
     }
   });
 
-  it('a workflow saved with the old name loads under the new name', () => {
+  it('a workflow saved with the old name loads under the new name', async () => {
     const { result } = renderHook(() => useWorkflowGraph({ log: () => {} }));
     const mk = (id: string, label: string, operationId: string) => ({ id, type: 'operation', position: { x: 0, y: 0 }, data: { label, phase: 'PREP', operationId } });
     const snapshot = {
@@ -45,7 +45,7 @@ describe('Column Classifier (formerly NER Classifier)', () => {
       edges: [],
     };
     let ok = false;
-    act(() => { ok = result.current.loadSnapshot(snapshot as object); });
+    await act(async () => { ok = await result.current.loadSnapshot(snapshot as object); });
     expect(ok).toBe(true);
     expect(result.current.operationLabels).toContain('Column Classifier');
     expect(result.current.operationLabels).not.toContain('NER Classifier');

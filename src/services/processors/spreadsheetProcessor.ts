@@ -56,7 +56,7 @@ export function isSupportedInputName(name: string, mimeType = ''): boolean {
 }
 
 /** `.xml` is only a spreadsheet when it is Excel 2003 SpreadsheetML. */
-async function isSpreadsheetXml(file: File): Promise<boolean> {
+export async function isSpreadsheetXml(file: File): Promise<boolean> {
   if (extOf(file.name) !== 'xml') return false;
   const head = await file.slice(0, 4096).text();
   return head.includes('urn:schemas-microsoft-com:office:spreadsheet');
@@ -142,14 +142,28 @@ export async function spreadsheetToCsvFiles(file: File): Promise<SpreadsheetConv
   return legacySpreadsheetToCsvFiles(file);
 }
 
-async function legacySpreadsheetToCsvFiles(file: File): Promise<SpreadsheetConversion> {
+/** The engine's workbook check (file kind, zip expansion); throws with the reason. */
+export type WorkbookCheck = (name: string, bytes: Uint8Array) => Promise<void>;
+
+const wasmWorkbookCheck: WorkbookCheck = async (name, bytes) => checkWorkbookRust(name, bytes);
+
+/** Formats only SheetJS reads (the engine's calamine reader cannot): converted in the interface before upload. */
+export function needsLegacyReader(name: string): boolean {
+  return ['xlsb', 'xml', 'fods'].includes(extOf(name));
+}
+
+/**
+ * Legacy workbook to CSV with SheetJS. `check` is the engine's safety check, run first: the backend's in the app,
+ * the WebAssembly engine's in the browser build.
+ */
+export async function legacySpreadsheetToCsvFiles(file: File, check: WorkbookCheck = wasmWorkbookCheck): Promise<SpreadsheetConversion> {
   if (file.size > MAX_BYTES) {
     throw new Error(`${file.name}: file exceeds the 100MB limit.`);
   }
   const bytes = new Uint8Array(await file.arrayBuffer());
   // The same checks as the Rust reader (file kind, and how far a zipped workbook expands), so a
   // compression bomb or a renamed PDF never reaches this reader either.
-  checkWorkbookRust(file.name, bytes);
+  await check(file.name, bytes);
   // Loaded on demand so the parser stays out of the startup bundle.
   const XLSX = await import('xlsx');
 

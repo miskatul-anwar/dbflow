@@ -4,6 +4,7 @@
  */
 import type { ChenRelation } from './chenErd';
 import { engine } from '../../engine';
+import { call } from '../api/backend';
 
 export interface BoxRelation extends ChenRelation {
   rows?: Array<Record<string, unknown>>;
@@ -26,14 +27,14 @@ export function optionalColumns(rel: BoxRelation): Set<string> {
   return new Set(engine<string[]>('erd.optionalColumns', wire(rel)));
 }
 
-export function buildBarkerDot(relations: BoxRelation[], { attributes = true }: BoxOptions = {}): string {
-  return engine('erd.barkerDot', relations.map(wire), { attributes });
+export function buildBarkerDot(relations: BoxRelation[], { attributes = true }: BoxOptions = {}): Promise<string> {
+  return call<string>('erd.barkerDot', relations.map(wire), { attributes });
 }
 
-export function buildCrowDot(relations: BoxRelation[], { attributes = true }: BoxOptions = {}): string {
-  return engine('erd.crowDot', relations.map(wire), { attributes });
+export function buildCrowDot(relations: BoxRelation[], { attributes = true }: BoxOptions = {}): Promise<string> {
+  return call<string>('erd.crowDot', relations.map(wire), { attributes });
 }
 
-export function buildUmlDot(relations: BoxRelation[], { attributes = true }: BoxOptions = {}): string {
-  return engine('erd.umlDot', relations.map(wire), { attributes });
+export function buildUmlDot(relations: BoxRelation[], { attributes = true }: BoxOptions = {}): Promise<string> {
+  return call<string>('erd.umlDot', relations.map(wire), { attributes });
 }

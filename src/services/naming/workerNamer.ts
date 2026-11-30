@@ -1,5 +1,5 @@
 /** Page-side client for `naming.worker.ts`. Answers are raw model text by key; `cleanModelName` decides whether they are used. */
-import { MODEL_ID, namingMessages } from './namingPrompt';
+import { namingMessages, namingModelId } from './namingPrompt';
 import type { NamingRequest, NamingResponse } from '../../workers/naming.worker';
 
 export type RawNames = Record<string, string>;
@@ -51,6 +51,6 @@ export function createWorkerNamer(): Namer | null {
         key: item.key,
         messages: namingMessages(item.columns),
       }));
-      w.postMessage({ id, modelId: MODEL_ID, items: preparedItems } satisfies NamingRequest);
+      w.postMessage({ id, modelId: namingModelId(), items: preparedItems } satisfies NamingRequest);
     });
 }

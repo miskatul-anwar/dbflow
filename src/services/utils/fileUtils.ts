@@ -4,7 +4,7 @@
  * Date: 2025-07-30 05:40:38 UTC
  */
 
-import { engine } from '../../engine';
+import { call } from '../api/backend';
 import { saveFileInBackground } from '../../utils/saveFile';
 
 export class FileUtils {
@@ -26,11 +26,11 @@ export class FileUtils {
   /**
    * Download CSV data as a file (formatted via Rust `ddl.rowsToCsv`)
    */
-  static downloadCSV(data: any[], filename: string): void {
+  static async downloadCSV(data: any[], filename: string): Promise<void> {
     if (!data || data.length === 0) {
       throw new Error('No data provided for CSV download');
     }
-    const csvContent = engine<string>('ddl.rowsToCsv', data);
+    const csvContent = await call<string>('ddl.rowsToCsv', data);
     this.downloadAsFile(csvContent, filename, 'text/csv');
   }
 

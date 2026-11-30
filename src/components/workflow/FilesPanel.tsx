@@ -35,8 +35,9 @@ export interface FilesPanelProps {
   busy?: boolean;
   onAdd: (files: File[]) => void;
   /** Returns an error message when the name is refused. */
-  onRename: (index: number, name: string) => string | undefined;
-  onReplace: (index: number, file: File) => void;
+  /** Resolves to the reason when the name is not allowed. */
+  onRename: (index: number, name: string) => Promise<string | undefined>;
+  onReplace: (index: number, file: File) => void | Promise<void>;
   onMove: (index: number, by: -1 | 1) => void;
   onRemove: (index: number) => void;
   onClear: () => void;
@@ -105,9 +106,9 @@ export function FilesPanel({ files, compact, busy, onAdd, onRename, onReplace, o
     setDraft(baseNameOf(files[i].name));
     setError(null);
   };
-  const commitRename = () => {
+  const commitRename = async () => {
     if (editing === null) return;
-    const err = onRename(editing, draft);
+    const err = await onRename(editing, draft);
     if (err) {
       setError(err);
       return;

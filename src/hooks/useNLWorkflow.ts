@@ -7,8 +7,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from '../services/notify';
-import { engine } from '../engine';
-import { OPERATIONS } from '../config/operations';
+import { call } from '../services/api/backend';
 import { providerNlBackend, tauriNlBackend, NullProvider, type EmbeddingProvider, type NlBackend, type Resolution } from '../services/nlp/workflow';
 import { inTauri } from '../utils/platform';
 import { createAppProvider } from '../services/nlp/workflow/workerExtractor';
@@ -32,10 +31,6 @@ export interface UseNLWorkflowOptions {
   provider?: EmbeddingProvider;
 }
 
-/** Operations still missing from the canvas, if the plan can simply be appended. */
-export function extensionFor(placed: string[], plan: string[]): string[] | null {
-  return engine<string[] | null>('workflow.extensionFor', placed, plan);
-}
 
 function failedResolution(e: unknown): Resolution {
   return {
@@ -139,35 +134,18 @@ export function useNLWorkflow({ graph, run, hasFiles, workspaceId, onOptions, pr
   /** Put the canvas back as it was before the last natural-language build, in one step. */
   const undoBuild = useCallback(() => {
     if (!undoSnapshot) return;
-    graph.replaceGraph(undoSnapshot.nodes, undoSnapshot.edges, undoSnapshot.nextId);
+    void graph.replaceGraph(undoSnapshot.nodes, undoSnapshot.edges, undoSnapshot.nextId);
     setUndoSnapshot(null);
   }, [graph, undoSnapshot]);
 
   const apply = useCallback(
-    (res: Resolution, { run: runAfter, mode = 'replace' }: { run: boolean; mode?: ApplyMode }) => {
+    async (res: Resolution, { run: runAfter, mode = 'replace' }: { run: boolean; mode?: ApplyMode }) => {
       if (res.plan.length === 0) return;
-      const known = res.plan.filter(p => OPERATIONS[p]);
-      if (known.length !== res.plan.length || new Set(known).size !== known.length) {
-        toast('error', 'That request produced an invalid pipeline. Nothing was changed.');
-        return;
-      }
       const before = graph.serializeSnapshot();
-      const placed = graph.placedOperationLabels;
-      let toAdd = res.plan;
-      if (mode === 'extend' && placed.length > 0) {
-        const ext = extensionFor(placed, res.plan);
-        if (ext === null) {
-          toast('error', 'This request cannot extend the current workflow. Use Replace.');
-          return;
-        }
-        toAdd = ext;
-      } else {
-        graph.clearGraph();
-      }
-      const added = graph.addOperationsBatch(toAdd);
-      if (toAdd.length > 0 && added.length < toAdd.length) {
-        graph.replaceGraph(before.nodes, before.edges, before.nextId);
-        toast('error', 'Could not apply pipeline changes to the current workflow.');
+      // The engine applies the plan all or nothing, and says why when it cannot.
+      const out = await graph.applyPlan(res.plan, mode === 'extend');
+      if (!out.ok) {
+        toast('error', out.logs.find(l => l.level === 'error')?.message ?? 'Could not apply pipeline changes to the current workflow.');
         return;
       }
       if (res.options.dialect) onOptions?.(res.options);
@@ -180,15 +158,31 @@ export function useNLWorkflow({ graph, run, hasFiles, workspaceId, onOptions, pr
           action: {
             label: 'Undo',
             onClick: () => {
-              graph.replaceGraph(before.nodes, before.edges, before.nextId);
+              void graph.replaceGraph(before.nodes, before.edges, before.nextId);
               setUndoSnapshot(null);
             },
           },
         });
       setResolution(null);
     },
-    [graph, onOptions, workspaceId],
+    [graph, onOptions],
   );
+
+  /** Whether the current plan can be appended to the canvas (the engine decides; asked when either changes). */
+  const [canExtend, setCanExtend] = useState(false);
+  const placedKey = graph.placedOperationLabels.join('\u0000');
+  useEffect(() => {
+    setCanExtend(false);
+    if (!resolution?.plan.length || graph.placedOperationLabels.length === 0) return;
+    let cancelled = false;
+    void call<string[] | null>('workflow.extensionFor', graph.placedOperationLabels, resolution.plan).then(
+      ext => !cancelled && setCanExtend(ext !== null),
+      () => undefined,
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [resolution, placedKey]);
 
   // Run once React has committed the new nodes (handleRun reads state from its closure).
   useEffect(() => {
@@ -206,6 +200,7 @@ export function useNLWorkflow({ graph, run, hasFiles, workspaceId, onOptions, pr
     busy,
     embeddings,
     hasNodes: graph.placedOperationLabels.length > 0,
+    canExtend,
     placed: graph.placedOperationLabels,
     hasFiles,
     submit,

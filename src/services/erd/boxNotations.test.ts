@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { beforeAll, describe, it, expect } from 'vitest';
 import { buildBarkerDot, buildCrowDot, buildUmlDot, optionalColumns, type BoxRelation } from './boxNotations';
 import { renderDot } from './renderDot';
 
@@ -19,35 +19,41 @@ const line: BoxRelation = {
 const rels = [customer, order, line];
 
 describe('optionality', () => {
-  it('finds columns with empty values', () => {
+  it('finds columns with empty values', async () => {
     expect([...optionalColumns(customer)]).toEqual(['fax']);
     expect([...optionalColumns(order)]).toEqual(['customer_id']);
   });
 });
 
 describe('Barker notation', () => {
-  const dot = buildBarkerDot(rels);
-  it('marks # identifiers, * mandatory and o optional attributes and hides foreign-key columns', () => {
+  let dot = '';
+  beforeAll(async () => {
+    dot = await buildBarkerDot(rels);
+  });
+  it('marks # identifiers, * mandatory and o optional attributes and hides foreign-key columns', async () => {
     expect(dot).toContain('>#</TD><TD ALIGN="LEFT">id</TD>');
     expect(dot).toContain('>o</TD><TD ALIGN="LEFT">fax</TD>');
     expect(dot).toContain('>*</TD><TD ALIGN="LEFT">name</TD>');
     expect(dot).not.toContain('>customer_id</TD>');
     expect(dot).toContain('>CUSTOMER</TD>');
   });
-  it('splits each line into must / may halves, crow\'s foot at the many end, bar for identifying ones', () => {
+  it('splits each line into must / may halves, crow\'s foot at the many end, bar for identifying ones', async () => {
     expect(dot).toMatch(/arrowtail=crow, weight=8, style=dashed/); // an order may lack a customer (empty customer_id)
     expect(dot).toContain('arrowtail=crowtee'); // Line's identifier includes its relationship to Order
   });
-  it('escapes hostile names', () => {
-    const d = buildBarkerDot([{ name: '<b>x"', attributes: ['<script>'], primaryKey: ['<script>'], foreignKeys: [] }]);
+  it('escapes hostile names', async () => {
+    const d = await buildBarkerDot([{ name: '<b>x"', attributes: ['<script>'], primaryKey: ['<script>'], foreignKeys: [] }]);
     expect(d).toContain('&lt;B&gt;');
     expect(d).not.toContain('<script>');
   });
 });
 
 describe('Crow\'s foot notation', () => {
-  const dot = buildCrowDot(rels);
-  it('uses Information Engineering end symbols and solid / dashed lines', () => {
+  let dot = '';
+  beforeAll(async () => {
+    dot = await buildCrowDot(rels);
+  });
+  it('uses Information Engineering end symbols and solid / dashed lines', async () => {
     expect(dot).toContain('arrowtail=teeodot'); // zero or one customer per order (optional FK)
     expect(dot).toMatch(/arrowhead=crow(odot|tee)/); // many orders per customer
     expect(dot).toContain('style=dashed'); // Order -> Customer is non-identifying
@@ -58,22 +64,25 @@ describe('Crow\'s foot notation', () => {
 });
 
 describe('UML notation', () => {
-  const dot = buildUmlDot(rels);
-  it('lists name : type {PK} / {FK} with Connolly & Begg multiplicities', () => {
+  let dot = '';
+  beforeAll(async () => {
+    dot = await buildUmlDot(rels);
+  });
+  it('lists name : type {PK} / {FK} with Connolly & Begg multiplicities', async () => {
     expect(dot).toContain('id : integer {PK}');
     expect(dot).toContain('{FK}');
     expect(dot).toContain('taillabel="0..1"'); // optional foreign key
     expect(dot).toMatch(/headlabel="[01]\.\.\*"/);
     expect(dot).not.toContain('+ '); // no programming visibility markers in a data model
   });
-  it('can hide attributes', () => {
-    expect(buildUmlDot(rels, { attributes: false })).not.toContain('PK');
+  it('can hide attributes', async () => {
+    expect(await buildUmlDot(rels, { attributes: false })).not.toContain('PK');
   });
 });
 
 describe('all notations render with the bundled Graphviz', () => {
   it('produces SVG for Barker, crow\'s foot and UML', async () => {
-    for (const dot of [buildBarkerDot(rels), buildCrowDot(rels), buildUmlDot(rels)]) {
+    for (const dot of await Promise.all([buildBarkerDot(rels), buildCrowDot(rels), buildUmlDot(rels)])) {
       const svg = await renderDot(dot, 'dot');
       expect(svg).toContain('<svg');
       expect(svg).toContain('Customer'.toUpperCase().slice(0, 1));

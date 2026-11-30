@@ -6,21 +6,18 @@
  */
 /* eslint-disable @typescript-eslint/no-explicit-any -- engine results are untyped (see useResultViews) */
 import { motion } from 'framer-motion';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Play } from 'lucide-react';
 import { useNormalization } from '../hooks/useNormalization';
 import { useWorkflowGraph } from '../hooks/useWorkflowGraph';
 import { useNLWorkflow } from '../hooks/useNLWorkflow';
 import { OPERATIONS } from '../config/operations';
-import { prerequisitesToAdd } from '../services/nlp/workflow/planner';
-import { isSupportedInputName } from '../services/processors/spreadsheetProcessor';
+import { baseNameOf, isSupportedInput } from '../utils/fileList';
 import type { ProcessingOptions, SQLDialect } from '../services/api/databaseService';
 import { notify } from '../services/notify';
-import { validateSequence } from '../utils/workflowValidation';
 import { loadCachedResult, saveCachedResult } from '../utils/resultCache';
 import { saveFileInBackground } from '../utils/saveFile';
 import type { WorkspaceTab, TabStatus } from '../hooks/useWorkspaceTabs';
-import { DEFAULT_GOAL, ordered, planForGoal, toggleStep } from './pipeline';
 import { DataScreen, fileSize } from './DataScreen';
 import { PipelineScreen, type PipelineControls } from './PipelineScreen';
 import { ResultsScreen } from './ResultsScreen';
@@ -70,11 +67,13 @@ export function MobileWorkspace({
   );
   const graph = useWorkflowGraph({ log: graphLog });
 
-  // A new workspace starts with the default goal, so Run works right away.
+  // A new workspace starts with the default goal, so Run works right away (once the engine has the empty graph).
+  const seeded = useRef(false);
   useEffect(() => {
-    if (graph.placedOperationLabels.length === 0) graph.addOperationsBatch(planForGoal(DEFAULT_GOAL));
-    // Runs once, when the workspace is created.
-  }, []);
+    if (!graph.loaded || seeded.current) return;
+    seeded.current = true;
+    if (graph.placedOperationLabels.length === 0) void graph.applyDefaultGoal();
+  }, [graph]);
 
   // Android's back button walks back through this workspace's screens.
   const setScreen = useCallback((s: Screen) => {
@@ -91,7 +90,7 @@ export function MobileWorkspace({
     return () => window.removeEventListener('popstate', onPop);
   }, [active]);
 
-  const steps = useMemo(() => ordered(graph.placedOperationLabels), [graph.placedOperationLabels]);
+  const steps = graph.orderedSteps;
 
   const run = useCallback(
     async (extra: ProcessingOptions = {}) => {
@@ -101,7 +100,7 @@ export function MobileWorkspace({
         return setScreen('data');
       }
       if (!steps.length) return say('Check at least one step, or describe a pipeline.', true);
-      const check = validateSequence(graph.nodes, graph.edges);
+      const check = graph.validation;
       if (!check.isValid) return say(`The pipeline is not valid: ${check.errors.join('; ')}`, true);
       if (graph.operationLabels.length === 0) return say('The pipeline is not valid: No operations are connected to Start', true);
       const result: any = await processFiles(files, graph.operationLabels, { sqlDialect: dialect, ...extra });
@@ -116,7 +115,7 @@ export function MobileWorkspace({
         notify('error', `Processing failed: ${result.error ?? 'unknown error'}`, tabId);
       }
     },
-    [active, dialect, files, graph.edges, graph.nodes, graph.operationLabels, isProcessing, onActivate, processFiles, say, setScreen, steps.length, tabId],
+    [active, dialect, files, graph.validation, graph.operationLabels, isProcessing, onActivate, processFiles, say, setScreen, steps.length, tabId],
   );
 
   const nl = useNLWorkflow({
@@ -132,12 +131,14 @@ export function MobileWorkspace({
   }, [isProcessing, onStatus, steps.length, tabId]);
 
   const addFiles = useCallback(
-    (picked: File[]) => {
-      const ok = picked.filter(f => isSupportedInputName(f.name, f.type));
-      const rejected = picked.filter(f => !ok.includes(f));
+    async (picked: File[]) => {
+      // The engine decides which files it can read.
+      const verdicts = await Promise.all(picked.map(isSupportedInput));
+      const ok = picked.filter((_, i) => verdicts[i]);
+      const rejected = picked.filter((_, i) => !verdicts[i]);
       if (ok.length) {
         setFiles(prev => [...prev, ...ok]);
-        onSuggestTitle(tabId, ok[0].name.replace(/\.[^.]+$/, ''));
+        onSuggestTitle(tabId, baseNameOf(ok[0].name));
       }
       if (rejected.length) say(`Not a CSV or spreadsheet: ${rejected.map(f => f.name).join(', ')}`, true);
     },
@@ -150,25 +151,9 @@ export function MobileWorkspace({
     canRedo: graph.canRedo,
     undo: graph.undo,
     redo: graph.redo,
-    setSteps: next => {
-      graph.clearGraph();
-      if (next.length) graph.addOperationsBatch(ordered(next));
-    },
-    toggle: op => {
-      if (steps.includes(op)) {
-        const t = toggleStep(steps, op);
-        graph.clearGraph();
-        if (t.steps.length) graph.addOperationsBatch(t.steps);
-        if (t.alsoChanged.length) say(`Also removed: ${t.alsoChanged.join(', ')}`);
-      } else {
-        const { add, prerequisites } = prerequisitesToAdd(op, graph.placedOperationLabels);
-        const added = graph.addOperationsBatch(add);
-        if (added.includes(op) && prerequisites.length) {
-          const addedPrereqs = prerequisites.filter(p => added.includes(p));
-          if (addedPrereqs.length) say(`Also added: ${addedPrereqs.join(', ')}`);
-        }
-      }
-    },
+    setSteps: next => void graph.replaceSteps(next),
+    // The engine adds a step with its prerequisites, or removes it with the steps that need it, and says which.
+    toggle: op => void graph.toggleStep(op),
     save: () => {
       const snapshot = graph.serializeSnapshot();
       const name = `db2e-workflow-${snapshot.timestamp.slice(0, 19).replace(/[:T]/g, '-')}.json`;
@@ -177,7 +162,7 @@ export function MobileWorkspace({
     open: file => {
       file.text().then(
         text => {
-          if (graph.loadSnapshot(text)) say(`Opened ${file.name}`);
+          void graph.loadSnapshot(text).then(ok => ok && say(`Opened ${file.name}`));
         },
         () => say(`Could not read ${file.name}`, true),
       );

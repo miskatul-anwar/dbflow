@@ -6,7 +6,7 @@
  * Anchor hashing and cosine scoring run in `crates/db2e-core/src/nl/`.
  */
 import { engine } from '../../../engine';
-import { ANCHORS } from './anchors';
+import { anchorCatalog } from './anchors';
 import type { EmbeddingProvider } from './embeddingProvider';
 
 export interface AnchorIndex {
@@ -50,7 +50,7 @@ export async function getAnchorIndex(provider: EmbeddingProvider): Promise<Ancho
   // Embed first so `cacheKey` reflects the model that actually answered.
   const owners: string[] = [];
   const phrases: string[] = [];
-  for (const [op, a] of Object.entries(ANCHORS)) {
+  for (const [op, a] of Object.entries(anchorCatalog())) {
     for (const p of a.phrases) {
       owners.push(op);
       phrases.push(p);
