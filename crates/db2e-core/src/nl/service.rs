@@ -30,7 +30,9 @@ fn cache() -> &'static Mutex<HashMap<String, Arc<AnchorIndex>>> {
 
 fn usable(vectors: &[Vec<f64>], n: usize) -> bool {
     vectors.len() == n
-        && vectors.iter().all(|v| !v.is_empty() && v.len() == vectors[0].len() && v.iter().all(|x| x.is_finite()))
+        && vectors
+            .iter()
+            .all(|v| !v.is_empty() && v.len() == vectors[0].len() && v.iter().all(|x| x.is_finite()))
 }
 
 /// The anchor vectors for this model, embedded on first use.
@@ -85,7 +87,10 @@ pub fn resolve(text: &str, mode: &str, thresholds: Thresholds, embedder: Option<
             None,
             None,
             None,
-            Some(EmbedError { unavailable: true, message }),
+            Some(EmbedError {
+                unavailable: true,
+                message,
+            }),
             thresholds,
         ),
     }
@@ -124,19 +129,29 @@ mod tests {
     fn keywords_plan_without_any_model() {
         let r = resolve("convert it to 3NF", "hybrid", Thresholds::default(), None);
         assert!(r.targets.contains(&"3NF".to_string()), "{r:?}");
-        assert!(r.plan.contains(&"2NF".to_string()), "the plan includes the prerequisites: {r:?}");
+        assert!(
+            r.plan.contains(&"2NF".to_string()),
+            "the plan includes the prerequisites: {r:?}"
+        );
     }
 
     #[test]
     fn a_failing_model_degrades_to_keywords_with_a_reason() {
-        let r = resolve("make the tables tidy please", "hybrid", Thresholds::default(), Some(&Broken));
+        let r = resolve(
+            "make the tables tidy please",
+            "hybrid",
+            Thresholds::default(),
+            Some(&Broken),
+        );
         assert_eq!(r.source, "lexical");
         assert!(r.message.unwrap_or_default().to_lowercase().contains("model") || r.confidence == "none");
     }
 
     #[test]
     fn anchors_are_embedded_once_per_model() {
-        let fake = Fake { calls: AtomicUsize::new(0) };
+        let fake = Fake {
+            calls: AtomicUsize::new(0),
+        };
         let first = anchor_index(&fake).unwrap();
         let again = anchor_index(&fake).unwrap();
         assert!(Arc::ptr_eq(&first, &again));

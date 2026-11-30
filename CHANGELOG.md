@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [8.1.0] - 2026-12-01
+
+### Added
+
+- Output page and phone results: skeleton loading. Opening results shows grey placeholder shapes of the page (header,
+  sidebar, stat cards, sections) with a shimmer while the page's code loads and the engine prepares the result views,
+  then fades in the values; the ER diagram shows placeholder entity boxes while it is drawn (`OutputSkeleton.tsx`).
+  Reduced motion keeps the shapes still.
+- Desktop: the natural-language request box embeds sentences natively in Rust (`src-tauri/src/embed_model.rs`) with
+  `all-MiniLM-L6-v2` (fp32 safetensors) on Candle's BERT, multi-threaded CPU, replacing the single-threaded WebView
+  ONNX/WASM worker in the app (the worker remains for the browser build). The desktop installer grows by about 91 MB;
+  accuracy on `bench:nl` is unchanged.
+- Android: the same native Candle embedding model now runs on Android too. The weights ship as an APK asset (copied to
+  the app cache by the fs plugin and memory-mapped on first use); `src-tauri/tauri.android.conf.json` limits Android
+  resources to the native models. The APK grows by about 91 MB.
+- Android: AI table names (native `SmolLM2-360M-Instruct` on Candle, as on desktop) are now available in the phone app.
+  The switch starts off on Android and on for desktop; the user's choice is remembered either way. The APK grows by
+  about 271 MB more. Model file access on both platforms goes through `src-tauri/src/resources.rs`.
+
 ### Changed
 
 - Architecture: the engine owns each workspace's workflow graph (`db2e_core::workflow::store`). The canvas and the
@@ -19,21 +38,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   diagrams, file-list rules, CSV export text and the QA rate come from the backend; workbooks are read by the
   backend (legacy formats still convert with SheetJS after the backend's `engine_check_workbook`). The browser build
   keeps the WebAssembly engine as its stand-in backend.
-
 - Architecture: natural-language requests are resolved in the backend. `db2e_core::nl::service` runs the whole flow
   (keywords, embeddings, scoring, thresholds, plan) behind an `Embedder`, with the anchor vectors cached per model;
   the Tauri app calls it with the native MiniLM (`nl_resolve`, `nl_warm`), and the WebView only sends the sentence
   and shows the plan. `nl_embed` is removed. The browser build keeps its WebAssembly stand-in with the worker model.
-
 - Architecture: the engine owns finished results. `session::finish` keeps each result (`db2e_core::results`, at most
   16, as JSON text) and tags it with a `resultId`; the Output page and the phone results screen ask for its display
   views by id (`result.views`, or the WebAssembly engine in the browser build) and show placeholders until
   they arrive, instead of deriving them in the WebView. A result restored from the interface's cache after a restart
   is handed back once (`result.register`). The `result.extractViews` entry point is removed.
 - Engine: every run's pipeline is validated; the opt-in `validatePipeline` option is removed.
-
-### Changed
-
 - ER diagrams follow the standard academic conventions of each notation, black on white
   (`crates/db2e-core/src/erd_dot.rs`): Chen as in Elmasri & Navathe (UPPERCASE entities, double rectangle / diamond
   for weak entities and identifying relationships, key underlined and partial key dashed, 1 / N / M beside each line,
@@ -43,28 +57,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`name : type {PK} {FK}`, `1..1` `0..1` `0..*` `1..*`, many-to-many as an association or association class).
   Participation and optionality are read from the data. Crow's foot is now drawn with Graphviz like the others, and
   the `mermaid` dependency is removed. Key names keep their underscores (underlines are drawn below the text).
+
+### Fixed
+
 - Engine: column type inference no longer uses JavaScript's lenient date parsing, so identifiers such as `S001` or
   `C050` are typed `string`, not `date`.
-
-### Added
-
-- Output page: skeleton loading. Opening results shows grey placeholder shapes of the page (header, sidebar, stat
-  cards, sections) with a shimmer while the page's code loads and the result views are prepared, then fades in the
-  values; the ER diagram shows placeholder entity boxes while it is drawn (`OutputSkeleton.tsx`). The views are now
-  prepared after the placeholders are painted, so the click responds at once. Reduced motion keeps the shapes still.
-
-### Changed
-
-- Desktop: the natural-language request box now embeds sentences natively in Rust (`src-tauri/src/embed_model.rs`,
-  `nl_embed` command) with `all-MiniLM-L6-v2` (fp32 safetensors) on Candle's BERT, multi-threaded CPU, replacing the
-  single-threaded WebView ONNX/WASM worker on desktop. The worker remains for browser builds and as a fallback. The
-  desktop installer grows by about 91 MB; accuracy on `bench:nl` is unchanged.
-- Android: the same native Candle embedding model now runs on Android too. The weights ship as an APK asset (copied to
-  the app cache by the fs plugin and memory-mapped on first use); `src-tauri/tauri.android.conf.json` limits Android
-  resources to the native models. The APK grows by about 91 MB.
-- Android: AI table names (native `SmolLM2-360M-Instruct` on Candle, as on desktop) are now available in the phone app.
-  The switch starts off on Android and on for desktop; the user's choice is remembered either way. The APK grows by
-  about 271 MB more. Model file access on both platforms goes through `src-tauri/src/resources.rs`.
 
 ## [8.0.0] - 2026-11-29
 

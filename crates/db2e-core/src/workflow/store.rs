@@ -34,19 +34,32 @@ pub struct NodePosition {
 pub enum Action {
     /// No change: return the current view.
     Get,
-    AddOperation { label: String },
-    AddOperations { labels: Vec<String> },
+    AddOperation {
+        label: String,
+    },
+    AddOperations {
+        labels: Vec<String>,
+    },
     /// Adds an operation and the steps it needs first, in order.
-    AddWithPrerequisites { label: String },
+    AddWithPrerequisites {
+        label: String,
+    },
     /// Replaces the pipeline with these steps (in canonical order); the canvas is unchanged if any cannot be added.
-    ReplaceSteps { labels: Vec<String> },
+    ReplaceSteps {
+        labels: Vec<String>,
+    },
     /// Applies a plan: `extend` appends what is missing (fails if the canvas does not fit the plan), otherwise
     /// the canvas is replaced. All or nothing.
-    ApplyPlan { plan: Vec<String>, extend: bool },
+    ApplyPlan {
+        plan: Vec<String>,
+        extend: bool,
+    },
     /// Every operation, chained in canonical order.
     BuildFullPipeline,
     /// The phone's list: a step is added with its prerequisites, or removed with every step that needs it.
-    ToggleStep { label: String },
+    ToggleStep {
+        label: String,
+    },
     /// The phone's first goal, so a new workspace can run right away.
     ApplyDefaultGoal,
     Connect {
@@ -55,9 +68,15 @@ pub enum Action {
         source_handle: Option<String>,
         target_handle: Option<String>,
     },
-    RemoveEdges { ids: Vec<String> },
-    RemoveNodes { ids: Vec<String> },
-    MoveNodes { positions: Vec<NodePosition> },
+    RemoveEdges {
+        ids: Vec<String>,
+    },
+    RemoveNodes {
+        ids: Vec<String>,
+    },
+    MoveNodes {
+        positions: Vec<NodePosition>,
+    },
     Undo,
     Redo,
     Clear,
@@ -66,7 +85,9 @@ pub enum Action {
         edges: Option<Vec<WorkflowEdge>>,
         next_id: Option<f64>,
     },
-    Load { snapshot: Value },
+    Load {
+        snapshot: Value,
+    },
 }
 
 /// Everything the interface draws for one workspace.
@@ -208,7 +229,10 @@ fn apply(state: GraphState, action: Action) -> (bool, Vec<String>, Vec<GraphLog>
                 return (
                     false,
                     vec![],
-                    vec![log("error", "That request produced an invalid pipeline. Nothing was changed.")],
+                    vec![log(
+                        "error",
+                        "That request produced an invalid pipeline. Nothing was changed.",
+                    )],
                     state,
                 );
             }
@@ -218,7 +242,10 @@ fn apply(state: GraphState, action: Action) -> (bool, Vec<String>, Vec<GraphLog>
                     return (
                         false,
                         vec![],
-                        vec![log("error", "This request cannot extend the current workflow. Use Replace.")],
+                        vec![log(
+                            "error",
+                            "This request cannot extend the current workflow. Use Replace.",
+                        )],
                         state,
                     );
                 };
@@ -227,7 +254,10 @@ fn apply(state: GraphState, action: Action) -> (bool, Vec<String>, Vec<GraphLog>
                     return (
                         false,
                         vec![],
-                        vec![log("error", "Could not apply pipeline changes to the current workflow.")],
+                        vec![log(
+                            "error",
+                            "Could not apply pipeline changes to the current workflow.",
+                        )],
                         state,
                     );
                 }
@@ -238,17 +268,30 @@ fn apply(state: GraphState, action: Action) -> (bool, Vec<String>, Vec<GraphLog>
                     None => (
                         false,
                         vec![],
-                        vec![log("error", "Could not apply pipeline changes to the current workflow.")],
+                        vec![log(
+                            "error",
+                            "Could not apply pipeline changes to the current workflow.",
+                        )],
                         state,
                     ),
                 }
             }
         }
         Action::BuildFullPipeline => {
-            let start = state.nodes.iter().find(|n| is_start_node(n)).cloned().unwrap_or_else(create_start_node);
+            let start = state
+                .nodes
+                .iter()
+                .find(|n| is_start_node(n))
+                .cloned()
+                .unwrap_or_else(create_start_node);
             let names = all_operation_names();
             let mut nodes = vec![start];
-            nodes.extend(names.iter().enumerate().map(|(i, l)| create_operation_node((i + 1).to_string(), l, i + 1)));
+            nodes.extend(
+                names
+                    .iter()
+                    .enumerate()
+                    .map(|(i, l)| create_operation_node((i + 1).to_string(), l, i + 1)),
+            );
             let edges = build_chain_edges(&nodes);
             let check = validate_sequence(&nodes, Some(&edges));
             if !check.is_valid {
@@ -328,7 +371,8 @@ fn apply(state: GraphState, action: Action) -> (bool, Vec<String>, Vec<GraphLog>
         }
         Action::RemoveEdges { ids } => {
             let mut next = state;
-            next.edges.retain(|e| !e.id.as_deref().is_some_and(|id| ids.iter().any(|x| x == id)));
+            next.edges
+                .retain(|e| !e.id.as_deref().is_some_and(|id| ids.iter().any(|x| x == id)));
             (true, vec![], vec![], next)
         }
         Action::RemoveNodes { ids } => {
@@ -339,7 +383,8 @@ fn apply(state: GraphState, action: Action) -> (bool, Vec<String>, Vec<GraphLog>
                 .collect();
             let mut next = state.clone();
             next.nodes.retain(|n| !gone.contains(&n.id));
-            next.edges.retain(|e| !gone.contains(&e.source) && !gone.contains(&e.target));
+            next.edges
+                .retain(|e| !gone.contains(&e.source) && !gone.contains(&e.target));
             next.history.retain(|h| !gone.contains(h));
             (true, vec![], vec![], next)
         }
@@ -389,9 +434,7 @@ pub fn connectable_targets(workspace: &str, source: &str) -> Vec<String> {
     state
         .nodes
         .iter()
-        .filter(|n| {
-            validate_edge_connection(Some(source), Some(&n.id), None, &state.nodes, &state.edges).is_valid
-        })
+        .filter(|n| validate_edge_connection(Some(source), Some(&n.id), None, &state.nodes, &state.edges).is_valid)
         .map(|n| n.id.clone())
         .collect()
 }
@@ -440,9 +483,15 @@ mod tests {
     #[test]
     fn rejects_rule_breaking_edges_and_offers_valid_targets() {
         let w = ws("edges");
-        act(&w, json!({"type": "addOperations", "labels": ["Data Loader", "Data Cleaner"]}));
+        act(
+            &w,
+            json!({"type": "addOperations", "labels": ["Data Loader", "Data Cleaner"]}),
+        );
         let targets = connectable_targets(&w, START_NODE_ID);
-        let bad = act(&w, json!({"type": "connect", "source": START_NODE_ID, "target": START_NODE_ID}));
+        let bad = act(
+            &w,
+            json!({"type": "connect", "source": START_NODE_ID, "target": START_NODE_ID}),
+        );
         assert!(!bad.ok);
         assert!(!targets.contains(&START_NODE_ID.to_string()));
         forget(&w);
@@ -456,7 +505,9 @@ mod tests {
         let bad = act(&w, json!({"type": "applyPlan", "plan": ["Bogus"], "extend": false}));
         assert!(!bad.ok);
         assert_eq!(bad.view.placed_operation_labels, before, "nothing changed");
-        let plan = crate::workflow::planner::plan_for(&["3NF".to_string()], &HashSet::new()).unwrap().plan;
+        let plan = crate::workflow::planner::plan_for(&["3NF".to_string()], &HashSet::new())
+            .unwrap()
+            .plan;
         let good = act(&w, json!({"type": "applyPlan", "plan": plan, "extend": true}));
         assert!(good.ok, "{:?}", good.logs);
         assert!(good.view.placed_operation_labels.contains(&"3NF".to_string()));
@@ -481,7 +532,10 @@ mod tests {
         assert!(o.ok);
         assert_eq!(o.view.operation_labels, all_operation_names());
         let id = o.view.nodes[1].id.clone();
-        let moved = act(&w, json!({"type": "moveNodes", "positions": [{"id": id, "position": {"x": 5.0, "y": 6.0}}]}));
+        let moved = act(
+            &w,
+            json!({"type": "moveNodes", "positions": [{"id": id, "position": {"x": 5.0, "y": 6.0}}]}),
+        );
         assert_eq!(moved.view.nodes[1].position.as_ref().map(|p| p.x), Some(5.0));
         let removed = act(&w, json!({"type": "removeNodes", "ids": [id, START_NODE_ID]}));
         assert_eq!(removed.view.nodes.len(), o.view.nodes.len() - 1, "Start stays");
