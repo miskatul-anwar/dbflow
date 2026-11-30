@@ -2,7 +2,7 @@ import { useState, useCallback, useEffect, useId, useRef } from 'react';
 import { runEngine, type EngineRun } from '../services/api/engineClient';
 import { createWorkerNamer } from '../services/naming/workerNamer';
 import { loadUserNames, modelNamingEnabled } from '../services/naming/userNames';
-import { isDesktopTauri, isTauriMobile } from '../utils/platform';
+import { inTauri } from '../utils/platform';
 import DatabaseService, { ProcessingOptions, ProcessingResult, ProcessingState } from '../services/api/databaseService';
 import { reportRunFailed, reportRunProgress } from '../services/windowShell';
 
@@ -72,9 +72,9 @@ export const useNormalization = (): UseNormalizationReturn => {
       const run = runEngine(files, operations, reportProgress, {
         maxLhsSize: 4,
         userNames: loadUserNames(),
-        // Desktop Tauri runs the GGUF model natively in Rust (`engine_name_relations`);
-        // only non-Tauri browser builds use the WebView WASM worker fallback.
-        namer: useModel && !isDesktopTauri() && !isTauriMobile() ? createWorkerNamer() : null,
+        // The desktop and Android apps run the GGUF model natively in Rust (`engine_name_relations`);
+        // only browser builds use the WebView WASM worker.
+        namer: useModel && !inTauri() ? createWorkerNamer() : null,
         namingMode: useModel ? 'model' : 'rules',
         ...extra,
       });

@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Output page: skeleton loading. Opening results shows grey placeholder shapes of the page (header, sidebar, stat
+  cards, sections) with a shimmer while the page's code loads and the result views are prepared, then fades in the
+  values; the ER diagram shows placeholder entity boxes while it is drawn (`OutputSkeleton.tsx`). The views are now
+  prepared after the placeholders are painted, so the click responds at once. Reduced motion keeps the shapes still.
+
 ### Changed
 
 - Desktop: the natural-language request box now embeds sentences natively in Rust (`src-tauri/src/embed_model.rs`,
@@ -15,7 +22,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   desktop installer grows by about 91 MB; accuracy on `bench:nl` is unchanged.
 - Android: the same native Candle embedding model now runs on Android too. The weights ship as an APK asset (copied to
   the app cache by the fs plugin and memory-mapped on first use); `src-tauri/tauri.android.conf.json` limits Android
-  resources to this model so the desktop-only naming model never enters the APK. The APK grows by about 91 MB.
+  resources to the native models. The APK grows by about 91 MB.
+- Android: AI table names (native `SmolLM2-360M-Instruct` on Candle, as on desktop) are now available in the phone app.
+  The switch starts off on Android and on for desktop; the user's choice is remembered either way. The APK grows by
+  about 271 MB more. Model file access on both platforms goes through `src-tauri/src/resources.rs`.
 
 ## [8.0.0] - 2026-11-29
 

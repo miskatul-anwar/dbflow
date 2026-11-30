@@ -5,6 +5,7 @@ import type { Node } from '@xyflow/react';
 
 import { ChevronsLeft, PanelLeftOpen, RotateCcw } from 'lucide-react';
 import Heading from './components/heading';
+import { OutputSkeleton } from './components/output/OutputSkeleton';
 const OutputPage = lazy(() => import('./components/OutputPage'));
 import { OperationPalette } from './components/workflow/OperationPalette';
 import { FilesPanel } from './components/workflow/FilesPanel';
@@ -648,8 +649,9 @@ function AppShell() {
         <Route
           path="/output"
           element={
-            // The Output page (tables, SQL viewer, diagrams) loads on first visit, not at start-up.
-            <Suspense fallback={null}>
+            // The Output page (tables, SQL viewer, diagrams) loads on first visit, not at start-up; its skeleton shows
+            // meanwhile (a small eager module, so the placeholders appear on the click).
+            <Suspense fallback={<OutputSkeleton />}>
               <OutputPage key={activeId} tabId={activeId} tabs={tabs} />
             </Suspense>
           }

@@ -1,18 +1,18 @@
-//! Native desktop relation-naming LLM inference using Candle (GGUF, pure Rust, multi-threaded CPU).
+//! Native relation-naming LLM inference using Candle (GGUF, pure Rust, multi-threaded CPU), on desktop and Android.
+//! The UI switch defaults to on for desktop and off for Android (`src/services/naming/userNames.ts`).
 //!
 //! Runs `SmolLM2-360M-Instruct` (Q4_K_M GGUF) outside the WebView so inference is not bound by
 //! WebAssembly memory limits, single-threaded ORT-WASM, or ONNX-only weight formats.
 
+use crate::resources;
 use candle_core::quantized::gguf_file;
 use candle_core::{Device, Tensor};
 use candle_transformers::models::quantized_llama::ModelWeights;
 use db2e_core::naming::{naming_messages, ChatMessage};
 use std::collections::HashMap;
-use std::fs::File;
-use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 use tokenizers::Tokenizer;
 
 pub const GGUF_FILE_NAME: &str = "SmolLM2-360M-Instruct-Q4_K_M.gguf";
@@ -42,45 +42,17 @@ pub fn format_chatml(messages: &[ChatMessage]) -> String {
     out
 }
 
-/// Locates the bundled GGUF and tokenizer directory (production resources or dev workspace).
-fn resolve_model_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    let mut candidates: Vec<PathBuf> = Vec::new();
-    if let Ok(res) = app.path().resource_dir() {
-        candidates.push(res.join("resources").join(MODEL_SUBDIR));
-        candidates.push(res.join(MODEL_SUBDIR));
-    }
-    // Dev fallback: `src-tauri/resources/models/smollm2-360m-instruct`
-    if let Ok(cwd) = std::env::current_dir() {
-        candidates.push(cwd.join("resources").join(MODEL_SUBDIR));
-        candidates.push(cwd.join("src-tauri").join("resources").join(MODEL_SUBDIR));
-    }
-    let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
-    candidates.push(manifest_dir.join("resources").join(MODEL_SUBDIR));
-
-    for dir in &candidates {
-        if dir.join(GGUF_FILE_NAME).is_file() && dir.join(TOKENIZER_FILE_NAME).is_file() {
-            return Ok(dir.clone());
-        }
-    }
-    Err(format!(
-        "native naming model not found ({GGUF_FILE_NAME} + {TOKENIZER_FILE_NAME}); run `node scripts/prepare-nl-assets.mjs`"
-    ))
-}
-
 fn load_model(app: &AppHandle) -> Result<&'static Mutex<LoadedModel>, String> {
     if let Some(m) = MODEL.get() {
         return Ok(m);
     }
-    let dir = resolve_model_dir(app)?;
-    let gguf_path = dir.join(GGUF_FILE_NAME);
-    let tok_path = dir.join(TOKENIZER_FILE_NAME);
-
-    let mut file = File::open(&gguf_path).map_err(|e| format!("failed to open {}: {e}", gguf_path.display()))?;
+    let open = resources::model_opener(app, MODEL_SUBDIR, &[GGUF_FILE_NAME, TOKENIZER_FILE_NAME])?;
+    let mut file = open(GGUF_FILE_NAME).map_err(|e| format!("failed to open {GGUF_FILE_NAME}: {e}"))?;
     let content = gguf_file::Content::read(&mut file).map_err(|e| format!("failed to parse GGUF header: {e}"))?;
     let model = ModelWeights::from_gguf(content, &mut file, &Device::Cpu)
         .map_err(|e| format!("failed to load GGUF weights: {e}"))?;
-    let tokenizer =
-        Tokenizer::from_file(&tok_path).map_err(|e| format!("failed to load tokenizer {}: {e}", tok_path.display()))?;
+    let tokenizer = Tokenizer::from_bytes(resources::read_all(&open, TOKENIZER_FILE_NAME)?)
+        .map_err(|e| format!("failed to load tokenizer: {e}"))?;
 
     let mut eos_ids = Vec::new();
     for tok in ["<|im_end|>", "<|endoftext|>"] {

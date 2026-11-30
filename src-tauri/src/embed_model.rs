@@ -5,15 +5,12 @@
 //! same recipe as the WebView worker (`src/workers/embed.worker.ts`), which stays for browser builds and as
 //! the fallback when the native model is missing.
 
+use crate::resources;
 use candle_core::{DType, Device, Tensor};
 use candle_nn::VarBuilder;
 use candle_transformers::models::bert::{BertModel, Config};
-use std::fs::File;
-use std::io::Read;
-#[cfg(any(test, not(target_os = "android")))]
-use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 use tokenizers::{PaddingParams, PaddingStrategy, Tokenizer, TruncationParams};
 
 pub const WEIGHTS_FILE_NAME: &str = "model.safetensors";
@@ -32,72 +29,24 @@ struct LoadedModel {
 
 static MODEL: OnceLock<Result<LoadedModel, String>> = OnceLock::new();
 
-/// Desktop and iOS: resources are ordinary files (installed app, or the dev workspace).
-#[cfg(not(target_os = "android"))]
-fn resolve_model_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    let mut candidates: Vec<PathBuf> = Vec::new();
-    if let Ok(res) = app.path().resource_dir() {
-        candidates.push(res.join("resources").join(MODEL_SUBDIR));
-        candidates.push(res.join(MODEL_SUBDIR));
-    }
-    if let Ok(cwd) = std::env::current_dir() {
-        candidates.push(cwd.join("resources").join(MODEL_SUBDIR));
-        candidates.push(cwd.join("src-tauri").join("resources").join(MODEL_SUBDIR));
-    }
-    candidates.push(
-        Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("resources")
-            .join(MODEL_SUBDIR),
-    );
-
-    candidates
-        .into_iter()
-        .find(|d| {
-            [WEIGHTS_FILE_NAME, CONFIG_FILE_NAME, TOKENIZER_FILE_NAME]
-                .iter()
-                .all(|f| d.join(f).is_file())
-        })
-        .ok_or_else(|| {
-            format!("native embedding model not found under {MODEL_SUBDIR}; run `node scripts/prepare-nl-assets.mjs`")
-        })
-}
-
-#[cfg(not(target_os = "android"))]
 fn load_app(app: &AppHandle) -> Result<LoadedModel, String> {
-    load_from(&resolve_model_dir(app)?)
+    let open = resources::model_opener(
+        app,
+        MODEL_SUBDIR,
+        &[WEIGHTS_FILE_NAME, CONFIG_FILE_NAME, TOKENIZER_FILE_NAME],
+    )?;
+    load_with(&open)
 }
 
-/// Android: resources are APK assets (`asset://localhost/resources/...`), not files. The fs plugin copies an asset to
-/// the app cache and hands back a real file, which is then memory-mapped like on desktop.
-#[cfg(target_os = "android")]
-fn load_app(app: &AppHandle) -> Result<LoadedModel, String> {
-    use tauri::path::BaseDirectory;
-    use tauri_plugin_fs::{FsExt, OpenOptions};
-    load_with(|name| {
-        let path = app
-            .path()
-            .resolve(format!("resources/{MODEL_SUBDIR}/{name}"), BaseDirectory::Resource)
-            .map_err(std::io::Error::other)?;
-        let mut opts = OpenOptions::new();
-        opts.read(true);
-        app.fs().open(path, opts)
-    })
+#[cfg(test)]
+fn load_from(dir: &std::path::Path) -> Result<LoadedModel, String> {
+    let dir = dir.to_path_buf();
+    load_with(&(Box::new(move |name: &str| std::fs::File::open(dir.join(name))) as resources::Opener))
 }
 
-#[cfg(any(test, not(target_os = "android")))]
-fn load_from(dir: &Path) -> Result<LoadedModel, String> {
-    load_with(|name| File::open(dir.join(name)))
-}
-
-/// Loads the model from the three bundled files, whichever way the platform opens them.
-fn load_with(open: impl Fn(&str) -> std::io::Result<File>) -> Result<LoadedModel, String> {
-    let read = |name: &str| -> Result<Vec<u8>, String> {
-        let mut buf = Vec::new();
-        open(name)
-            .and_then(|mut f| f.read_to_end(&mut buf))
-            .map_err(|e| format!("{name}: {e}"))?;
-        Ok(buf)
-    };
+/// Loads the model from its three bundled files, whichever way the platform opens them.
+fn load_with(open: &resources::Opener) -> Result<LoadedModel, String> {
+    let read = |name: &str| resources::read_all(open, name);
     let config: Config = serde_json::from_slice(&read(CONFIG_FILE_NAME)?).map_err(|e| format!("config.json: {e}"))?;
 
     let mut tokenizer =
@@ -173,6 +122,7 @@ pub fn embed(app: &AppHandle, texts: &[String]) -> Result<Vec<Vec<f32>>, String>
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::{Path, PathBuf};
 
     fn dev_dir() -> Option<PathBuf> {
         let d = Path::new(env!("CARGO_MANIFEST_DIR"))

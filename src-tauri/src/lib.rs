@@ -20,8 +20,8 @@
 mod embed_model;
 mod export;
 mod files;
-#[cfg(desktop)]
 mod naming_llm;
+mod resources;
 mod shell;
 
 use base64::Engine as _;
@@ -206,36 +206,29 @@ struct NativeNamingProgress {
 
 #[tauri::command]
 async fn engine_name_relations(
-    #[cfg_attr(not(desktop), allow(unused_variables))] app: tauri::AppHandle,
-    #[cfg_attr(not(desktop), allow(unused_variables))] run_id: String,
-    #[cfg_attr(not(desktop), allow(unused_variables))] items: Vec<NativeNamingItem>,
-    #[cfg_attr(not(desktop), allow(unused_variables))] on_progress: Channel<NativeNamingProgress>,
-    #[cfg_attr(not(desktop), allow(unused_variables))] engine: State<'_, Engine>,
+    app: tauri::AppHandle,
+    run_id: String,
+    items: Vec<NativeNamingItem>,
+    on_progress: Channel<NativeNamingProgress>,
+    engine: State<'_, Engine>,
 ) -> Result<HashMap<String, String>, String> {
-    #[cfg(desktop)]
-    {
-        let flag = Arc::new(AtomicBool::new(false));
-        engine
-            .cancels
-            .lock()
-            .map_err(|e| e.to_string())?
-            .insert(run_id.clone(), flag.clone());
-        let pairs: Vec<(String, Vec<String>)> = items.into_iter().map(|i| (i.key, i.columns)).collect();
-        let result = tauri::async_runtime::spawn_blocking(move || {
-            let progress = |done: usize, total: usize| {
-                let _ = on_progress.send(NativeNamingProgress { done, total });
-            };
-            naming_llm::name_relations(&app, &pairs, &flag, &progress)
-        })
-        .await
-        .map_err(|e| e.to_string())?;
-        engine.cancels.lock().map_err(|e| e.to_string())?.remove(&run_id);
-        result
-    }
-    #[cfg(not(desktop))]
-    {
-        Err("native naming model is only available on desktop builds".into())
-    }
+    let flag = Arc::new(AtomicBool::new(false));
+    engine
+        .cancels
+        .lock()
+        .map_err(|e| e.to_string())?
+        .insert(run_id.clone(), flag.clone());
+    let pairs: Vec<(String, Vec<String>)> = items.into_iter().map(|i| (i.key, i.columns)).collect();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let progress = |done: usize, total: usize| {
+            let _ = on_progress.send(NativeNamingProgress { done, total });
+        };
+        naming_llm::name_relations(&app, &pairs, &flag, &progress)
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    engine.cancels.lock().map_err(|e| e.to_string())?.remove(&run_id);
+    result
 }
 
 /// Sentence embeddings for the natural-language workflow builder (native Candle MiniLM, desktop and Android).
