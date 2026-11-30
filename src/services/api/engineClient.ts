@@ -115,7 +115,7 @@ function runNative(
       if (cancelled) throw new Error('Processing was cancelled.');
       const effectiveNamer: NamerFn | null | undefined =
         namer ??
-        (!isTauriMobile() && options.namingMode === 'model'
+        (options.namingMode === 'model'
           ? (items, onNamingProgress) => {
               const namingChannel = new Channel<{ done: number; total: number }>();
               namingChannel.onmessage = p => {

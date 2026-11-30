@@ -7,7 +7,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import './mobile.css';
 import { useWorkspaceTabs, type TabStatus } from '../hooks/useWorkspaceTabs';
 import { useModelNaming } from '../hooks/useModelNaming';
-import { modelNamingAvailable } from '../services/naming/userNames';
 import { useTheme } from '../theme/theme';
 import { setActiveWorkspace, setWorkspaceNameResolver, toast } from '../services/notify';
 import { clearCachedResult } from '../utils/resultCache';
@@ -170,21 +169,13 @@ export default function MobileApp() {
       {dialog?.kind === 'settings' && (
         <Sheet title="Settings" onClose={done}>
           <div className="m-group">
-            {modelNamingAvailable() ? (
-              <div className="m-row">
-                <span className="m-row-text">
-                  <strong>AI table names</strong>
-                </span>
-                <Switch on={aiNames} onChange={setAiNames} label="AI table names" />
-              </div>
-            ) : (
-              <div className="m-row">
-                <span className="m-row-text">
-                  <strong>AI table names</strong>
-                </span>
-                <span className="m-row-end">Desktop only</span>
-              </div>
-            )}
+            <div className="m-row">
+              <span className="m-row-text">
+                <strong>AI table names</strong>
+                <small>Slower: a few seconds per table</small>
+              </span>
+              <Switch on={aiNames} onChange={setAiNames} label="AI table names" />
+            </div>
             <div className="m-row">
               <span className="m-row-text">
                 <strong>Dark theme</strong>

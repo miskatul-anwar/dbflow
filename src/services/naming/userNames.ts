@@ -2,7 +2,7 @@
  * Names the user typed and the on-device naming switch, remembered on this machine (localStorage) by relation signature,
  * i.e. table + columns + key. The same set of columns is found again on the next run and keeps the user's name.
  */
-import { isTauriMobile } from '../../utils/platform';
+import { wantsMobileUi } from '../../utils/platform';
 import { getStoredSetting, setStoredSetting } from '../settingsStore';
 
 const NAMES_KEY = 'db2e.relationNames';
@@ -62,20 +62,28 @@ export function subscribeModelNaming(listener: () => void): () => void {
 }
 
 /**
- * Whether this build can run the naming model. Not in the phone app: the model (about 390 MB) needs more memory than
- * Android gives an app's WebView, which Android then kills, closing the app; the Android package leaves it out.
+ * Whether this build can run the naming model: everywhere. The desktop and Android apps run it natively in Rust
+ * (`engine_name_relations`); browsers run it in a WebAssembly worker.
  */
 export function modelNamingAvailable(): boolean {
-  return !isTauriMobile();
+  return true;
+}
+
+/**
+ * The switch before the user has touched it: on for desktop, off for phones, where naming takes seconds per table
+ * and the model needs a few hundred MB of memory.
+ */
+export function modelNamingDefault(): boolean {
+  return !wantsMobileUi();
 }
 
 /** True when the on-device model names new relations; false when names are built from the key columns. */
 export function modelNamingEnabled(): boolean {
-  if (!modelNamingAvailable()) return false;
   try {
-    return localStorage.getItem(MODEL_KEY) !== 'off';
+    const stored = localStorage.getItem(MODEL_KEY);
+    return stored === null ? modelNamingDefault() : stored !== 'off';
   } catch {
-    return memoryChoice ?? true;
+    return memoryChoice ?? modelNamingDefault();
   }
 }
 

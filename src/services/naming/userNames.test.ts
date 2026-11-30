@@ -16,16 +16,22 @@ afterEach(() => {
 });
 
 describe('AI table names on phones', () => {
-  it('is available in the desktop app and the browser', () => {
+  it('is on by default in the desktop app and the browser', () => {
     expect(modelNamingAvailable()).toBe(true);
-    setModelNaming(true);
     expect(modelNamingEnabled()).toBe(true);
   });
 
-  it('is never used in the Android app, even when switched on earlier', () => {
-    setModelNaming(true);
+  it('is available but off by default in the Android app', () => {
     inAndroidApp();
-    expect(modelNamingAvailable()).toBe(false);
+    expect(modelNamingAvailable()).toBe(true);
+    expect(modelNamingEnabled()).toBe(false);
+  });
+
+  it('follows the switch once the user has used it, on any platform', () => {
+    inAndroidApp();
+    setModelNaming(true);
+    expect(modelNamingEnabled()).toBe(true);
+    setModelNaming(false);
     expect(modelNamingEnabled()).toBe(false);
   });
 });

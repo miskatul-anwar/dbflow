@@ -10,7 +10,7 @@ import { TitleTooltips } from './components/ui/TitleTooltips';
 import { Toaster } from './components/ui/sonner';
 import ReactDOM from 'react-dom/client';
 import { wantsMobileUi } from './utils/platform';
-import { hydrateUserSettings, modelNamingChosen, setModelNaming } from './services/naming/userNames';
+import { hydrateUserSettings } from './services/naming/userNames';
 import './styles/theme.css';
 import { initTheme } from './theme/theme';
 import { applyShellInfo } from './services/shellInfo';
@@ -27,8 +27,6 @@ void hydrateUserSettings();
 const App = lazy(() => import('./App'));
 const MobileApp = lazy(() => import('./mobile/MobileApp'));
 const mobile = wantsMobileUi();
-// On a phone the naming model is slow, so names come from key columns until the user switches it on.
-if (mobile && !modelNamingChosen()) setModelNaming(false);
 
 const root = ReactDOM.createRoot(document.getElementById('root')!);
 const render = () =>
