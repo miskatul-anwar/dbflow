@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
@@ -21,12 +21,36 @@ import { saveFileInBackground } from '../utils/saveFile';
 import { useResultViews } from '../hooks/useResultViews';
 import { StatCard } from './output/StatCard';
 import { CodeViewer } from './output/CodeViewer';
+import { OutputSkeleton } from './output/OutputSkeleton';
 import { Button } from '@/components/ui/button';
 import type { WorkspaceTab } from '../hooks/useWorkspaceTabs';
 import { useCopy } from '../hooks/useCopy';
 import { loadCachedResult, saveCachedResult } from '../utils/resultCache';
 
-export default function OutputPage({ tabId, tabs = [] }: { tabId: string; tabs?: WorkspaceTab[] }) {
+type OutputPageProps = { tabId: string; tabs?: WorkspaceTab[] };
+
+/**
+ * Paints the skeleton first, then mounts the real page. Preparing the result views (cache read plus the engine's
+ * `result.extractViews`) is synchronous and can take a moment on a large result; doing it after the skeleton is on
+ * screen means the click answers at once and the placeholders shimmer while the values are prepared.
+ */
+export default function OutputPage(props: OutputPageProps) {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    // Two frames: the first commits the skeleton, the second runs after it has been painted.
+    let second = 0;
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() => setReady(true));
+    });
+    return () => {
+      cancelAnimationFrame(first);
+      cancelAnimationFrame(second);
+    };
+  }, []);
+  return ready ? <OutputContent {...props} /> : <OutputSkeleton />;
+}
+
+function OutputContent({ tabId, tabs = [] }: OutputPageProps) {
   const location = useLocation();
   const navigate = useNavigate();
   // Results normally come from the tab's cache (the workspace stores them before navigating); results passed in the

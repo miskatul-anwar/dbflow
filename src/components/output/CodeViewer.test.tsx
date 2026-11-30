@@ -77,16 +77,25 @@ describe('OutputPage workspace badge', () => {
     </MemoryRouter>
   );
 
-  it('has no workspace or status badges in the header (the tab strip says which workspace it is)', () => {
+  it('shows placeholder shapes first, then the results', async () => {
+    render(at('t1'));
+    expect(screen.getByTestId('output-skeleton').getAttribute('aria-busy')).toBe('true');
+    expect(await screen.findByTestId('results-sidebar')).toBeTruthy();
+    expect(screen.queryByTestId('output-skeleton')).toBeNull();
+  });
+
+  it('has no workspace or status badges in the header (the tab strip says which workspace it is)', async () => {
     render(at('t2'));
+    await screen.findByTestId('results-sidebar');
     expect(screen.queryByTitle(/These results come from the workspace/)).toBeNull();
     expect(screen.queryByText('Complete Pipeline Executed')).toBeNull();
     expect(screen.queryByText(/Tables Processed/)).toBeNull();
     expect(screen.getByRole("heading", { level: 1 }).textContent).toMatch(/^Results/);
   });
 
-  it('uses the same shell as the pipeline page: header card, palette-style sidebar, content panel', () => {
+  it('uses the same shell as the pipeline page: header card, palette-style sidebar, content panel', async () => {
     const { container } = render(at('t1'));
+    await screen.findByTestId('results-sidebar');
     expect(container.querySelector('.nf-shell > header.nf-header')).toBeTruthy();
     expect(container.querySelector('.nf-shell > aside.nf-palette')).toBeTruthy();
     expect(container.querySelector('.nf-shell > main.nf-canvas-panel')).toBeTruthy();
@@ -99,12 +108,12 @@ describe('OutputPage workspace badge', () => {
     expect(nav.querySelector('[title="DDL for your schema"]')).toBeTruthy();
   });
 
-  it('still renders for a tab that no longer exists', () => {
+  it('still renders for a tab that no longer exists', async () => {
     render(at('gone'));
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toMatch(/^Results/);
+    expect((await screen.findByRole("heading", { level: 1 })).textContent).toMatch(/^Results/);
   });
 
-  it('never shows one tab\'s fresh results under another tab', () => {
+  it('never shows one tab\'s fresh results under another tab', async () => {
     // Results were passed for t2, but t1 is the active tab and has nothing cached.
     clearCachedResult('t1');
     render(
@@ -112,7 +121,7 @@ describe('OutputPage workspace badge', () => {
         <OutputPage tabId="t1" tabs={tabs} />
       </MemoryRouter>,
     );
-    expect(screen.getByText("No results yet")).toBeTruthy();
+    expect(await screen.findByText("No results yet")).toBeTruthy();
     expect(screen.queryByText('SELECT 1;')).toBeNull();
   });
 });

@@ -8,6 +8,7 @@ import { buildBarkerDot, buildUmlDot, type BoxRelation } from '../../services/er
 import { renderDot } from '../../services/erd/renderDot';
 import { renderMermaid, withoutAttributes } from '../../services/erd/renderMermaid';
 import { sanitizeSvg } from '../../services/erd/sanitizeSvg';
+import { DiagramSkeleton } from './OutputSkeleton';
 
 type Notation = 'chen' | 'crow' | 'barker' | 'uml';
 
@@ -123,7 +124,7 @@ export function ErdSection({ relations, erdContent }: Props) {
               <AlertCircle className="size-4" aria-hidden /> {error}
             </div>
           ) : loading && !safeSvg ? (
-            <div className="p-10 text-center text-sm text-gray-500">Drawing the diagram…</div>
+            <DiagramSkeleton />
           ) : (
             // Graphviz/Mermaid escape untrusted text; DOMPurify enforces SVG defense-in-depth.
             <div
