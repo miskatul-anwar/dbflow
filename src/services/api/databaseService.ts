@@ -9,6 +9,7 @@
 import { engine, enginePrepare, engineFinish, engineDiscard, type EngineFile } from '../../engine';
 import { expandSpreadsheets, isSpreadsheetFile, isSupportedInputName, type SkippedInput } from '../processors/spreadsheetProcessor';
 import { FileUtils } from '../utils/fileUtils';
+import { call } from './backend';
 import type { NamerFn } from '../naming/applyNames';
 import { TableData } from '../../types';
 
@@ -320,7 +321,7 @@ export class DatabaseService {
       typeof file.content === 'string'
         ? file.content
         : file.type === 'csv'
-          ? engine<string>('ddl.rowsToCsv', file.content)
+          ? await call<string>('ddl.rowsToCsv', file.content)
           : JSON.stringify(file.content, null, 2);
     FileUtils.downloadAsFile(content, file.name, this.getMimeType(file.type));
   }

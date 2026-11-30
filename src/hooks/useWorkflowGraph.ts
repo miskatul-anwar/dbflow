@@ -1,25 +1,18 @@
 /**
- * useWorkflowGraph — thin React Flow state/ref hook backed by the Rust workflow
- * state machine (`crates/db2e-core/src/workflow/graph.rs`).
+ * useWorkflowGraph: the canvas's view of a workflow graph the engine owns
+ * (`crates/db2e-core/src/workflow/store.rs`).
  *
- * All graph mutation, canonical ordering, layout, edge bridging, undo/redo, and
- * snapshot parsing/validation run in Rust; TypeScript only keeps React state in
- * sync and forwards React Flow UI events.
+ * Every change (adding steps, connecting, removing, moving, undo/redo, loading) is sent to the engine as an action;
+ * the engine applies the pipeline rules, keeps the graph, and returns what to draw. This hook only shows the last
+ * view it returned and forwards React Flow's events. Actions run one after another, in the order they were made.
+ *
+ * Purely visual state that React Flow needs on every frame (a node being dragged, selection, measured sizes) stays
+ * here; a drag is sent to the engine when it ends.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  addEdge,
-  applyEdgeChanges,
-  applyNodeChanges,
-  MarkerType,
-  type Connection,
-  type Edge,
-  type Node,
-} from '@xyflow/react';
-import { engine } from '../engine';
-import { topologicalSortWorkflow, validateSequence } from '../utils/workflowValidation';
-import { validateEdgeConnection } from '../utils/edgeRules';
+import { applyEdgeChanges, applyNodeChanges, type Connection, type Edge, type EdgeChange, type Node, type NodeChange } from '@xyflow/react';
+import { call } from '../services/api/backend';
 import type { ValidationResult } from '../types';
 
 export const START_NODE_ID = '0';
@@ -43,42 +36,73 @@ interface GraphLog {
   message: string;
 }
 
-interface GraphState {
+/** What the engine returns for a workspace: everything the canvas draws. */
+export interface GraphView {
   nodes: Node[];
   edges: Edge[];
-  history: string[];
-  redoStack: Node[];
   nextId: number;
+  canUndo: boolean;
+  canRedo: boolean;
+  operationLabels: string[];
+  placedOperationLabels: string[];
+  /** The placed steps in run order (the phone's list). */
+  orderedSteps: string[];
+  validation: ValidationResult;
 }
 
-interface MutationResult {
+export interface GraphOutcome {
   ok: boolean;
-  state: GraphState;
-  logs: GraphLog[];
-}
-
-interface BatchMutationResult {
   added: string[];
-  state: GraphState;
   logs: GraphLog[];
+  view: GraphView;
 }
 
-/** Position of the n-th node (0 is Start): rows of 5, left to right, like lines of text. */
-export function nodePosition(n: number): { x: number; y: number } {
-  return engine<{ x: number; y: number }>('workflow.nodePosition', n);
-}
-
-function createStartNode(): Node {
-  return engine<Node>('workflow.createStartNode');
-}
+/** The engine's actions (`store::Action`). */
+export type GraphAction =
+  | { type: 'get' }
+  | { type: 'addOperation'; label: string }
+  | { type: 'addOperations'; labels: string[] }
+  | { type: 'addWithPrerequisites'; label: string }
+  | { type: 'replaceSteps'; labels: string[] }
+  | { type: 'applyPlan'; plan: string[]; extend: boolean }
+  | { type: 'buildFullPipeline' }
+  | { type: 'toggleStep'; label: string }
+  | { type: 'applyDefaultGoal' }
+  | { type: 'connect'; source: string; target: string; sourceHandle?: string | null; targetHandle?: string | null }
+  | { type: 'removeEdges'; ids: string[] }
+  | { type: 'removeNodes'; ids: string[] }
+  | { type: 'moveNodes'; positions: Array<{ id: string; position: { x: number; y: number } }> }
+  | { type: 'undo' }
+  | { type: 'redo' }
+  | { type: 'clear' }
+  | { type: 'replace'; nodes: Node[]; edges?: Edge[] | null; nextId?: number | null }
+  | { type: 'load'; snapshot: unknown };
 
 export function isStartNode(node: Node): boolean {
   return node.id === START_NODE_ID || String(node.data?.label ?? '').toLowerCase() === 'start';
 }
 
-/** Rebuild sequential edges for the full chain (used after batch mutations). */
-export function buildChainEdges(nodes: Node[]): Edge[] {
-  return engine<Edge[]>('workflow.buildChainEdges', nodes);
+const EMPTY_VIEW: GraphView = {
+  nodes: [],
+  edges: [],
+  nextId: 1,
+  canUndo: false,
+  canRedo: false,
+  operationLabels: [],
+  placedOperationLabels: [],
+  orderedSteps: [],
+  validation: { isValid: true, errors: [], warnings: [] },
+};
+
+let workspaceCounter = 0;
+
+/** Keeps React Flow's own per-node state (selection, measured size) when the engine's view replaces the nodes. */
+function mergeUiState(next: Node[], current: Node[]): Node[] {
+  const byId = new Map(current.map(n => [n.id, n]));
+  return next.map(n => {
+    const old = byId.get(n.id);
+    return old ? { ...n, selected: old.selected, measured: old.measured, width: old.width, height: old.height } : n;
+  });
 }
 
 export interface UseWorkflowGraphOptions {
@@ -87,250 +111,222 @@ export interface UseWorkflowGraphOptions {
 }
 
 export function useWorkflowGraph({ log }: UseWorkflowGraphOptions = {}) {
-  const [nodes, setNodes] = useState<Node[]>(() => [createStartNode()]);
+  /** This canvas's graph in the engine. */
+  const [workspace] = useState(() => `graph-${Date.now().toString(36)}-${++workspaceCounter}`);
+  const [view, setView] = useState<GraphView>(EMPTY_VIEW);
+  const [nodes, setNodes] = useState<Node[]>([]);
   const [edges, setEdges] = useState<Edge[]>([]);
-  const [redoStack, setRedoStack] = useState<Node[]>([]);
-  const nextIdRef = useRef(1);
-  const lastValidationErrorRef = useRef<string | null>(null);
-  const historyRef = useRef<string[]>([]);
-
-  // Eager mirrors — mutated synchronously alongside setState so consecutive
-  // calls in one tick (e.g. batch adds) always observe fresh state.
+  const viewRef = useRef(view);
   const nodesRef = useRef(nodes);
-  const edgesRef = useRef(edges);
-  const redoStackRef = useRef(redoStack);
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const logRef = useRef(log);
+  logRef.current = log;
 
-  const commitNodes = useCallback((updater: (current: Node[]) => Node[]) => {
-    nodesRef.current = updater(nodesRef.current);
+  const show = useCallback((next: GraphView) => {
+    viewRef.current = next;
+    setView(next);
+    nodesRef.current = mergeUiState(next.nodes, nodesRef.current);
     setNodes(nodesRef.current);
+    setEdges(next.edges);
   }, []);
 
-  const commitEdges = useCallback((updater: (current: Edge[]) => Edge[]) => {
-    edgesRef.current = updater(edgesRef.current);
-    setEdges(edgesRef.current);
-  }, []);
-
-  const commitRedoStack = useCallback((next: Node[]) => {
-    redoStackRef.current = next;
-    setRedoStack(next);
-  }, []);
-
-  const readState = useCallback(
-    (): GraphState => ({
-      nodes: nodesRef.current,
-      edges: edgesRef.current,
-      history: historyRef.current,
-      redoStack: redoStackRef.current,
-      nextId: nextIdRef.current,
-    }),
-    [],
-  );
-
-  const applyState = useCallback(
-    (next: GraphState) => {
-      commitNodes(() => next.nodes);
-      commitEdges(() => next.edges);
-      historyRef.current = next.history;
-      commitRedoStack(next.redoStack);
-      nextIdRef.current = next.nextId;
+  /** Sends one action; actions are applied in order, each after the previous one has returned. */
+  const dispatch = useCallback(
+    (action: GraphAction): Promise<GraphOutcome> => {
+      const run = queue.current.then(async () => {
+        try {
+          const out = await call<GraphOutcome>('workflow.dispatch', workspace, action);
+          show(out.view);
+          for (const entry of out.logs) logRef.current?.(entry.level, entry.message);
+          return out;
+        } catch (e) {
+          logRef.current?.('error', `The workflow could not be updated: ${(e as Error)?.message ?? e}`);
+          return { ok: false, added: [], logs: [], view: viewRef.current } satisfies GraphOutcome;
+        }
+      });
+      queue.current = run;
+      return run;
     },
-    [commitNodes, commitEdges, commitRedoStack],
+    [show, workspace],
   );
-
-  const emitLogs = useCallback(
-    (entries: GraphLog[]) => {
-      for (const entry of entries) log?.(entry.level, entry.message);
-    },
-    [log],
-  );
-
-  // Keep mirrors aligned with drag/selection changes flowing through React Flow.
-  useEffect(() => {
-    nodesRef.current = nodes;
-  }, [nodes]);
 
   useEffect(() => {
-    edgesRef.current = edges;
-  }, [edges]);
+    void dispatch({ type: 'get' });
+    return () => {
+      void call('workflow.forget', workspace).catch(() => undefined);
+    };
+  }, [dispatch, workspace]);
 
-  const getExecutionPlan = useCallback(() => {
-    const startNode = nodesRef.current.find(isStartNode);
-    return topologicalSortWorkflow(
-      nodesRef.current,
-      edgesRef.current,
-      startNode?.id ?? START_NODE_ID,
-      { fallbackToNodeOrderOnEmptyEdges: false },
-    );
-  }, []);
-
-  const operationLabels = useCallback((): string[] => {
-    const topo = getExecutionPlan();
-    return topo.hasCycle ? [] : topo.operationLabels;
-  }, [getExecutionPlan]);
-
-  const placedOperationLabels = useCallback((): string[] => {
-    return nodesRef.current.filter(n => !isStartNode(n)).map(n => String(n.data?.label || ''));
-  }, []);
-
-  const validateWorkflow = useCallback((): ValidationResult => {
-    return validateSequence(nodesRef.current, edgesRef.current);
-  }, []);
+  // ----- React Flow events ---------------------------------------------------------------------------------------
 
   const onNodesChange = useCallback(
-    (changes: Parameters<typeof applyNodeChanges>[0]) =>
-      commitNodes(current => applyNodeChanges(changes, current)),
-    [commitNodes],
+    (changes: NodeChange[]) => {
+      // Drag, selection and measured sizes are drawn at once; structural changes go to the engine.
+      nodesRef.current = applyNodeChanges(
+        changes.filter(c => c.type !== 'remove'),
+        nodesRef.current,
+      );
+      setNodes(nodesRef.current);
+      const removed = changes.flatMap(c => (c.type === 'remove' ? [c.id] : []));
+      if (removed.length) void dispatch({ type: 'removeNodes', ids: removed });
+      const dropped = changes.flatMap(c =>
+        c.type === 'position' && c.dragging === false && c.position ? [{ id: c.id, position: c.position }] : [],
+      );
+      if (dropped.length) void dispatch({ type: 'moveNodes', positions: dropped });
+    },
+    [dispatch],
   );
 
   const onEdgesChange = useCallback(
-    (changes: Parameters<typeof applyEdgeChanges>[0]) =>
-      commitEdges(current => applyEdgeChanges(changes, current)),
-    [commitEdges],
+    (changes: EdgeChange[]) => {
+      setEdges(current => applyEdgeChanges(changes.filter(c => c.type !== 'remove'), current));
+      const removed = changes.flatMap(c => (c.type === 'remove' ? [c.id] : []));
+      if (removed.length) void dispatch({ type: 'removeEdges', ids: removed });
+    },
+    [dispatch],
   );
 
-  const onConnect = useCallback(
-    (connection: Connection) => {
-      const result = validateEdgeConnection(connection, nodesRef.current, edgesRef.current);
-      if (!result.isValid) {
-        log?.('error', result.error || 'Invalid connection');
-        return;
-      }
-      const nodeMap = new Map<string, Node>(nodesRef.current.map(n => [n.id, n]));
-      const sourceNode = nodeMap.get(connection.source || '');
-      const targetNode = nodeMap.get(connection.target || '');
-      const sourceLabel = String(sourceNode?.data?.label || (connection.source === START_NODE_ID ? 'Start' : connection.source));
-      const targetLabel = String(targetNode?.data?.label || (connection.target === START_NODE_ID ? 'Start' : connection.target));
+  /** Targets the engine allows for the edge being dragged (asked when the drag starts). */
+  const allowedTargets = useRef<{ source: string; targets: Set<string> } | null>(null);
 
-      commitEdges(current =>
-        addEdge(
-          {
-            ...connection,
-            markerEnd: { type: MarkerType.ArrowClosed, width: 18, height: 18, color: '#0d9488' },
-            style: { strokeWidth: 2.5 },
-            type: 'flow',
-          },
-          current,
-        ),
-      );
-      log?.('info', `Connected: ${sourceLabel} → ${targetLabel}`);
+  const onConnectStart = useCallback(
+    (_event: unknown, params: { nodeId?: string | null }) => {
+      const source = params?.nodeId;
+      allowedTargets.current = null;
+      if (!source) return Promise.resolve();
+      // After pending actions, so the answer is about the graph as it will be.
+      return queue.current
+        .then(() => call<string[]>('workflow.connectableTargets', workspace, source))
+        .then(targets => {
+          allowedTargets.current = { source, targets: new Set(targets) };
+        })
+        .catch(() => undefined);
     },
-    [commitEdges, log],
+    [workspace],
   );
 
   const isValidConnection = useCallback((connection: Connection | Edge): boolean => {
-    const result = validateEdgeConnection(connection, nodesRef.current, edgesRef.current);
-    lastValidationErrorRef.current = !result.isValid && result.error ? result.error : null;
-    return result.isValid;
+    const allowed = allowedTargets.current;
+    return Boolean(allowed && allowed.source === connection.source && allowed.targets.has(connection.target));
   }, []);
 
-  const onConnectEnd = useCallback(
-    (_event: MouseEvent | TouchEvent, connectionState: any) => {
-      if (connectionState?.toNode && connectionState?.isValid === false && lastValidationErrorRef.current) {
-        log?.('error', lastValidationErrorRef.current);
-      }
-      lastValidationErrorRef.current = null;
+  const onConnect = useCallback(
+    (connection: Connection) => {
+      void dispatch({
+        type: 'connect',
+        source: connection.source,
+        target: connection.target,
+        sourceHandle: connection.sourceHandle,
+        targetHandle: connection.targetHandle,
+      });
     },
-    [log],
+    [dispatch],
   );
+
+  /** A drop on a node the engine does not allow: ask it to connect anyway, so it says why it refuses. */
+  const onConnectEnd = useCallback(
+    (_event: MouseEvent | TouchEvent, connectionState: { isValid?: boolean | null; fromNode?: Node | null; toNode?: Node | null }) => {
+      const from = connectionState?.fromNode?.id;
+      const to = connectionState?.toNode?.id;
+      if (from && to && connectionState?.isValid === false) void dispatch({ type: 'connect', source: from, target: to });
+      allowedTargets.current = null;
+    },
+    [dispatch],
+  );
+
+  // ----- Actions -------------------------------------------------------------------------------------------------
 
   const tryAddOperation = useCallback(
-    (label: string): boolean => {
-      const res = engine<MutationResult>('workflow.tryAddOperation', readState(), label);
-      if (res.ok) applyState(res.state);
-      emitLogs(res.logs);
-      return res.ok;
-    },
-    [applyState, emitLogs, readState],
+    async (label: string) => (await dispatch({ type: 'addOperation', label })).ok,
+    [dispatch],
   );
-
   const addOperationsBatch = useCallback(
-    (labels: string[]): string[] => {
-      const res = engine<BatchMutationResult>('workflow.addOperationsBatch', readState(), labels);
-      if (res.added.length > 0) applyState(res.state);
-      emitLogs(res.logs);
-      return res.added;
-    },
-    [applyState, emitLogs, readState],
+    async (labels: string[]) => (await dispatch({ type: 'addOperations', labels })).added,
+    [dispatch],
   );
-
-  const undo = useCallback(() => {
-    const res = engine<MutationResult>('workflow.undo', readState());
-    if (res.ok) applyState(res.state);
-    emitLogs(res.logs);
-  }, [applyState, emitLogs, readState]);
-
-  const redo = useCallback(() => {
-    const res = engine<MutationResult>('workflow.redo', readState());
-    if (res.ok || res.state.redoStack.length !== redoStackRef.current.length) {
-      applyState(res.state);
-    }
-    emitLogs(res.logs);
-  }, [applyState, emitLogs, readState]);
-
-  const clearGraph = useCallback(() => {
-    applyState({
-      nodes: [createStartNode()],
-      edges: [],
-      history: [],
-      redoStack: [],
-      nextId: 1,
-    });
-  }, [applyState]);
-
+  const addWithPrerequisites = useCallback(
+    async (label: string) => (await dispatch({ type: 'addWithPrerequisites', label })).added,
+    [dispatch],
+  );
+  const replaceSteps = useCallback(
+    async (labels: string[]) => (await dispatch({ type: 'replaceSteps', labels })).ok,
+    [dispatch],
+  );
+  const applyPlan = useCallback(
+    (plan: string[], extend: boolean) => dispatch({ type: 'applyPlan', plan, extend }),
+    [dispatch],
+  );
+  /** Every operation in canonical order; resolves to the steps (empty if the engine refused). */
+  const buildFullPipeline = useCallback(async () => {
+    const out = await dispatch({ type: 'buildFullPipeline' });
+    return out.ok ? out.added : [];
+  }, [dispatch]);
+  const toggleStep = useCallback(async (label: string) => (await dispatch({ type: 'toggleStep', label })).ok, [dispatch]);
+  const applyDefaultGoal = useCallback(async () => (await dispatch({ type: 'applyDefaultGoal' })).ok, [dispatch]);
+  const undo = useCallback(() => dispatch({ type: 'undo' }).then(() => undefined), [dispatch]);
+  const redo = useCallback(() => dispatch({ type: 'redo' }).then(() => undefined), [dispatch]);
+  /** Resolves once every action sent so far has been applied. */
+  const settled = useCallback(() => queue.current.then(() => undefined), []);
+  const clearGraph = useCallback(() => dispatch({ type: 'clear' }).then(() => undefined), [dispatch]);
   const replaceGraph = useCallback(
-    (nextNodes: Node[], nextEdges?: Edge[], nextId?: number) => {
-      const next = engine<GraphState>(
-        'workflow.replaceGraph',
-        nextNodes,
-        nextEdges ?? null,
-        nextId ?? null,
-      );
-      applyState(next);
+    (nextNodes: Node[], nextEdges?: Edge[], nextId?: number) =>
+      dispatch({ type: 'replace', nodes: nextNodes, edges: nextEdges ?? null, nextId: nextId ?? null }).then(() => undefined),
+    [dispatch],
+  );
+  const loadSnapshot = useCallback(
+    async (raw: string | object) => {
+      let snapshot: unknown = raw;
+      if (typeof raw === 'string') {
+        try {
+          snapshot = JSON.parse(raw);
+        } catch (e) {
+          logRef.current?.('error', `Load failed: ${(e as Error).message}`);
+          return false;
+        }
+      }
+      return (await dispatch({ type: 'load', snapshot })).ok;
     },
-    [applyState],
+    [dispatch],
   );
 
+  /** The graph as the engine last returned it, as a file. */
   const serializeSnapshot = useCallback((): WorkflowSnapshot => {
-    const current = nodesRef.current;
+    const v = viewRef.current;
     return {
       format: SNAPSHOT_FORMAT,
       version: SNAPSHOT_VERSION,
       timestamp: new Date().toISOString(),
-      nodes: current,
-      edges: edgesRef.current,
-      nextId: nextIdRef.current,
-      operationCount: current.filter(n => !isStartNode(n)).length,
+      nodes: v.nodes,
+      edges: v.edges,
+      nextId: v.nextId,
+      operationCount: v.placedOperationLabels.length,
     };
   }, []);
-
-  const loadSnapshot = useCallback(
-    (raw: string | object): boolean => {
-      try {
-        const res = engine<MutationResult>('workflow.loadSnapshot', raw);
-        if (res.ok) applyState(res.state);
-        emitLogs(res.logs);
-        return res.ok;
-      } catch (error) {
-        log?.('error', `Load failed: ${(error as Error).message}`);
-        return false;
-      }
-    },
-    [applyState, emitLogs, log],
-  );
 
   return {
     nodes,
     edges,
-    canUndo: nodes.some(n => !isStartNode(n)),
-    canRedo: redoStack.length > 0,
-    operationLabels: operationLabels(),
-    placedOperationLabels: placedOperationLabels(),
-    validateWorkflow,
-    getExecutionPlan,
+    canUndo: view.canUndo,
+    canRedo: view.canRedo,
+    /** The steps a run executes, in order. */
+    operationLabels: view.operationLabels,
+    placedOperationLabels: view.placedOperationLabels,
+    orderedSteps: view.orderedSteps,
+    /** Whether the engine has answered at least once (a new canvas is empty until then). */
+    loaded: view !== EMPTY_VIEW,
+    /** The engine's check of the whole graph. */
+    validation: view.validation,
     tryAddOperation,
     addOperationsBatch,
+    addWithPrerequisites,
+    replaceSteps,
+    applyPlan,
+    buildFullPipeline,
+    toggleStep,
+    applyDefaultGoal,
     undo,
     redo,
+    settled,
     clearGraph,
     replaceGraph,
     serializeSnapshot,
@@ -338,6 +334,7 @@ export function useWorkflowGraph({ log }: UseWorkflowGraphOptions = {}) {
     onNodesChange,
     onEdgesChange,
     onConnect,
+    onConnectStart,
     onConnectEnd,
     isValidConnection,
   };

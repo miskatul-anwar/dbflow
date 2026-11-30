@@ -1,10 +1,10 @@
 /**
  * Bridge to the Rust engine (crates/db2e-core).
  *
- * In the desktop app the full analysis runs natively through Tauri commands (see
- * `services/api/engineClient.ts`). The same crate is also compiled to WebAssembly (`./pkg`, built by
- * `scripts/build-engine.mjs`) and loaded here, so browser development, Web Workers and the test
- * suite use exactly the same code. Every engine function exchanges JSON.
+ * The desktop and Android apps never load this: they reach the engine natively through Tauri commands
+ * (`services/api/backend.ts` for engine calls, `engineClient.ts` for runs). The same crate is compiled to
+ * WebAssembly (`./pkg`, built by `scripts/build-engine.mjs`) for the browser build, Web Workers, the CLI and the
+ * test suite, where it stands in for the backend. Every engine function exchanges JSON.
  */
 import init, * as wasm from './pkg/db2e_wasm.js';
 
@@ -40,7 +40,11 @@ function unwrap<T>(json: string): T {
 }
 
 function ensureReady(): void {
-  if (!ready) throw new Error('The DB2E engine is not loaded yet (call initEngine() first).');
+  if (ready) return;
+  if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window) {
+    throw new Error('The WebAssembly engine is not used in the app: reach the engine through services/api/backend.ts.');
+  }
+  throw new Error('The DB2E engine is not loaded yet (call initEngine() first).');
 }
 
 /**

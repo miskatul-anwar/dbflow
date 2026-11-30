@@ -3,6 +3,7 @@
  * Names come from untrusted CSV headers: every string is escaped, node ids are generated.
  */
 import { engine } from '../../engine';
+import { call } from '../api/backend';
 
 export interface ChenRelation {
   name: string;
@@ -34,8 +35,8 @@ export function isWeak(r: ChenRelation): boolean {
   return engine('erd.isWeak', wire(r));
 }
 
-export function buildChenDot(relations: ChenRelation[], { attributes = true, tree = false }: ChenOptions = {}): string {
-  return engine('erd.chenDot', relations.map(wire), { attributes, tree });
+export function buildChenDot(relations: ChenRelation[], { attributes = true, tree = false }: ChenOptions = {}): Promise<string> {
+  return call<string>('erd.chenDot', relations.map(wire), { attributes, tree });
 }
 
 export function attributeCount(relations: ChenRelation[]): number {

@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { OPERATIONS } from '../config/operations';
 import { dependencyClosure } from '../services/nlp/workflow/planner';
-import { GOALS, goalOf, planForGoal, toggleStep } from './pipeline';
+import { engine } from '../engine';
+
+// The phone pipeline's rules live in the engine (`workflow/planner.rs`, used by `workflow/store.rs`).
+interface Goal { id: string; title: string; blurb: string; targets: string[] }
+const GOALS = engine<Goal[]>('workflow.goals');
+const planForGoal = (g: Goal) => engine<string[]>('workflow.planForGoal', g);
+const goalOf = (steps: string[]) => engine<Goal | null>('workflow.goalOf', steps);
+const toggleStep = (steps: string[], op: string) => engine<{ steps: string[]; alsoChanged: string[] }>('workflow.toggleStep', steps, op);
 
 /** Every step's prerequisites are present. */
 const closed = (steps: string[]) => steps.every(s => [...dependencyClosure([s])].every(d => steps.includes(d)));

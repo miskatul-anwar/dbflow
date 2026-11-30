@@ -1,10 +1,10 @@
 /**
  * The uploaded files of a workspace, as an ordered list.
- * Validation, deduplication, rename checking, and size formatting run in
- * `crates/db2e-core/src/file_list.rs`; TypeScript only wraps browser `File` objects
- * and preserves native desktop path bindings.
+ * Which files are accepted (supported type, no duplicates) and which names are valid is decided by the engine
+ * (`crates/db2e-core/src/file_list.rs`, through the backend); this module only wraps browser `File` objects, keeps
+ * native desktop path bindings, and formats names and sizes for display.
  */
-import { engine } from '../engine';
+import { call } from '../services/api/backend';
 import { attachNativePath, getNativePath } from '../services/nativeFiles';
 import type { AddFilesPlan, FileMeta, RenameValidation } from '../types/generated';
 
@@ -25,20 +25,24 @@ const toMeta = (f: File): FileMeta => ({
 });
 
 /** Appends the files the pipeline can read, skipping ones already in the list. Several at once or one by one. */
-export function addFiles(list: File[], incoming: File[]): AddResult {
-  const plan = engine<AddFilesPlan>('fileList.planAddFiles', list.map(toMeta), incoming.map(toMeta));
+export async function addFiles(list: File[], incoming: File[]): Promise<AddResult> {
+  const plan = await call<AddFilesPlan>('fileList.planAddFiles', list.map(toMeta), incoming.map(toMeta));
   const added = plan.addedIndices.map(i => incoming[i]);
   const duplicates = plan.duplicateIndices.map(i => incoming[i]);
   const unsupported = plan.unsupportedIndices.map(i => incoming[i]);
   return { files: [...list, ...added], added, duplicates, unsupported };
 }
 
+/** The trailing extension with its dot (`.csv`), or empty; a leading dot alone is not one. Display only. */
 export function extensionOf(name: string): string {
-  return engine<string>('fileList.extensionOf', name);
+  const dot = name.lastIndexOf('.');
+  return dot > 0 ? name.slice(dot) : '';
 }
 
+/** The name without its extension. Display only. */
 export function baseNameOf(name: string): string {
-  return engine<string>('fileList.baseNameOf', name);
+  const ext = extensionOf(name);
+  return ext ? name.slice(0, name.length - ext.length) : name;
 }
 
 export type RenameResult = { files: File[]; error?: undefined } | { files?: undefined; error: string };
@@ -47,8 +51,8 @@ export type RenameResult = { files: File[]; error?: undefined } | { files?: unde
  * Renames a file. The extension is kept (it tells the engine how to read the file), so `newName` may be given with or
  * without it. Names must be unique within the workspace, ignoring case.
  */
-export function renameFile(list: File[], index: number, newName: string): RenameResult {
-  const res = engine<RenameValidation>(
+export async function renameFile(list: File[], index: number, newName: string): Promise<RenameResult> {
+  const res = await call<RenameValidation>(
     'fileList.validateRename',
     list.map(f => f.name),
     index,
@@ -86,6 +90,14 @@ export function removeFile(list: File[], index: number): File[] {
   return list.filter((_, i) => i !== index);
 }
 
+/** `512 B`, `1.5 KB`, `12 KB`, `3.4 MB`. Display only. */
 export function formatSize(bytes: number): string {
-  return engine<string>('fileList.formatSize', bytes);
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(bytes < 10 * 1024 ? 1 : 0)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/** Whether the engine can read this file (CSV or a spreadsheet). */
+export function isSupportedInput(file: File): Promise<boolean> {
+  return call<boolean>('fileList.isSupportedInputName', file.name, file.type);
 }

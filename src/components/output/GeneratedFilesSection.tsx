@@ -4,7 +4,8 @@ import { Files, FolderOpen, Code, Table, FileText, Database, GitBranch, Image, D
 import { OutputFile } from '../../types';
 import { Button, IconButton } from '@/components/ui/button';
 import { useCopy } from '../../hooks/useCopy';
-import { engine } from '../../engine';
+import { call } from '../../services/api/backend';
+import { useBackendValue } from '../../hooks/useBackendValue';
 import { formatSize } from '../../utils/fileList';
 import { isDesktopTauri } from '../../utils/platform';
 import { saveFileInBackground, saveFolder } from '../../utils/saveFile';
@@ -46,16 +47,8 @@ export function GeneratedFilesSection({ outputFiles }: GeneratedFilesSectionProp
     return mimeTypes[type] || 'text/plain';
   };
 
-  const getFileContentString = (file: OutputFile): string => {
-    if (typeof file.content === 'string') return file.content;
-    if (file.type === 'csv' && Array.isArray(file.content)) {
-      return engine<string>('ddl.rowsToCsv', file.content);
-    }
-    return JSON.stringify(file.content, null, 2);
-  };
-
-  const downloadFile = (file: OutputFile) => {
-    saveFileInBackground(file.name, getFileContentString(file), getMimeType(file.type));
+  const downloadFile = async (file: OutputFile) => {
+    saveFileInBackground(file.name, await fileText(file), getMimeType(file.type));
   };
 
   const exportAllToFolder = () => {
@@ -146,7 +139,7 @@ export function GeneratedFilesSection({ outputFiles }: GeneratedFilesSectionProp
                         size="icon-sm"
                         label={`Download ${file.name}`}
                         icon={<Download />}
-                        onClick={() => downloadFile(file)}
+                        onClick={() => void downloadFile(file)}
                       />
                     </div>
                   </div>
@@ -172,16 +165,14 @@ export function GeneratedFilesSection({ outputFiles }: GeneratedFilesSectionProp
                             label={copiedFile === file.name ? `Copied ${file.name}` : `Copy ${file.name}`}
                             icon={copiedFile === file.name ? <Check /> : <Copy />}
                             onClick={() => {
-                              void copy(getFileContentString(file));
+                              void fileText(file).then(copy);
                               setCopiedFile(file.name);
                               setTimeout(() => setCopiedFile(c => (c === file.name ? null : c)), 1600);
                             }}
                           />
                         </div>
                         <div className="p-4 max-h-64 overflow-y-auto">
-                          <pre className="text-sm text-gray-100 whitespace-pre-wrap">
-                            {getFileContentString(file).substring(0, 1000) + (getFileContentString(file).length > 1000 ? '\n...\n[Content truncated]' : '')}
-                          </pre>
+                          <FilePreview file={file} />
                         </div>
                       </div>
                     </div>
@@ -193,5 +184,24 @@ export function GeneratedFilesSection({ outputFiles }: GeneratedFilesSectionProp
         </div>
       </div>
     </div>
+  );
+}
+
+/** A generated file's text; CSV rows are written by the engine (`ddl.rowsToCsv`). */
+function fileText(file: OutputFile): Promise<string> {
+  if (typeof file.content === 'string') return Promise.resolve(file.content);
+  if (file.type === 'csv' && Array.isArray(file.content)) return call<string>('ddl.rowsToCsv', file.content);
+  return Promise.resolve(JSON.stringify(file.content, null, 2));
+}
+
+/** The first 1000 characters of a file. */
+function FilePreview({ file }: { file: OutputFile }) {
+  const rows = typeof file.content !== 'string' && file.type === 'csv' && Array.isArray(file.content);
+  const csv = useBackendValue<string>('ddl.rowsToCsv', rows ? file.content : []);
+  const text = typeof file.content === 'string' ? file.content : rows ? csv : JSON.stringify(file.content, null, 2);
+  return (
+    <pre className="text-sm text-gray-100 whitespace-pre-wrap">
+      {text === undefined ? 'Loading…' : text.substring(0, 1000) + (text.length > 1000 ? '\n...\n[Content truncated]' : '')}
+    </pre>
   );
 }

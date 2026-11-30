@@ -21,15 +21,15 @@ const item: ChenRelation = {
 };
 
 describe('Chen ERD', () => {
-  it('classifies junction and weak relations', () => {
+  it('classifies junction and weak relations', async () => {
     expect(isJunction(line)).toBe(true);
     expect(isJunction(order)).toBe(false);
     expect(isWeak(item)).toBe(true);
     expect(isWeak(order)).toBe(false);
   });
 
-  it('draws Elmasri & Navathe Chen: entities, diamonds with 1 / N, and a junction as one M:N diamond', () => {
-    const dot = buildChenDot([customer, order, product, line]);
+  it('draws Elmasri & Navathe Chen: entities, diamonds with 1 / N, and a junction as one M:N diamond', async () => {
+    const dot = await buildChenDot([customer, order, product, line]);
     expect(dot).toContain('label="CUSTOMER", shape=box');
     expect(dot).toContain('shape=diamond');
     expect(dot).toContain('taillabel="1"');
@@ -43,27 +43,27 @@ describe('Chen ERD', () => {
     expect(dot).not.toContain('fillcolor="#'); // black on white
   });
 
-  it('weak entities get a double border, an identifying relationship and a dashed partial key', () => {
-    const dot = buildChenDot([customer, order, item]);
+  it('weak entities get a double border, an identifying relationship and a dashed partial key', async () => {
+    const dot = await buildChenDot([customer, order, item]);
     expect(dot.match(/peripheries=2/g)?.length).toBe(2);
     expect(dot).toContain('STYLE="dashed">n</TD>');
   });
 
-  it('reads total participation from the rows: double lines', () => {
+  it('reads total participation from the rows: double lines', async () => {
     const c = { ...customer, rows: [{ id: 1, name: 'A' }] };
     const o = { ...order, rows: [{ id: 9, customer_id: 1, date: 'x' }] };
     // Every customer has an order: the CUSTOMER side of HAS is a double line.
     const parentSide = 'taillabel="1", len=1.6, color="black:invis:black"';
-    expect(buildChenDot([c, o])).toContain(parentSide);
-    expect(buildChenDot([customer, order])).not.toContain(parentSide); // no rows: partial, the weaker claim
+    expect(await buildChenDot([c, o])).toContain(parentSide);
+    expect(await buildChenDot([customer, order])).not.toContain(parentSide); // no rows: partial, the weaker claim
   });
 
-  it('can omit attributes', () => {
-    expect(buildChenDot([customer, order], { attributes: false })).not.toContain('shape=ellipse');
+  it('can omit attributes', async () => {
+    expect(await buildChenDot([customer, order], { attributes: false })).not.toContain('shape=ellipse');
   });
 
-  it('escapes hostile names', () => {
-    const dot = buildChenDot([{ name: 'a"b\\c\n<d>', attributes: ['x"y', '<script>'], primaryKey: ['<script>'], foreignKeys: [] }]);
+  it('escapes hostile names', async () => {
+    const dot = await buildChenDot([{ name: 'a"b\\c\n<d>', attributes: ['x"y', '<script>'], primaryKey: ['<script>'], foreignKeys: [] }]);
     expect(dot).toContain('label="A\\"B\\\\C <D>"'); // quote and backslash escaped, newline flattened
     expect(dot).not.toContain('A"B');
     expect(dot).toContain('&lt;script&gt;');
@@ -71,7 +71,7 @@ describe('Chen ERD', () => {
   });
 
   it('renders to SVG with the bundled WebAssembly Graphviz', async () => {
-    const svg = await renderDot(buildChenDot([customer, order, product, line]));
+    const svg = await renderDot(await buildChenDot([customer, order, product, line]));
     expect(svg).toContain('<svg');
     expect(svg).toContain('CUSTOMER');
     expect(svg).toContain('ORDERLINE');

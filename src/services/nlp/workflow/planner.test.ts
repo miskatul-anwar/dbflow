@@ -7,10 +7,14 @@ import { useWorkflowGraph } from '../../../hooks/useWorkflowGraph';
 import { validateSequence } from '../../../utils/workflowValidation';
 import { planFor, PlanConflictError, prerequisitesToAdd, dependenciesMet } from './planner';
 
-const build = (plan: string[]) => {
+/** A canvas (the engine-owned graph) with `plan` added. */
+const build = async (plan: string[]) => {
   const logs: Array<[string, string]> = [];
   const { result } = renderHook(() => useWorkflowGraph({ log: (level, msg) => void logs.push([level, msg]) }));
-  act(() => result.current.addOperationsBatch(plan));
+  await act(async () => {
+    await result.current.settled();
+    await result.current.addOperationsBatch(plan);
+  });
   return { result, logs };
 };
 
@@ -36,25 +40,25 @@ describe('planner', () => {
     expect(() => planFor(['BCNF'], new Set(['3NF']))).toThrow(PlanConflictError);
   });
 
-  it('every operation is buildable on the real canvas hook', () => {
+  it('every operation is buildable on the real canvas hook', async () => {
     for (const target of ALL_OPERATION_NAMES) {
       const { plan } = planFor([target]);
       expect(plan[plan.length - 1], target).toBe(target);
-      const { result, logs } = build(plan);
+      const { result, logs } = await build(plan);
       const errors = logs.filter(l => l[0] === 'error');
       expect(errors, `${target}: ${JSON.stringify(errors)}`).toEqual([]);
       expect(result.current.placedOperationLabels, target).toEqual(plan);
     }
   });
 
-  it('property: any subset gives a dependency-closed, ordered plan that the canvas accepts', () => {
-    fc.assert(
-      fc.property(fc.subarray(ALL_OPERATION_NAMES, { minLength: 1 }), targets => {
+  it('property: any subset gives a dependency-closed, ordered plan that the canvas accepts', async () => {
+    await fc.assert(
+      fc.asyncProperty(fc.subarray(ALL_OPERATION_NAMES, { minLength: 1 }), async targets => {
         const { plan } = planFor(targets);
         const orders = plan.map(n => OPERATIONS[n].order);
         expect([...orders].sort((a, b) => a - b)).toEqual(orders);
         for (const n of plan) for (const d of OPERATIONS[n].dependencies) expect(plan).toContain(d);
-        const { result, logs } = build(plan);
+        const { result, logs } = await build(plan);
         const errors = logs.filter(l => l[0] === 'error');
         expect(errors, `${targets.join(',')}: ${JSON.stringify(errors)}`).toEqual([]);
         expect(result.current.placedOperationLabels).toEqual(plan);
@@ -80,15 +84,17 @@ describe('palette helpers', () => {
     expect(prerequisitesToAdd('Data Cleaner', ['Data Loader'])).toEqual({ add: ['Data Cleaner'], prerequisites: [] });
   });
 
-  it('property: from ANY canvas the canvas itself can reach, clicking any operation works without errors', () => {
-    fc.assert(
-      fc.property(fc.subarray(ALL_OPERATION_NAMES, { minLength: 0 }), fc.constantFrom(...ALL_OPERATION_NAMES), (seed, target) => {
+  it('property: from ANY canvas the canvas itself can reach, clicking any operation works without errors', async () => {
+    await fc.assert(
+      fc.asyncProperty(fc.subarray(ALL_OPERATION_NAMES, { minLength: 0 }), fc.constantFrom(...ALL_OPERATION_NAMES), async (seed, target) => {
         // Build a valid canvas from a random set of operations (their closure, in order).
         const start = seed.length ? planFor(seed).plan : [];
-        const { result, logs } = build(start);
+        const { result, logs } = await build(start);
         if (result.current.placedOperationLabels.includes(target)) return;
         const { add } = prerequisitesToAdd(target, result.current.placedOperationLabels);
-        act(() => result.current.addOperationsBatch(add));
+        await act(async () => {
+          await result.current.addOperationsBatch(add);
+        });
         const errors = logs.filter(l => l[0] === 'error');
         expect(errors, `${start.join(',')} + ${target}: ${JSON.stringify(errors)}`).toEqual([]);
         expect(result.current.placedOperationLabels).toContain(target);

@@ -5,29 +5,29 @@ const file = (name: string, body = 'a,b\n1,2\n', lastModified = 1) =>
   new File([body], name, { type: name.endsWith('.csv') ? 'text/csv' : '', lastModified });
 
 describe('file list', () => {
-  it('appends files one by one or many at a time, skipping duplicates and unsupported files', () => {
+  it('appends files one by one or many at a time, skipping duplicates and unsupported files', async () => {
     const a = file('a.csv');
-    let r = addFiles([], [a]);
+    let r = await addFiles([], [a]);
     expect(r.files.map(f => f.name)).toEqual(['a.csv']);
-    r = addFiles(r.files, [file('b.xlsx'), file('a.csv'), file('notes.txt'), file('c.csv')]);
+    r = await addFiles(r.files, [file('b.xlsx'), file('a.csv'), file('notes.txt'), file('c.csv')]);
     expect(r.files.map(f => f.name)).toEqual(['a.csv', 'b.xlsx', 'c.csv']);
     expect(r.added.map(f => f.name)).toEqual(['b.xlsx', 'c.csv']);
     expect(r.duplicates.map(f => f.name)).toEqual(['a.csv']);
     expect(r.unsupported.map(f => f.name)).toEqual(['notes.txt']);
     // the same name with different content is a different file
-    expect(addFiles(r.files, [file('a.csv', 'x\n9\n', 2)]).added).toHaveLength(1);
+    expect((await addFiles(r.files, [file('a.csv', 'x\n9\n', 2)])).added).toHaveLength(1);
   });
 
   it('renames, keeping the extension and the content, and refuses empty, unsafe or taken names', async () => {
     const list = [file('orders.csv', 'id\n1\n'), file('customers.xlsx')];
-    const r = renameFile(list, 0, 'sales 2025');
+    const r = await renameFile(list, 0, 'sales 2025');
     expect(r.files?.map(f => f.name)).toEqual(['sales 2025.csv', 'customers.xlsx']);
     expect(await r.files![0].text()).toBe('id\n1\n');
-    expect(renameFile(list, 0, 'sales.CSV').files?.[0].name).toBe('sales.csv');
-    expect(renameFile(list, 0, '  ').error).toMatch(/name is needed/);
-    expect(renameFile(list, 0, 'a/b').error).toMatch(/cannot contain/);
-    expect(renameFile([file('a.csv'), file('b.csv')], 1, 'A').error).toMatch(/already named a\.csv/i);
-    expect(renameFile(list, 5, 'x').error).toBeTruthy();
+    expect((await renameFile(list, 0, 'sales.CSV')).files?.[0].name).toBe('sales.csv');
+    expect((await renameFile(list, 0, '  ')).error).toMatch(/name is needed/);
+    expect((await renameFile(list, 0, 'a/b')).error).toMatch(/cannot contain/);
+    expect((await renameFile([file('a.csv'), file('b.csv')], 1, 'A')).error).toMatch(/already named a\.csv/i);
+    expect((await renameFile(list, 5, 'x')).error).toBeTruthy();
   });
 
   it('replaces in place, moves up and down within bounds, and removes', () => {

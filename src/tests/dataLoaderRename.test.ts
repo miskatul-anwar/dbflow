@@ -31,7 +31,7 @@ describe('Data Loader (formerly CSV Data Loader)', () => {
     }
   });
 
-  it('a workflow saved with the old name loads under the new name', () => {
+  it('a workflow saved with the old name loads under the new name', async () => {
     const { result } = renderHook(() => useWorkflowGraph({ log: () => {} }));
     const snapshot = {
       format: 'db2e-workflow', version: 2, nextId: 2,
@@ -42,7 +42,7 @@ describe('Data Loader (formerly CSV Data Loader)', () => {
       edges: [],
     };
     let ok = false;
-    act(() => { ok = result.current.loadSnapshot(snapshot as object); });
+    await act(async () => { ok = await result.current.loadSnapshot(snapshot as object); });
     expect(ok).toBe(true);
     expect(result.current.operationLabels).toEqual(['Data Loader']);
   });

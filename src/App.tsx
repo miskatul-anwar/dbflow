@@ -1,7 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BrowserRouter as Router, Routes, Route, useLocation, useNavigate } from 'react-router-dom';
 import { ReactFlowProvider, useReactFlow } from '@xyflow/react';
-import type { Node } from '@xyflow/react';
 
 import { ChevronsLeft, PanelLeftOpen, RotateCcw } from 'lucide-react';
 import Heading from './components/heading';
@@ -20,10 +19,9 @@ import { WorkspaceNameDialog } from './components/workflow/WorkspaceNameDialog';
 import { ConfirmDialog } from './components/common/ConfirmDialog';
 import { useModelNaming } from './hooks/useModelNaming';
 import { activeSurface } from './utils/tabColors';
-import { prerequisitesToAdd } from './services/nlp/workflow/planner';
 import { DEFAULT_PALETTE_WIDTH, isListMode, usePaletteResize } from './hooks/usePaletteResize';
 import { IconButton } from './components/ui/button';
-import { useWorkflowGraph, type WorkflowSnapshot, buildChainEdges, isStartNode, nodePosition, START_NODE_ID } from './hooks/useWorkflowGraph';
+import { useWorkflowGraph, type WorkflowSnapshot } from './hooks/useWorkflowGraph';
 import { Logger } from './services/utils/logger';
 import { notify, setActiveWorkspace, setWorkspaceNameResolver, toast, type ToastAction } from './services/notify';
 import { setWindowTitle } from './services/windowShell';
@@ -32,20 +30,16 @@ import { registerWorkspaceCommands } from './services/workspaceCommands';
 import { dispatchMenu, listenToMenu } from './services/menuEvents';
 import { menuOwnsShortcuts } from './services/shellInfo';
 import { startUpdateCheck } from './services/updater';
-import { OPERATIONS } from './config/operations';
-import { validateSequence } from './utils/workflowValidation';
 import { clearCachedResult, loadCachedResult, saveCachedResult } from './utils/resultCache';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
-import { isSupportedInputName } from './services/processors/spreadsheetProcessor';
 import { saveFileInBackground } from './utils/saveFile';
-import { addFiles, baseNameOf, moveFile, removeFile, renameFile, replaceFile } from './utils/fileList';
+import { addFiles, baseNameOf, isSupportedInput, moveFile, removeFile, renameFile, replaceFile } from './utils/fileList';
 import './styles/App.css';
 
 const logger = new Logger();
 
 type LogLevel = 'info' | 'success' | 'error' | 'warning';
 
-const ALL_OPERATIONS = Object.keys(OPERATIONS);
 
 function downloadJson(snapshot: WorkflowSnapshot): void {
   const name = `db2e-workflow-${snapshot.timestamp.slice(0, 19).replace(/[:T]/g, '-')}.json`;
@@ -108,8 +102,8 @@ function Workspace({ tabId, active, onStatus, onSuggestTitle }: WorkspaceProps) 
   }, []);
 
   const handleFileUpload = useCallback(
-    (files: File[]) => {
-      const r = addFiles(filesRef.current, files);
+    async (files: File[]) => {
+      const r = await addFiles(filesRef.current, files);
       if (r.added.length) {
         if (filesRef.current.length === 0) onSuggestTitle(tabId, baseNameOf(r.added[0].name));
         setFiles(r.files);
@@ -124,14 +118,14 @@ function Workspace({ tabId, active, onStatus, onSuggestTitle }: WorkspaceProps) 
   const fileActions = useMemo(
     () => ({
       onAdd: handleFileUpload,
-      onRename: (i: number, name: string) => {
-        const r = renameFile(filesRef.current, i, name);
+      onRename: async (i: number, name: string) => {
+        const r = await renameFile(filesRef.current, i, name);
         if (r.error !== undefined) return r.error;
         setFiles(r.files);
         return undefined;
       },
-      onReplace: (i: number, file: File) => {
-        if (!isSupportedInputName(file.name, file.type)) {
+      onReplace: async (i: number, file: File) => {
+        if (!(await isSupportedInput(file))) {
           logMessage('error', `Not a CSV or spreadsheet: ${file.name}`, 'FILE');
           return;
         }
@@ -221,7 +215,8 @@ function Workspace({ tabId, active, onStatus, onSuggestTitle }: WorkspaceProps) 
       return null;
     }
 
-    const validation = validateSequence(graph.nodes, graph.edges);
+    // The engine checked the graph with its last change.
+    const validation = graph.validation;
     if (!validation.isValid) {
       logMessage('error', `Workflow validation failed: ${validation.errors.join('; ')}`, 'EXECUTION');
       return null;
@@ -235,7 +230,7 @@ function Workspace({ tabId, active, onStatus, onSuggestTitle }: WorkspaceProps) 
     }
 
     return executePipeline(uploadedFiles, graph.operationLabels, extra);
-  }, [executePipeline, graph.edges, graph.nodes, graph.operationLabels, hasFiles, isProcessing, logMessage, operationCount, uploadedFiles]);
+  }, [executePipeline, graph.validation, graph.operationLabels, hasFiles, isProcessing, logMessage, operationCount, uploadedFiles]);
 
   const handleRun = useCallback(() => {
     void runCurrent();
@@ -249,38 +244,12 @@ function Workspace({ tabId, active, onStatus, onSuggestTitle }: WorkspaceProps) 
     if (isProcessing) return null;
     const files = uploadedFiles;
 
-    // Build the canonical full pipeline on the canvas, laid out like any other pipeline (rows of steps).
-    const start: Node = graph.nodes.find(isStartNode) ?? {
-      id: START_NODE_ID,
-      position: nodePosition(0),
-      data: { label: 'Start' },
-      type: 'startNode',
-      draggable: false,
-      selectable: false,
-    };
-    const builtNodes: Node[] = [start, ...ALL_OPERATIONS.map((label, index) => ({
-      id: String(index + 1),
-      position: nodePosition(index + 1),
-      data: {
-        label,
-        phase: OPERATIONS[label]?.phase ?? 'PREP',
-        operationId: OPERATIONS[label]?.id ?? label.toLowerCase(),
-        order: OPERATIONS[label]?.order ?? index + 1,
-      },
-      type: 'tealNode' as const,
-    }))];
-
-    const builtEdges = buildChainEdges(builtNodes);
-    const sequenceResult = validateSequence(builtNodes, builtEdges);
-    if (!sequenceResult.isValid) {
-      logMessage('error', `Pipeline validation failed: ${sequenceResult.errors.join(', ')}`, 'EXECUTION');
-      return null;
-    }
-
-    graph.replaceGraph(builtNodes, builtEdges);
+    // The engine builds the canonical full pipeline on the canvas, laid out like any other pipeline (rows of steps).
+    const steps = await graph.buildFullPipeline();
+    if (steps.length === 0) return null;
     // Frame the freshly built chain once React Flow has laid it out.
     requestAnimationFrame(() => void fitView({ padding: 0.08, maxZoom: 1.1, duration: 400 }));
-    return executePipeline(files, ALL_OPERATIONS);
+    return executePipeline(files, steps);
   }, [executePipeline, fitView, graph, hasFiles, isProcessing, logMessage, uploadedFiles]);
 
   const handleViewOutput = useCallback(async () => {
@@ -369,20 +338,8 @@ function Workspace({ tabId, active, onStatus, onSuggestTitle }: WorkspaceProps) 
     onStatus(tabId, { running: isProcessing, operations: operationCount });
   }, [isProcessing, onStatus, operationCount, tabId]);
 
-  // Clicking a locked palette item adds the steps it needs first, in order.
-  const addWithPrerequisites = useCallback(
-    (label: string) => {
-      const { add, prerequisites } = prerequisitesToAdd(label, graph.placedOperationLabels);
-      const added = graph.addOperationsBatch(add);
-      if (added.includes(label) && prerequisites.length > 0) {
-        const addedPrereqs = prerequisites.filter(p => added.includes(p));
-        if (addedPrereqs.length > 0) {
-          logMessage('info', `Added ${label} with ${addedPrereqs.length} prerequisite${addedPrereqs.length === 1 ? '' : 's'}: ${addedPrereqs.join(', ')}`, 'WORKFLOW');
-        }
-      }
-    },
-    [graph, logMessage],
-  );
+  // Clicking a locked palette item adds the steps it needs first, in order (the engine reports what it added).
+  const addWithPrerequisites = useCallback((label: string) => void graph.addWithPrerequisites(label), [graph]);
 
   const palette = usePaletteResize();
   // The macOS menu bar's "Save Workflow…" and "Toggle Menu Sidebar" act on the workspace on screen.
@@ -482,6 +439,7 @@ function Workspace({ tabId, active, onStatus, onSuggestTitle }: WorkspaceProps) 
             onNodesChange={graph.onNodesChange}
             onEdgesChange={graph.onEdgesChange}
             onConnect={graph.onConnect}
+            onConnectStart={graph.onConnectStart}
             onConnectEnd={graph.onConnectEnd}
             isValidConnection={graph.isValidConnection}
           />

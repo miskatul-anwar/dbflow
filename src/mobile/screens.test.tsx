@@ -7,7 +7,9 @@ import { ResultsScreen } from './ResultsScreen';
 import { WorkspacesSheet, WorkspaceForm } from './WorkspaceSheets';
 import { BottomNav } from './ui';
 import { RunSheet, formatElapsed, splitMessage } from './RunSheet';
-import { DEFAULT_GOAL, planForGoal } from './pipeline';
+import { engine } from '../engine';
+
+const defaultGoalSteps = () => engine<string[]>('workflow.planForGoal', engine<unknown[]>('workflow.goals')[0]);
 import type { NLWorkflow } from '../hooks/useNLWorkflow';
 
 const controls = (steps: string[], over: Partial<PipelineControls> = {}): PipelineControls => ({
@@ -45,7 +47,7 @@ describe('phone screens', () => {
   afterEach(cleanup);
 
   it('pipeline: request bar first, undo/redo/open/save, filter and the step checklist (no goal list)', () => {
-    const c = controls(planForGoal(DEFAULT_GOAL));
+    const c = controls(defaultGoalSteps());
     render(<PipelineScreen pipeline={c} nl={nlStub()} />);
     fireEvent.click(screen.getByRole('button', { name: /Undo/ }));
     expect(c.undo).toHaveBeenCalled();

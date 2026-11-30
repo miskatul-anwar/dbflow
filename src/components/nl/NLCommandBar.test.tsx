@@ -58,7 +58,7 @@ describe('NLCommandBar', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Replace workflow' }));
     await waitFor(() => expect(latest!.placedOperationLabels.length).toBe(5));
     fireEvent.click(await screen.findByRole('button', { name: 'Undo last build' }));
-    expect(latest!.placedOperationLabels).toEqual(['Data Loader', 'Data Cleaner']);
+    await waitFor(() => expect(latest!.placedOperationLabels).toEqual(['Data Loader', 'Data Cleaner']));
     expect(latest!.edges.length).toBe(2);
   });
 

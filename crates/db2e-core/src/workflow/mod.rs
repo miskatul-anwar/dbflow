@@ -5,4 +5,5 @@ pub mod graph;
 pub mod operations;
 pub mod planner;
 pub mod rules;
+pub mod store;
 pub mod topology;

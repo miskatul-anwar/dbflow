@@ -844,6 +844,16 @@ pub fn call(method: &str, args: Value) -> Result<Value, String> {
             to(crate::workflow::graph::replace_graph(nodes, edges, next_id))
         }
         "workflow.loadSnapshot" => to(crate::workflow::graph::load_snapshot(a.raw(0))),
+        // Engine-owned workflow graphs, one per workspace (see `crate::workflow::store`).
+        "workflow.dispatch" => {
+            let action: crate::workflow::store::Action = a.get(1)?;
+            to(crate::workflow::store::dispatch(&a.str(0), action))
+        }
+        "workflow.connectableTargets" => to(crate::workflow::store::connectable_targets(&a.str(0), &a.str(1))),
+        "workflow.forget" => {
+            crate::workflow::store::forget(&a.str(0));
+            to(true)
+        }
         // ---- Natural-language workflow resolver -----------------------------------
         "nl.anchors" => to(crate::nl::anchors::anchors_catalog()),
         "nl.anchorsHash" => to(crate::nl::anchors::anchors_hash()),
