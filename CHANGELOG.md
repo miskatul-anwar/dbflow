@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `nl_embed` command) with `all-MiniLM-L6-v2` (fp32 safetensors) on Candle's BERT, multi-threaded CPU, replacing the
   single-threaded WebView ONNX/WASM worker on desktop. The worker remains for browser builds and as a fallback. The
   desktop installer grows by about 91 MB; accuracy on `bench:nl` is unchanged.
+- Android: the same native Candle embedding model now runs on Android too. The weights ship as an APK asset (copied to
+  the app cache by the fs plugin and memory-mapped on first use); `src-tauri/tauri.android.conf.json` limits Android
+  resources to this model so the desktop-only naming model never enters the APK. The APK grows by about 91 MB.
 
 ## [8.0.0] - 2026-11-29
 

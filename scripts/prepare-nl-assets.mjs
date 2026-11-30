@@ -106,8 +106,8 @@ const skipNamingModel =
 
 // ---- Native Rust sentence-embedding model (all-MiniLM-L6-v2, fp32 safetensors, Apache-2.0) ------------------------
 // About 91 MB, fetched once at a pinned revision and ignored by git. Loaded by Candle in `src-tauri/src/embed_model.rs`
-// on desktop; the config and tokenizer are copied from the committed web copy so both runtimes tokenize identically.
-// Without it, desktop falls back to the WebAssembly worker. NF_REQUIRE_NAMING_MODEL=1 also makes it mandatory.
+// on desktop and Android; the config and tokenizer are copied from the committed web copy so both runtimes tokenize identically.
+// Without it, the app falls back to the WebAssembly worker. NF_REQUIRE_NAMING_MODEL=1 also makes it mandatory.
 const NATIVE_EMBED_DIR = 'src-tauri/resources/models/all-minilm-l6-v2';
 const NATIVE_EMBED_REV = '1110a243fdf4706b3f48f1d95db1a4f5529b4d41';
 const NATIVE_EMBED_SHA256 = '53aa51172d142c89d9012cce15ae4d6cc0ca6895895114379cacb4fab128d9db';
@@ -139,8 +139,13 @@ const fetchOrWarn = async (fn, what, consequence) => {
 };
 
 if (skipNamingModel) {
-  console.log('[assets] skipping native naming and embedding models for mobile/lightweight build');
+  console.log('[assets] skipping relation-naming model for mobile/lightweight build');
 } else {
   await fetchOrWarn(ensureNamingModel, 'naming model', 'This build leaves relations "unnamed".');
-  await fetchOrWarn(ensureEmbeddingModel, 'native embedding model', 'Desktop falls back to the WebAssembly worker.');
+}
+// The embedding model also ships on Android (see src-tauri/tauri.android.conf.json); only lightweight builds skip it.
+if (process.env.DB2E_SKIP_NAMING_MODEL === '1') {
+  console.log('[assets] skipping native embedding model for lightweight build');
+} else {
+  await fetchOrWarn(ensureEmbeddingModel, 'native embedding model', 'The app falls back to the WebAssembly worker.');
 }

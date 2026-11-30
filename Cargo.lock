@@ -1023,6 +1023,7 @@ dependencies = [
  "candle-transformers",
  "db2e-core",
  "log",
+ "memmap2",
  "percent-encoding",
  "serde",
  "serde_json",
