@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Desktop: the natural-language request box now embeds sentences natively in Rust (`src-tauri/src/embed_model.rs`,
+  `nl_embed` command) with `all-MiniLM-L6-v2` (fp32 safetensors) on Candle's BERT, multi-threaded CPU, replacing the
+  single-threaded WebView ONNX/WASM worker on desktop. The worker remains for browser builds and as a fallback. The
+  desktop installer grows by about 91 MB; accuracy on `bench:nl` is unchanged.
+
 ## [8.0.0] - 2026-11-29
 
 ### Added

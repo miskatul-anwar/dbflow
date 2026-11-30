@@ -157,13 +157,15 @@ capped (default 4) and the search stops at the time budget; both are reported.
 
 ```
 NLCommandBar → useNLWorkflow → resolver (keywords, then embeddings) → planner → useWorkflowGraph
-                                   └ EmbeddingProvider: bundled MiniLM in a Web Worker (ONNX/WASM) | none
+                                   └ EmbeddingProvider: bundled MiniLM, native Candle on desktop (`nl_embed`)
+                                     | Web Worker (ONNX/WASM) in browsers or as desktop fallback | none
 ```
 
 - `crates/db2e-core/src/nl/` owns all deterministic NL logic (`anchors.rs`, Unicode/OSA `input_prep.rs` using `strsim::osa_distance`, `lexical.rs`, and cosine/threshold `resolver.rs`); `src/services/nlp/workflow/` keeps thin bindings plus IndexedDB anchor caching (`anchorIndex.ts`) and the ONNX Web Worker (`embed.worker.ts`).
 - `crates/db2e-core/src/workflow/operations.rs` is the single source of truth for operations, phases, dependencies, legacy aliases, and mobile goals; `src/config/operations.ts` delegates directly to it, and `ts-rs` generates `src/types/generated.ts` from the Rust structs. Tests fail if an operation has no anchors.
 - The plan is previewed as chips (dimmed = added as a dependency). Apply replaces or extends the canvas; the toast Undo restores the previous snapshot in one step.
 - The model (`public/models`, 23 MB, sha256-checked) and the ONNX WebAssembly runtime (`public/ort`, copied from `onnxruntime-web` by `scripts/prepare-nl-assets.mjs` before `dev`/`build`) ship inside the installer. `embed.worker.ts` loads them with remote loading disabled. The CSP gains only `'wasm-unsafe-eval'` (WebAssembly compilation, not JavaScript `eval`).
+- Desktop runs the same model natively: `src-tauri/src/embed_model.rs` loads the fp32 `model.safetensors` (91 MB, pinned revision, sha256-checked, fetched by `scripts/prepare-nl-assets.mjs` into `src-tauri/resources/models/all-minilm-l6-v2`, ignored by git) with Candle's BERT, mean-pools and L2-normalises on multi-threaded CPU. Config and tokenizer are copied from `public/models`, so both runtimes tokenize identically. `createAppProvider` falls back to the worker for the session if `nl_embed` fails; the anchor cache key records which weights answered (`|f32` or `|q8`). On the bench the two agree (cosine mean 0.99, min 0.96) with identical accuracy at `DEFAULT_THRESHOLDS`.
 - Pitfall worth knowing: transformers.js only looks for local tokenizer files when `localModelPath` is a path rather than an http(s) URL, so the worker passes `/models/`.
 
 ## Workspace tabs

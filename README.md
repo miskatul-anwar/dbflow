@@ -161,7 +161,7 @@ Workspaces live as long as the app is open; use **Save** to keep a pipeline.
 
 Type a request such as *"Can you pls convert it to 1NF"* in the bar above the canvas (`Ctrl/Cmd+K` focuses it). DB2E shows the pipeline it would build, highlights the steps you named, adds the ones they need, shows the SQL system you asked for, and you press **Apply**, **Apply & Run** or **Cancel**. **Undo last build** restores the previous canvas in one step.
 
-Exact keywords are matched first; a small sentence-embedding model (all-MiniLM-L6-v2, int8, 23 MB, Apache-2.0) bundled in the installer handles paraphrases. It runs inside the app on WebAssembly, so your sentence never leaves the machine. Accuracy: [docs/EVALUATION.md](docs/EVALUATION.md).
+Exact keywords are matched first; a small sentence-embedding model (all-MiniLM-L6-v2, int8, 23 MB, Apache-2.0) bundled in the installer handles paraphrases. It runs inside the app (natively on desktop, on WebAssembly in the browser), so your sentence never leaves the machine. Accuracy: [docs/EVALUATION.md](docs/EVALUATION.md).
 
 ## Naming new tables
 
