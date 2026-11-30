@@ -10,7 +10,8 @@
 //!   `engine_prepare`  parse and analyse the uploads on a background thread, streaming progress;
 //!   `engine_finish`   apply relation names from the on-device model and build every output;
 //!   `engine_cancel`   stop a running `engine_prepare`.
-//! `nl_embed` embeds workflow-builder sentences with the native MiniLM model (desktop and Android).
+//! `nl_resolve` turns a workflow-builder sentence into a plan in the backend (native MiniLM, desktop and Android);
+//! `nl_warm` loads the model ahead of the first request.
 //! `engine_result_views` returns a finished result's display views by its `resultId` (the engine keeps results;
 //! `engine_result_register` hands one back after a restart).
 //! `engine_call` exposes any single engine function (JSON in, JSON out).
@@ -23,6 +24,7 @@ mod embed_model;
 mod export;
 mod files;
 mod naming_llm;
+mod nl;
 mod resources;
 mod shell;
 
@@ -233,10 +235,21 @@ async fn engine_name_relations(
     result
 }
 
-/// Sentence embeddings for the natural-language workflow builder (native Candle MiniLM, desktop and Android).
+/// Resolves a natural-language request to a plan (keywords, native MiniLM embeddings, scoring, planning).
 #[tauri::command]
-async fn nl_embed(app: tauri::AppHandle, texts: Vec<String>) -> Result<Vec<Vec<f32>>, String> {
-    tauri::async_runtime::spawn_blocking(move || embed_model::embed(&app, &texts))
+async fn nl_resolve(app: tauri::AppHandle, text: String, mode: Option<String>) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let resolution = nl::resolve(&app, &text, mode.as_deref().unwrap_or("hybrid"));
+        serde_json::to_value(resolution).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Loads the embedding model and its anchor vectors ahead of the first request; fails if the model is unavailable.
+#[tauri::command]
+async fn nl_warm(app: tauri::AppHandle) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || nl::warm(&app))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -355,7 +368,8 @@ pub fn run() {
             engine_upload_path,
             engine_prepare,
             engine_name_relations,
-            nl_embed,
+            nl_resolve,
+            nl_warm,
             engine_finish,
             engine_result_views,
             engine_result_register,

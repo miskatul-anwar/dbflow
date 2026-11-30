@@ -5,3 +5,4 @@ pub mod anchors;
 pub mod input_prep;
 pub mod lexical;
 pub mod resolver;
+pub mod service;
