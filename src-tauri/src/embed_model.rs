@@ -1,12 +1,16 @@
-//! Native desktop sentence embeddings for the natural-language workflow builder, using Candle (pure Rust, multi-threaded
-//! CPU).
+//! Native sentence embeddings for the natural-language workflow builder (desktop and Android), using Candle (pure Rust,
+//! multi-threaded CPU).
 //!
 //! Runs `sentence-transformers/all-MiniLM-L6-v2` (BERT, fp32 safetensors) with mean pooling and L2 normalisation, the
-//! same recipe as the WebView worker (`src/workers/embed.worker.ts`), which stays as the fallback for browser builds.
+//! same recipe as the WebView worker (`src/workers/embed.worker.ts`), which stays for browser builds and as
+//! the fallback when the native model is missing.
 
 use candle_core::{DType, Device, Tensor};
 use candle_nn::VarBuilder;
 use candle_transformers::models::bert::{BertModel, Config};
+use std::fs::File;
+use std::io::Read;
+#[cfg(any(test, not(target_os = "android")))]
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use tauri::{AppHandle, Manager};
@@ -28,6 +32,8 @@ struct LoadedModel {
 
 static MODEL: OnceLock<Result<LoadedModel, String>> = OnceLock::new();
 
+/// Desktop and iOS: resources are ordinary files (installed app, or the dev workspace).
+#[cfg(not(target_os = "android"))]
 fn resolve_model_dir(app: &AppHandle) -> Result<PathBuf, String> {
     let mut candidates: Vec<PathBuf> = Vec::new();
     if let Ok(res) = app.path().resource_dir() {
@@ -56,12 +62,46 @@ fn resolve_model_dir(app: &AppHandle) -> Result<PathBuf, String> {
         })
 }
 
+#[cfg(not(target_os = "android"))]
+fn load_app(app: &AppHandle) -> Result<LoadedModel, String> {
+    load_from(&resolve_model_dir(app)?)
+}
+
+/// Android: resources are APK assets (`asset://localhost/resources/...`), not files. The fs plugin copies an asset to
+/// the app cache and hands back a real file, which is then memory-mapped like on desktop.
+#[cfg(target_os = "android")]
+fn load_app(app: &AppHandle) -> Result<LoadedModel, String> {
+    use tauri::path::BaseDirectory;
+    use tauri_plugin_fs::{FsExt, OpenOptions};
+    load_with(|name| {
+        let path = app
+            .path()
+            .resolve(format!("resources/{MODEL_SUBDIR}/{name}"), BaseDirectory::Resource)
+            .map_err(std::io::Error::other)?;
+        let mut opts = OpenOptions::new();
+        opts.read(true);
+        app.fs().open(path, opts)
+    })
+}
+
+#[cfg(any(test, not(target_os = "android")))]
 fn load_from(dir: &Path) -> Result<LoadedModel, String> {
-    let config_text = std::fs::read_to_string(dir.join(CONFIG_FILE_NAME)).map_err(|e| format!("config.json: {e}"))?;
-    let config: Config = serde_json::from_str(&config_text).map_err(|e| format!("config.json: {e}"))?;
+    load_with(|name| File::open(dir.join(name)))
+}
+
+/// Loads the model from the three bundled files, whichever way the platform opens them.
+fn load_with(open: impl Fn(&str) -> std::io::Result<File>) -> Result<LoadedModel, String> {
+    let read = |name: &str| -> Result<Vec<u8>, String> {
+        let mut buf = Vec::new();
+        open(name)
+            .and_then(|mut f| f.read_to_end(&mut buf))
+            .map_err(|e| format!("{name}: {e}"))?;
+        Ok(buf)
+    };
+    let config: Config = serde_json::from_slice(&read(CONFIG_FILE_NAME)?).map_err(|e| format!("config.json: {e}"))?;
 
     let mut tokenizer =
-        Tokenizer::from_file(dir.join(TOKENIZER_FILE_NAME)).map_err(|e| format!("tokenizer.json: {e}"))?;
+        Tokenizer::from_bytes(read(TOKENIZER_FILE_NAME)?).map_err(|e| format!("tokenizer.json: {e}"))?;
     // The bundled tokenizer pads every input to a fixed 128; pad to the batch's longest instead (pooling is masked,
     // so the vectors are the same, only faster).
     tokenizer.with_padding(Some(PaddingParams {
@@ -75,18 +115,18 @@ fn load_from(dir: &Path) -> Result<LoadedModel, String> {
         }))
         .map_err(|e| format!("tokenizer truncation: {e}"))?;
 
-    // SAFETY: the file is a bundled, read-only resource that is not modified while the app runs.
-    let vb = unsafe { VarBuilder::from_mmaped_safetensors(&[dir.join(WEIGHTS_FILE_NAME)], DType::F32, &Device::Cpu) }
-        .map_err(|e| format!("model.safetensors: {e}"))?;
+    let weights = open(WEIGHTS_FILE_NAME).map_err(|e| format!("{WEIGHTS_FILE_NAME}: {e}"))?;
+    // SAFETY: the file is a bundled, read-only resource (or the plugin's private cache copy of one) that is not
+    // modified while mapped. The mapping only lives until the weights are copied into tensors below.
+    let mmap = unsafe { memmap2::Mmap::map(&weights) }.map_err(|e| format!("{WEIGHTS_FILE_NAME}: {e}"))?;
+    let vb = VarBuilder::from_slice_safetensors(&mmap, DType::F32, &Device::Cpu)
+        .map_err(|e| format!("{WEIGHTS_FILE_NAME}: {e}"))?;
     let model = BertModel::load(vb, &config).map_err(|e| format!("failed to load BERT weights: {e}"))?;
     Ok(LoadedModel { model, tokenizer })
 }
 
 fn loaded(app: &AppHandle) -> Result<&'static LoadedModel, String> {
-    MODEL
-        .get_or_init(|| resolve_model_dir(app).and_then(|d| load_from(&d)))
-        .as_ref()
-        .map_err(Clone::clone)
+    MODEL.get_or_init(|| load_app(app)).as_ref().map_err(Clone::clone)
 }
 
 fn embed_batch(m: &LoadedModel, texts: &[String]) -> Result<Vec<Vec<f32>>, String> {

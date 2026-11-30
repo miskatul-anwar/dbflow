@@ -33,6 +33,13 @@ tauri-plugin-notification = "2"
 # Saving files on Android (its WebView cannot follow download links): a "Save as" picker and the write.
 tauri-plugin-dialog = "2"
 tauri-plugin-fs = "2"
+# Native on-device models in pure Rust on multi-threaded CPU (Candle): sentence embeddings for the NL workflow builder
+# on desktop and Android (src/embed_model.rs), and desktop-only relation naming (src/naming_llm.rs).
+candle-core = "0.11"
+candle-nn = "0.11"
+candle-transformers = "0.11"
+tokenizers = { version = "0.21", default-features = false, features = ["fancy-regex"] }
+memmap2 = "0.9"
 
 # Desktop only: remember the window's size, position and maximized state between launches.
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
@@ -42,12 +49,6 @@ tauri-plugin-single-instance = "2"
 # In-app updates from GitHub releases, and the restart after installing one.
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
-# Native on-device LLM inference for relation naming (GGUF via Candle, pure Rust, multi-threaded CPU).
-candle-core = "0.11"
-candle-transformers = "0.11"
-# Sentence embeddings for the NL workflow builder (all-MiniLM-L6-v2, safetensors; see src/embed_model.rs).
-candle-nn = "0.11"
-tokenizers = { version = "0.21", default-features = false, features = ["fancy-regex"] }
 
 # Windows: read the OS build, to use Mica on Windows 11 only.
 [target.'cfg(windows)'.dependencies]

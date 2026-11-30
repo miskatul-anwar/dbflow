@@ -1,6 +1,6 @@
 /** Page-side client for `embed.worker.ts`, the native desktop client, and the provider the app uses. */
 import { invoke } from '@tauri-apps/api/core';
-import { isDesktopTauri } from '../../../utils/platform';
+import { inTauri } from '../../../utils/platform';
 import type { EmbedRequest, EmbedResponse } from '../../../workers/embed.worker';
 import { NullProvider, type EmbeddingProvider } from './embeddingProvider';
 import { LocalModelProvider, type Extractor } from './localModelProvider';
@@ -52,17 +52,17 @@ export function workerExtractor(): Extractor {
     });
 }
 
-/** Desktop: the same model run natively in Rust with Candle (`nl_embed`, multi-threaded CPU). */
+/** Desktop and Android: the same model run natively in Rust with Candle (`nl_embed`, multi-threaded CPU). */
 export const nativeExtractor: Extractor = texts => invoke<number[][]>('nl_embed', { texts });
 
 /**
- * The app's provider. Desktop uses the native model and falls back to the worker for the rest of the session if it
+ * The app's provider. The Tauri app (desktop and Android) uses the native model and falls back to the worker for the rest of the session if it
  * fails (for example a build made without the native weights); browsers use the worker; keywords only where neither
  * exists.
  */
 export function createAppProvider(): EmbeddingProvider {
   const hasWorker = typeof Worker !== 'undefined';
-  if (!isDesktopTauri()) return hasWorker ? new LocalModelProvider(workerExtractor()) : new NullProvider();
+  if (!inTauri()) return hasWorker ? new LocalModelProvider(workerExtractor()) : new NullProvider();
 
   let useNative = true;
   let worker: Extractor | null = null;
