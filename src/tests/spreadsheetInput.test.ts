@@ -12,6 +12,7 @@ import {
   isSupportedInputName,
   spreadsheetToCsvFiles,
 } from '../services/processors/spreadsheetProcessor';
+import { validPipeline } from './validPipeline';
 
 const ORDERS = [
   ['order_id', 'customer_id', 'customer_name', 'amount', 'placed', 'paid'],
@@ -164,7 +165,7 @@ describe('errors', () => {
 });
 
 describe('through the pipeline', () => {
-  const OPS = ['Data Loader', 'Data Cleaner', 'FD Miner', 'Key Discovery', '3NF', 'SQL Generator'];
+  const OPS = validPipeline(['Data Loader', 'Data Cleaner', 'FD Miner', 'Key Discovery', '3NF', 'SQL Generator']);
 
   it('analyses a one-sheet .xlsx like the same CSV', async () => {
     const csvText = [
@@ -187,7 +188,7 @@ describe('through the pipeline', () => {
     const orders = [['order_id', 'customer_id', 'total'], [1, 10, 5], [2, 10, 6], [3, 11, 7], [4, 12, 8]];
     const wb = book({ Customers: customers, Orders: orders });
     for (const [type, name] of [['xlsx', 'shop.xlsx'], ['xls', 'shop.xls'], ['ods', 'shop.ods']] as const) {
-      const res = await new DatabaseService().processFiles([fileOf(wb, type, name)], [...OPS, 'Relation Detector']);
+      const res = await new DatabaseService().processFiles([fileOf(wb, type, name)], validPipeline([...OPS, 'Relation Detector']));
       expect(res.success, `${name}: ${res.error}`).toBe(true);
       const sql = String(res.outputFiles?.find(f => f.name.endsWith('.sql'))?.content ?? '');
       expect(sql).toMatch(/shop_customers/i);
@@ -205,7 +206,7 @@ describe('through the pipeline', () => {
 });
 
 describe('input checks', () => {
-  const OPS = ['Data Loader', 'Data Cleaner', 'FD Miner', 'Key Discovery', '3NF', 'Relation Detector', 'SQL Generator'];
+  const OPS = validPipeline(['Data Loader', 'Data Cleaner', 'FD Miner', 'Key Discovery', '3NF', 'Relation Detector', 'SQL Generator']);
   const orders = () => new File(['order_id,customer_id\n1,1\n2,1\n3,2\n4,2\n'], 'orders.csv', { type: 'text/csv' });
 
   it('refuses a renamed PDF before the fallback reader opens it', async () => {

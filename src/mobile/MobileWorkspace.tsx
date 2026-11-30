@@ -104,7 +104,7 @@ export function MobileWorkspace({
       const check = validateSequence(graph.nodes, graph.edges);
       if (!check.isValid) return say(`The pipeline is not valid: ${check.errors.join('; ')}`, true);
       if (graph.operationLabels.length === 0) return say('The pipeline is not valid: No operations are connected to Start', true);
-      const result: any = await processFiles(files, graph.operationLabels, { sqlDialect: dialect, validatePipeline: true, ...extra });
+      const result: any = await processFiles(files, graph.operationLabels, { sqlDialect: dialect, ...extra });
       if (result?.success) {
         setResults(result);
         saveCachedResult(result, tabId);

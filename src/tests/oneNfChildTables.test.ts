@@ -1,10 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { DatabaseService } from '../services/api/databaseService';
 import { splitMultiValuedColumns } from '../services/processors/atomicSplit';
+import { validPipeline } from './validPipeline';
 
 const csv = (name: string, text: string) => new File([text], name, { type: 'text/csv' });
-const OPS = ['Data Loader', 'Atomicity Checker', '1NF', 'FD Miner', 'Key Discovery', '2NF', '3NF',
-  'Lossless Check', 'ERD Generator', 'SQL Generator', 'Report Generator'];
+const OPS = validPipeline(['Data Loader', 'Atomicity Checker', '1NF', 'FD Miner', 'Key Discovery', '2NF', '3NF',
+  'Lossless Check', 'ERD Generator', 'SQL Generator', 'Report Generator']);
 
 describe('1NF moves multi-valued columns into child tables', () => {
   it('splits a list column and links it to the parent key', () => {

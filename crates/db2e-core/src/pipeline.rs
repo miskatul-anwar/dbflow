@@ -673,15 +673,14 @@ pub fn prepare(
         ));
         return prepared;
     }
-    if prepared.options.validate_pipeline.unwrap_or(false) {
-        let validation = crate::workflow::rules::validate_operation_list(&ops);
-        if !validation.is_valid {
-            prepared.mode = Mode::Failed(multi_failure(
-                &format!("Invalid workflow sequence: {}", validation.errors.join("; ")),
-                start,
-            ));
-            return prepared;
-        }
+    // The engine is the authority on what a valid pipeline is: every run is checked here, whatever the caller did.
+    let validation = crate::workflow::rules::validate_operation_list(&ops);
+    if !validation.is_valid {
+        prepared.mode = Mode::Failed(multi_failure(
+            &format!("Invalid workflow sequence: {}", validation.errors.join("; ")),
+            start,
+        ));
+        return prepared;
     }
     let skipped_by_interface = prepared.options.skipped_inputs.as_ref().is_some_and(|s| !s.is_empty());
     if files.is_empty() && !skipped_by_interface {

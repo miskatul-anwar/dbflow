@@ -5,6 +5,7 @@ import { verifyLosslessOnData } from '../services/processors/instanceVerificatio
 import { detectForeignKeys } from '../services/processors/foreignKeyDetector';
 import { inferColumnSqlType } from '../services/utils/sqlTypes';
 import { IdentifierRegistry, mdEscape } from '../services/utils/identifiers';
+import { validPipeline } from './validPipeline';
 
 const csv = (name: string, text: string) => new File([text], name, { type: 'text/csv' });
 
@@ -189,7 +190,7 @@ describe('multi-file pipeline (TypeScript engine)', () => {
     const service = new DatabaseService();
     const result = await service.processFiles(
       [csv('orders.csv', orders), csv('products.csv', products)],
-      ['Data Loader', 'Data Cleaner', 'FD Miner', 'Key Discovery'],
+      validPipeline(['Data Loader', 'Data Cleaner', 'FD Miner', 'Key Discovery']),
     );
     expect(result.success).toBe(true);
     for (const t of result.tables!) expect(t.thirdNormalForm).toEqual([]);

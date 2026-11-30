@@ -41,8 +41,6 @@ export interface ProcessingOptions {
   userNames?: Record<string, string>;
   /** Merge files with the same columns and mostly the same rows into one table (default: analyse them separately). */
   mergeOverlappingFiles?: boolean;
-  /** Enforce full workflow sequence & dependency validation inside the Rust engine before running. */
-  validatePipeline?: boolean;
 }
 
 export interface TableAnalysis {

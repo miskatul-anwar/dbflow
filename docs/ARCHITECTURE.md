@@ -57,7 +57,7 @@ engine therefore serves every runtime, and results are the same everywhere.
 
 The on-device naming model runs in the webview, between the engine's two phases:
 
-1. `prepare` validates the requested pipeline (`validatePipeline: true` on UI/CLI runs), reads every file (spreadsheets become one table per sheet), runs the selected
+1. `prepare` always validates the requested pipeline (no caller can skip it; the engine is the authority), reads every file (spreadsheets become one table per sheet), runs the selected
    operations for each table and returns the naming questions (column lists only).
 2. The UI asks the naming model (using prompts built in Rust), then `finish` applies user and model names, detects
    cross-file foreign keys, assembles the schema and builds every output.

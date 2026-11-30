@@ -48,8 +48,6 @@ pub struct Options {
     pub skipped_inputs: Option<Vec<crate::input_check::Skipped>>,
     /// Minutes east of UTC, for log time stamps.
     pub tz_offset_minutes: Option<f64>,
-    /// When true, enforce full workflow sequence/dependency validation in `pipeline::prepare`.
-    pub validate_pipeline: Option<bool>,
 }
 
 #[derive(Clone, Debug, Serialize, Default)]
