@@ -724,6 +724,10 @@ pub fn call(method: &str, args: Value) -> Result<Value, String> {
             &a.rels(0),
             a.raw(1)["attributes"].as_bool().unwrap_or(true),
         )),
+        "erd.crowDot" => to(erd_dot::build_crow_dot(
+            &a.rels(0),
+            a.raw(1)["attributes"].as_bool().unwrap_or(true),
+        )),
         "erd.umlDot" => to(erd_dot::build_uml_dot(
             &a.rels(0),
             a.raw(1)["attributes"].as_bool().unwrap_or(true),

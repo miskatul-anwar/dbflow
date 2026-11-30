@@ -1,5 +1,5 @@
 /**
- * Chen-notation ER diagram as Graphviz DOT (Rust: crates/db2e-core/src/erd_dot.rs).
+ * Chen-notation ER diagram (Elmasri & Navathe) as Graphviz DOT (Rust: crates/db2e-core/src/erd_dot.rs).
  * Names come from untrusted CSV headers: every string is escaped, node ids are generated.
  */
 import { engine } from '../../engine';
@@ -9,6 +9,8 @@ export interface ChenRelation {
   attributes: string[];
   primaryKey?: string[];
   foreignKeys?: Array<{ attributes: string[]; references: string; referencedKey?: string[] }>;
+  /** Rows, when known: total participation (double lines) is read from them. */
+  rows?: Array<Record<string, unknown>>;
 }
 
 export interface ChenOptions {
@@ -16,7 +18,13 @@ export interface ChenOptions {
   attributes?: boolean;
 }
 
-const wire = (r: ChenRelation) => ({ primaryKey: [], foreignKeys: [], ...r, rows: [] });
+/** At most ~2000 evenly spaced rows, as for the other notations. */
+function sample(rows: Array<Record<string, unknown>> = []): Array<Record<string, unknown>> {
+  const step = Math.max(1, Math.floor(rows.length / 2000));
+  return step === 1 ? rows : rows.filter((_, i) => i % step === 0);
+}
+
+const wire = (r: ChenRelation) => ({ primaryKey: [], foreignKeys: [], ...r, rows: sample(r.rows) });
 
 export function isJunction(r: ChenRelation): boolean {
   return engine('erd.isJunction', wire(r));

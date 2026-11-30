@@ -333,7 +333,7 @@ function OutputContent({ tabId, tabs = [] }: OutputPageProps) {
           )}
 
           {activeTab === 'erd' && erdContent && (
-            <ErdSection relations={erdRelations} erdContent={erdContent} />
+            <ErdSection relations={erdRelations} />
           )}
 
           {activeTab === 'sql' && sqlFile?.content && (

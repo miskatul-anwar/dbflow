@@ -4,30 +4,46 @@ import { Button } from '@/components/ui/button';
 import { useCopy } from '../../hooks/useCopy';
 import { saveFileInBackground } from '../../utils/saveFile';
 import { buildChenDot, attributeCount } from '../../services/erd/chenErd';
-import { buildBarkerDot, buildUmlDot, type BoxRelation } from '../../services/erd/boxNotations';
+import { buildBarkerDot, buildCrowDot, buildUmlDot, type BoxRelation } from '../../services/erd/boxNotations';
 import { renderDot } from '../../services/erd/renderDot';
-import { renderMermaid, withoutAttributes } from '../../services/erd/renderMermaid';
 import { sanitizeSvg } from '../../services/erd/sanitizeSvg';
 import { DiagramSkeleton } from './OutputSkeleton';
 
 type Notation = 'chen' | 'crow' | 'barker' | 'uml';
 
 const LABELS: Record<Notation, string> = { chen: 'Chen', crow: "Crow's foot", barker: 'Barker', uml: 'UML' };
-const LEGEND: Record<Exclude<Notation, 'crow'>, string[]> = {
-  chen: ['▭ entity (double border: weak)', '◇ relationship, 1 / M / N', '◯ attribute (underlined: key)'],
-  barker: ['# unique identifier · * mandatory · o optional', 'dashed line: optional relationship', 'crow\'s foot: many (bar: part of the identifier)'],
-  uml: ['+ attribute : type, «PK» / «FK»', 'multiplicity at each end: 1, 0..1, 0..*, 1..*', 'label: the foreign-key columns'],
+/** What each notation's symbols mean, after the textbook it follows. */
+const LEGEND: Record<Notation, string[]> = {
+  chen: [
+    'Elmasri & Navathe',
+    'rectangle: entity (double: weak) · diamond: relationship (double: identifying)',
+    'oval: attribute, key underlined (dashed: partial key)',
+    '1 / N / M: cardinality ratio · double line: total participation',
+  ],
+  crow: [
+    'Information Engineering',
+    '|| exactly one · o| zero or one · |< one or many · o< zero or many',
+    'solid line: identifying · dashed: non-identifying',
+  ],
+  barker: [
+    'Barker (Oracle CASE)',
+    '# unique identifier · * mandatory · o optional',
+    'solid half: must · dashed half: may · crow\'s foot: many · bar: part of the identifier',
+  ],
+  uml: [
+    'UML class diagram (Connolly & Begg)',
+    'name : type {PK} {FK}',
+    'multiplicity at each end: 1..1, 0..1, 0..*, 1..* · dashed line: association class',
+  ],
 };
 
 interface Props {
   relations: BoxRelation[];
-  /** Mermaid source, shown as the crow's-foot alternative. */
-  erdContent: string;
 }
 
 const save = (blob: Blob, name: string) => saveFileInBackground(name, blob);
 
-export function ErdSection({ relations, erdContent }: Props) {
+export function ErdSection({ relations }: Props) {
   const [notation, setNotation] = useState<Notation>('chen');
   // Large schemas open as the compact entity / relationship overview; the checkbox brings the attributes back.
   const [showAttributes, setShowAttributes] = useState(() => relations.length <= 12 && attributeCount(relations) <= 80);
@@ -48,21 +64,18 @@ export function ErdSection({ relations, erdContent }: Props) {
 
   const dot = useMemo(() => {
     if (notation === 'barker') return buildBarkerDot(relations, { attributes: showAttributes });
+    if (notation === 'crow') return buildCrowDot(relations, { attributes: showAttributes });
     if (notation === 'uml') return buildUmlDot(relations, { attributes: showAttributes });
     return buildChenDot(relations, { attributes: showAttributes, tree: relations.length > 10 });
   }, [relations, showAttributes, notation]);
   // Boxes lay out best top-down; Chen's many small shapes spread better with a force layout.
   const engine = notation === 'chen' && relations.length <= 10 ? 'neato' : 'dot';
 
-  const source = notation === 'crow' ? (showAttributes ? erdContent : withoutAttributes(erdContent)) : dot;
-  const sourceLabel = notation === 'crow' ? 'Mermaid' : 'DOT';
-  const sourceExt = notation === 'crow' ? 'mmd' : 'dot';
-
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
     setError('');
-    (notation === 'crow' ? renderMermaid(source) : renderDot(dot, engine))
+    renderDot(dot, engine)
       .then(out => {
         if (!cancelled) setSvg(out);
       })
@@ -75,7 +88,7 @@ export function ErdSection({ relations, erdContent }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [dot, notation, engine, source]);
+  }, [dot, engine]);
 
 
   const tab = (id: Notation) => (
@@ -88,9 +101,7 @@ export function ErdSection({ relations, erdContent }: Props) {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex gap-2" role="group" aria-label="ER notation">
-          {(['chen', 'crow', 'barker', 'uml'] as const)
-            .filter(n => n !== 'crow' || erdContent)
-            .map(tab)}
+          {(['chen', 'crow', 'barker', 'uml'] as const).map(tab)}
         </div>
         {(
           <div className="flex flex-wrap items-center gap-2">
@@ -104,11 +115,11 @@ export function ErdSection({ relations, erdContent }: Props) {
               <input type="checkbox" checked={showAttributes} onChange={e => setShowAttributes(e.target.checked)} />
               Show attributes
             </label>
-            <Button size="sm" onClick={() => void copy(source)}>
-              {copied ? <Check className="text-teal-600" /> : <Copy />} {copied ? 'Copied' : `Copy ${sourceLabel}`}
+            <Button size="sm" onClick={() => void copy(dot)}>
+              {copied ? <Check className="text-teal-600" /> : <Copy />} {copied ? 'Copied' : 'Copy DOT'}
             </Button>
-            <Button size="sm" onClick={() => save(new Blob([source], { type: 'text/plain' }), `erd_${notation}.${sourceExt}`)}>
-              <Download /> {sourceExt.toUpperCase()}
+            <Button size="sm" onClick={() => save(new Blob([dot], { type: 'text/vnd.graphviz' }), `erd_${notation}.dot`)}>
+              <Download /> DOT
             </Button>
             <Button variant="primary" size="sm" disabled={!safeSvg} onClick={() => save(new Blob([safeSvg], { type: 'image/svg+xml' }), `erd_${notation}.svg`)}>
               <Download /> SVG
@@ -137,7 +148,7 @@ export function ErdSection({ relations, erdContent }: Props) {
             </div>
           )}
           <div className="flex flex-wrap gap-x-5 gap-y-1 border-t border-gray-100 bg-gray-50 px-4 py-2 text-xs text-gray-600">
-            {notation === 'crow' ? <span>Crow's foot notation: PK / FK per attribute, cardinality on each line</span> : LEGEND[notation].map(l => <span key={l}>{l}</span>)}
+            {LEGEND[notation].map((l, i) => (i === 0 ? <strong key={l} className="font-medium text-gray-700">{l}</strong> : <span key={l}>{l}</span>))}
             <span>Ctrl + scroll to zoom</span>
           </div>
         </div>
