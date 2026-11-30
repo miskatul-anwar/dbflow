@@ -1,7 +1,7 @@
 /**
- * Placeholder shapes shown while the Output page loads (its code on first visit, then the result views), in the same
- * shell as the real page so nothing jumps when the values arrive. The shimmer is a CSS transform, so it keeps moving
- * while the main thread is busy preparing the results.
+ * Placeholder shapes shown while the Output page loads (its code on first visit, then the result views the engine
+ * prepares), in the same shell as the real page so nothing jumps when the values arrive. The shimmer is a CSS
+ * transform, so it keeps moving even if the main thread is busy.
  */
 
 /** One grey placeholder block; size it with classes. */

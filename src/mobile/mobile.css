@@ -1005,3 +1005,30 @@
   outline: none;
 }
 
+
+/* ---- Loading placeholders (results screen while the engine prepares its views) ------------------- */
+.m-skeleton {
+  position: relative;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--m-line);
+}
+.m-skeleton::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--m-surface) 65%, transparent), transparent);
+  animation: m-shimmer 1.4s ease-in-out infinite;
+  will-change: transform;
+}
+@keyframes m-shimmer {
+  to {
+    transform: translateX(100%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .m-skeleton::after {
+    animation: none;
+  }
+}

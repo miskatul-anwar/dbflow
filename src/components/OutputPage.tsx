@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
@@ -18,7 +18,7 @@ import { ReportView, NormalizationJourney } from './output/ReportView';
 import { ErdSection } from './output/ErdSection';
 import { InputChecksSection } from './output/InputChecksSection';
 import { saveFileInBackground } from '../utils/saveFile';
-import { useResultViews } from '../hooks/useResultViews';
+import { useResultViews, type ResultViews } from '../hooks/useResultViews';
 import { StatCard } from './output/StatCard';
 import { CodeViewer } from './output/CodeViewer';
 import { OutputSkeleton } from './output/OutputSkeleton';
@@ -30,27 +30,10 @@ import { loadCachedResult, saveCachedResult } from '../utils/resultCache';
 type OutputPageProps = { tabId: string; tabs?: WorkspaceTab[] };
 
 /**
- * Paints the skeleton first, then mounts the real page. Preparing the result views (cache read plus the engine's
- * `result.extractViews`) is synchronous and can take a moment on a large result; doing it after the skeleton is on
- * screen means the click answers at once and the placeholders shimmer while the values are prepared.
+ * Finds this tab's result, asks the engine for its display views (`useResultViews`), and shows placeholder shapes
+ * until they arrive. The page itself only renders what the engine prepared.
  */
-export default function OutputPage(props: OutputPageProps) {
-  const [ready, setReady] = useState(false);
-  useEffect(() => {
-    // Two frames: the first commits the skeleton, the second runs after it has been painted.
-    let second = 0;
-    const first = requestAnimationFrame(() => {
-      second = requestAnimationFrame(() => setReady(true));
-    });
-    return () => {
-      cancelAnimationFrame(first);
-      cancelAnimationFrame(second);
-    };
-  }, []);
-  return ready ? <OutputContent {...props} /> : <OutputSkeleton />;
-}
-
-function OutputContent({ tabId, tabs = [] }: OutputPageProps) {
+export default function OutputPage({ tabId, tabs = [] }: OutputPageProps) {
   const location = useLocation();
   const navigate = useNavigate();
   // Results normally come from the tab's cache (the workspace stores them before navigating); results passed in the
@@ -59,9 +42,6 @@ function OutputContent({ tabId, tabs = [] }: OutputPageProps) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const state = location.state as { results?: any; tabId?: string } | null;
   const results = state?.tabId === tabId ? state.results : undefined;
-  /** The workspace these results came from, so several open tabs cannot be confused. */
-  const sourceTab = tabs.find(t => t.id === tabId) ?? null;
-
 
   const safeResults = useMemo(() => {
     const isUsable = (r: any) =>
@@ -73,10 +53,70 @@ function OutputContent({ tabId, tabs = [] }: OutputPageProps) {
     return loadCachedResult(tabId);
   }, [results, tabId]);
 
+  const views = useResultViews(safeResults);
+
+  if (!safeResults) {
+    return (
+      <div className="nf-output-page flex items-center justify-center p-4" style={{ background: "var(--nf-bg)" }}>
+        <motion.div
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
+          className="flex w-full max-w-xs flex-col items-center gap-4 text-center"
+        >
+          <Activity className="size-6 text-gray-400" aria-hidden />
+          <h3 className="text-sm font-medium text-gray-900">No results yet</h3>
+          <Button onClick={() => navigate('/')}>
+            <ArrowLeft />
+            Back
+          </Button>
+        </motion.div>
+      </div>
+    );
+  }
+  if (views.status === 'loading') return <OutputSkeleton />;
+  if (views.status === 'error') {
+    return (
+      <div className="nf-output-page flex items-center justify-center p-4" style={{ background: "var(--nf-bg)" }} role="alert">
+        <div className="flex w-full max-w-sm flex-col items-center gap-4 text-center">
+          <h3 className="text-sm font-medium text-gray-900">These results could not be shown</h3>
+          <p className="text-xs text-gray-500">{views.message}</p>
+          <Button onClick={() => navigate('/')}>
+            <ArrowLeft />
+            Back
+          </Button>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <OutputContent
+      tabId={tabId}
+      sourceTab={tabs.find(t => t.id === tabId) ?? null}
+      safeResults={safeResults}
+      views={views.views}
+    />
+  );
+}
+
+function OutputContent({
+  tabId,
+  sourceTab,
+  safeResults,
+  views,
+}: {
+  tabId: string;
+  /** The workspace these results came from, so several open tabs cannot be confused. */
+  sourceTab: WorkspaceTab | null;
+  safeResults: any;
+  views: ResultViews;
+}) {
+  const navigate = useNavigate();
   const {
     isMultiTable, multiTables, crossTableRelationships, relationData, relations1NF, relations2NF, relationsBCNF,
-    relations4NF, mvds, erdRelations, erdContent, cardinalityAnalysis, losslessCheck, dependencyPreservation, fdData, keyData, sqlFile, reportFile,
-  } = useResultViews(safeResults);
+    relations4NF, mvds, erdRelations, cardinalityAnalysis, losslessCheck, dependencyPreservation, fdData, keyData, sqlFile, reportFile,
+  } = views;
+  const erdContent = views.erdContent;
 
   const [activeTab, setActiveTab] = useState("overview");
   const { copied: sqlCopied, copy: copySql } = useCopy();
@@ -168,26 +208,6 @@ function OutputContent({ tabId, tabs = [] }: OutputPageProps) {
       hasData: Boolean(safeResults?.outputFiles?.length)
     }
   ];
-
-  if (!safeResults) {
-    return (
-      <div className="nf-output-page flex items-center justify-center p-4" style={{ background: "var(--nf-bg)" }}>
-        <motion.div
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
-          className="flex w-full max-w-xs flex-col items-center gap-4 text-center"
-        >
-          <Activity className="size-6 text-gray-400" aria-hidden />
-          <h3 className="text-sm font-medium text-gray-900">No results yet</h3>
-          <Button onClick={() => navigate('/')}>
-            <ArrowLeft />
-            Back
-          </Button>
-        </motion.div>
-      </div>
-    );
-  }
 
   return (
     // Same shell as the pipeline page: header card, sidebar card, content panel.

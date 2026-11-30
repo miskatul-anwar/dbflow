@@ -11,6 +11,8 @@
 //!   `engine_finish`   apply relation names from the on-device model and build every output;
 //!   `engine_cancel`   stop a running `engine_prepare`.
 //! `nl_embed` embeds workflow-builder sentences with the native MiniLM model (desktop and Android).
+//! `engine_result_views` returns a finished result's display views by its `resultId` (the engine keeps results;
+//! `engine_result_register` hands one back after a restart).
 //! `engine_call` exposes any single engine function (JSON in, JSON out).
 //!
 //! Files opened from the operating system ("Open with DB2E", a file association, or a file dropped on the app's icon)
@@ -258,6 +260,22 @@ async fn engine_finish(
     .map_err(|e| e.to_string())?
 }
 
+/// The display views of a finished result, by the `resultId` it carries; `null` when the engine no longer has it.
+#[tauri::command]
+async fn engine_result_views(result_id: String) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || db2e_core::results::views(&result_id).unwrap_or(Value::Null))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Hands back a result the engine no longer has (restored from the interface's cache); returns its new id.
+#[tauri::command]
+async fn engine_result_register(result: Value) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || db2e_core::results::register(&result))
+        .await
+        .map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn engine_cancel(run_id: String, engine: State<'_, Engine>) {
     if let Ok(c) = engine.cancels.lock() {
@@ -339,6 +357,8 @@ pub fn run() {
             engine_name_relations,
             nl_embed,
             engine_finish,
+            engine_result_views,
+            engine_result_register,
             engine_cancel,
             engine_call,
             pick_data_files,

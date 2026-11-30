@@ -907,7 +907,9 @@ pub fn call(method: &str, args: Value) -> Result<Value, String> {
         "naming.modelId" => to(naming::NAMING_MODEL_ID),
         "naming.promptMessages" => to(naming::naming_messages(&a.strings(0))),
         "qa.preservationRate" => to(crate::analysis::preservation_rate_text(&a.raw(0))),
-        "result.extractViews" => to(crate::result_views::extract_result_views(&a.raw(0))),
+        // Results kept by the engine: the interface asks for a result's views by id (see `crate::results`).
+        "result.views" => to(crate::results::views(&a.str(0))),
+        "result.register" => to(crate::results::register(&a.raw(0))),
         // ---- JS primitives (exposed for tests) ------------------------------------
         "js.localeCompare" => to(js::locale_compare(&a.str(0), &a.str(1)) as i32),
         "js.dateParseValid" => to(js::date_parse_valid(&a.str(0))),
