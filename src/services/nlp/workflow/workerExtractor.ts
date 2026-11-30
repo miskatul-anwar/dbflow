@@ -1,6 +1,4 @@
-/** Page-side client for `embed.worker.ts`, the native desktop client, and the provider the app uses. */
-import { invoke } from '@tauri-apps/api/core';
-import { inTauri } from '../../../utils/platform';
+/** Page-side client for `embed.worker.ts`, and the browser build's embedding provider. */
 import type { EmbedRequest, EmbedResponse } from '../../../workers/embed.worker';
 import { NullProvider, type EmbeddingProvider } from './embeddingProvider';
 import { LocalModelProvider, type Extractor } from './localModelProvider';
@@ -52,32 +50,10 @@ export function workerExtractor(): Extractor {
     });
 }
 
-/** Desktop and Android: the same model run natively in Rust with Candle (`nl_embed`, multi-threaded CPU). */
-export const nativeExtractor: Extractor = texts => invoke<number[][]>('nl_embed', { texts });
-
 /**
- * The app's provider. The Tauri app (desktop and Android) uses the native model and falls back to the worker for the rest of the session if it
- * fails (for example a build made without the native weights); browsers use the worker; keywords only where neither
- * exists.
+ * The browser build's provider: the bundled model in a worker, or keywords only where workers do not exist. The
+ * desktop and Android apps resolve requests in the backend instead (see `backend.ts`).
  */
 export function createAppProvider(): EmbeddingProvider {
-  const hasWorker = typeof Worker !== 'undefined';
-  if (!inTauri()) return hasWorker ? new LocalModelProvider(workerExtractor()) : new NullProvider();
-
-  let useNative = true;
-  let worker: Extractor | null = null;
-  const extract: Extractor = async texts => {
-    if (useNative) {
-      try {
-        return await nativeExtractor(texts);
-      } catch (e) {
-        if (!hasWorker) throw e;
-        console.warn('[nl] native embedding model unavailable, using the WebAssembly worker:', e);
-        useNative = false;
-      }
-    }
-    worker ??= workerExtractor();
-    return worker(texts);
-  };
-  return new LocalModelProvider(extract, () => (useNative ? 'f32' : 'q8'));
+  return typeof Worker === 'undefined' ? new NullProvider() : new LocalModelProvider(workerExtractor());
 }

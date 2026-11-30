@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Architecture: natural-language requests are resolved in the backend. `db2e_core::nl::service` runs the whole flow
+  (keywords, embeddings, scoring, thresholds, plan) behind an `Embedder`, with the anchor vectors cached per model;
+  the Tauri app calls it with the native MiniLM (`nl_resolve`, `nl_warm`), and the WebView only sends the sentence
+  and shows the plan. `nl_embed` is removed. The browser build keeps its WebAssembly stand-in with the worker model.
+
 - Architecture: the engine owns finished results. `session::finish` keeps each result (`db2e_core::results`, at most
   16, as JSON text) and tags it with a `resultId`; the Output page and the phone results screen ask for its display
   views by id (`engine_result_views`, or the WebAssembly engine in the browser build) and show placeholders until

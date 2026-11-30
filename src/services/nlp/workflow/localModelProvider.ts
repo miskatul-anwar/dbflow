@@ -3,9 +3,9 @@
  * (all-MiniLM-L6-v2, int8, ~23 MB, Apache-2.0). No server, no download, no
  * network: the installer contains the model and everything runs locally.
  *
- * The provider is transport-agnostic: it wraps an `Extractor`, which is the
- * native Candle model on desktop or the web-worker client in the browser
- * (`workerExtractor.ts`), and a direct transformers.js call in Node (evals, tests).
+ * Used by the browser build and by evals/tests (the desktop and Android apps embed in the backend). It wraps an
+ * `Extractor`: the web-worker client in the browser (`workerExtractor.ts`), or a direct transformers.js call in
+ * Node (evals, tests).
  */
 import {
   EmbeddingUnavailableError,
@@ -24,15 +24,9 @@ export class LocalModelProvider implements EmbeddingProvider {
   readonly name = 'local';
   private dimension: number | undefined;
 
-  /** `variant` names the weights that last answered (`q8` ONNX in the worker, `f32` native), for the anchor cache. */
-  constructor(
-    private readonly extract: Extractor,
-    private readonly variant: () => string = () => 'q8',
-  ) {}
+  readonly cacheKey = `${LOCAL_MODEL_ID}|q8`;
 
-  get cacheKey(): string {
-    return `${LOCAL_MODEL_ID}|${this.variant()}`;
-  }
+  constructor(private readonly extract: Extractor) {}
 
   async embed(texts: string[], _kind: EmbedKind): Promise<number[][]> {
     if (texts.length === 0) return [];

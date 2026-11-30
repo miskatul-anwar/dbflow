@@ -9,7 +9,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from '../services/notify';
 import { engine } from '../engine';
 import { OPERATIONS } from '../config/operations';
-import { resolve, NullProvider, type EmbeddingProvider, type Resolution } from '../services/nlp/workflow';
+import { providerNlBackend, tauriNlBackend, NullProvider, type EmbeddingProvider, type NlBackend, type Resolution } from '../services/nlp/workflow';
+import { inTauri } from '../utils/platform';
 import { createAppProvider } from '../services/nlp/workflow/workerExtractor';
 import type { useWorkflowGraph, WorkflowSnapshot } from './useWorkflowGraph';
 
@@ -27,7 +28,7 @@ export interface UseNLWorkflowOptions {
   workspaceId?: string;
   /** Called when an applied request names options other than steps, such as a SQL dialect. */
   onOptions?: (options: Resolution['options']) => void;
-  /** Override for tests. */
+  /** Override for tests: resolve with this embedding provider in the WebAssembly engine. */
   provider?: EmbeddingProvider;
 }
 
@@ -50,22 +51,26 @@ function failedResolution(e: unknown): Resolution {
   };
 }
 
-let sharedProvider: EmbeddingProvider | null = null;
-/** One embedding worker (and one copy of the model in memory) for every workspace tab (and the phone app). */
-export function getSharedProvider(): EmbeddingProvider {
-  sharedProvider ??= createAppProvider();
-  return sharedProvider;
+let sharedBackend: NlBackend | null = null;
+/**
+ * The app resolves requests in the Tauri backend; the browser build in its stand-in (the WebAssembly engine with
+ * one shared embedding worker, so one copy of the model in memory for every tab).
+ */
+export function getSharedNlBackend(): NlBackend {
+  if (!sharedBackend) {
+    let provider: EmbeddingProvider;
+    try {
+      provider = createAppProvider();
+    } catch {
+      provider = new NullProvider();
+    }
+    sharedBackend = inTauri() ? tauriNlBackend : providerNlBackend(provider);
+  }
+  return sharedBackend;
 }
 
 export function useNLWorkflow({ graph, run, hasFiles, workspaceId, onOptions, provider: injected }: UseNLWorkflowOptions) {
-  const provider = useMemo<EmbeddingProvider>(() => {
-    if (injected) return injected;
-    try {
-      return getSharedProvider();
-    } catch {
-      return new NullProvider();
-    }
-  }, [injected]);
+  const backend = useMemo<NlBackend>(() => (injected ? providerNlBackend(injected) : getSharedNlBackend()), [injected]);
 
   const [resolution, setResolution] = useState<Resolution | null>(null);
   const [query, setQuery] = useState('');
@@ -78,13 +83,13 @@ export function useNLWorkflow({ graph, run, hasFiles, workspaceId, onOptions, pr
   // Probe once; this also warms the model so the first request is fast. The result is kept in `embeddings` for diagnostics; nothing is shown to the user.
   useEffect(() => {
     let cancelled = false;
-    void provider.status().then(s => {
-      if (!cancelled) setEmbeddings(s.ready ? 'ready' : 'offline');
+    void backend.warm().then(ready => {
+      if (!cancelled) setEmbeddings(ready ? 'ready' : 'offline');
     });
     return () => {
       cancelled = true;
     };
-  }, [provider]);
+  }, [backend]);
 
   const submit = useCallback(
     async (text: string) => {
@@ -94,7 +99,7 @@ export function useNLWorkflow({ graph, run, hasFiles, workspaceId, onOptions, pr
       setQuery(clean);
       setBusy(true);
       try {
-        const res = await resolve(clean, provider);
+        const res = await backend.resolve(clean);
         if (id !== requestId.current) return; // a newer request superseded this one
         setResolution(res);
         if (res.source === 'lexical' && res.confidence === 'none') setEmbeddings(e => (e === 'checking' ? 'offline' : e));
@@ -105,7 +110,7 @@ export function useNLWorkflow({ graph, run, hasFiles, workspaceId, onOptions, pr
         if (id === requestId.current) setBusy(false);
       }
     },
-    [provider],
+    [backend],
   );
 
   /** Re-plan for one chosen candidate ("Did you mean…"). */
@@ -114,7 +119,7 @@ export function useNLWorkflow({ graph, run, hasFiles, workspaceId, onOptions, pr
       const id = ++requestId.current;
       setBusy(true);
       try {
-        const res = await resolve(operation, new NullProvider());
+        const res = await backend.resolve(operation, 'lexical');
         if (id === requestId.current) setResolution(res);
       } catch (e) {
         if (id === requestId.current) setResolution(failedResolution(e));
@@ -122,7 +127,7 @@ export function useNLWorkflow({ graph, run, hasFiles, workspaceId, onOptions, pr
         if (id === requestId.current) setBusy(false);
       }
     },
-    [],
+    [backend],
   );
 
   const dismiss = useCallback(() => {
