@@ -1,0 +1,1007 @@
+/*
+ * DB2E on a phone, following Android's Material 3 conventions: the system font (Roboto on Android), a
+ * one-line top app bar, a navigation bar with a pill behind the active icon, sentence-case section headers,
+ * press feedback as a tint (not a fade), 48px touch targets, and text that says what a control does. Colour carries meaning only (the engine's four phases, primary and
+ * foreign keys, errors). Everything is scoped under .m-app, so the desktop interface is untouched.
+ */
+.m-app {
+  /* Ink on paper (shadcn's zinc), as on the desktop. */
+  --m-bg: #fafafa;
+  --m-surface: #ffffff;
+  --m-muted: #f4f4f5;
+  --m-ink: #09090b;
+  --m-ink-2: #3f3f46;
+  --m-ink-3: #52525b; /* 4.5:1 or better on every light surface, the pill included */
+  --m-line: #e4e4e7;
+  --m-accent: #18181b;
+  --m-accent-soft: #f4f4f5;
+  --m-on-accent: #fafafa;
+  --m-prep: #0d9488;
+  --m-analyze: #0284c7;
+  --m-normal: #7c3aed;
+  --m-output: #d97706;
+  --m-danger: #c62828;
+  --m-on-danger: #ffffff;
+  --m-pk-text: #a14a07;
+  --m-fk-text: #0369a1;
+  --m-nav-bg: #ffffff;
+  --m-pill: #e4e4e7;
+  --m-press: rgba(9, 9, 11, 0.06);
+  --m-safe-top: env(safe-area-inset-top, 0px);
+  --m-safe-bottom: env(safe-area-inset-bottom, 0px);
+
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--m-bg);
+  color: var(--m-ink);
+  font-family: Inter, Roboto, system-ui, sans-serif;
+  font-size: 15px;
+  letter-spacing: -0.005em;
+  line-height: 1.4;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+:root[data-theme='dark'] .m-app {
+  --m-bg: #09090b;
+  --m-surface: #111113;
+  --m-muted: #1c1c1f;
+  --m-ink: #fafafa;
+  --m-ink-2: #d4d4d8;
+  --m-ink-3: #a1a1aa;
+  --m-line: #27272a;
+  --m-accent: #fafafa;
+  --m-accent-soft: #1c1c1f;
+  --m-on-accent: #09090b;
+  --m-danger: #ff8a80;
+  --m-on-danger: #3b0907;
+  --m-pk-text: #f59e0b;
+  --m-fk-text: #38bdf8;
+  --m-nav-bg: #09090b;
+  --m-pill: #27272a;
+  --m-press: rgba(250, 250, 250, 0.08);
+}
+
+/* In the base layer (and zero specificity), so every component's own background and colour win, including the
+   Tailwind utilities of the shared components (an unlayered rule would beat every layered utility). */
+@layer base {
+  :where(.m-app) button {
+    font: inherit;
+    color: inherit;
+    border: 0;
+    background: none;
+    cursor: pointer;
+  }
+}
+.m-app :focus-visible {
+  outline: 2px solid var(--m-accent);
+  outline-offset: 2px;
+}
+/* Material's pressed state: a tint over whatever the control's own background is. */
+.m-app button:active:not(:disabled),
+.m-app label:active,
+.m-app a:active {
+  background-image: linear-gradient(var(--m-press), var(--m-press));
+}
+/* Phones show no scrollbars; content that scrolls sideways is cut at the edge instead. */
+.m-app * {
+  scrollbar-width: none;
+}
+.m-app *::-webkit-scrollbar {
+  display: none;
+}
+
+/* ---- App bar ---------------------------------------------------------------------------------- */
+.m-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  padding: var(--m-safe-top) 4px 0 16px;
+  background: var(--m-bg);
+}
+.m-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 48px;
+  text-align: left;
+}
+.m-title-text {
+  min-width: 0;
+}
+/* One line, cut with an ellipsis, as an app bar title is. */
+.m-title-name {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 20px;
+  font-weight: 500;
+}
+.m-title-name > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.m-title-name svg {
+  flex-shrink: 0;
+}
+.m-title-text small {
+  display: block;
+  font-size: 13px;
+  color: var(--m-ink-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.m-ws-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.m-icon-btn {
+  flex-shrink: 0;
+  margin-left: auto;
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  color: var(--m-ink-2);
+}
+
+/* ---- Screen ----------------------------------------------------------------------------------- */
+.m-screen {
+  flex: 1;
+  overflow-y: auto;
+  padding: 4px 12px calc(var(--m-safe-bottom) + 100px);
+}
+.m-screen.m-with-cta {
+  padding-bottom: calc(var(--m-safe-bottom) + 164px);
+}
+.m-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--m-ink-3);
+  margin: 20px 4px 8px;
+}
+.m-label:first-child {
+  margin-top: 4px;
+}
+.m-hint {
+  font-size: 13px;
+  color: var(--m-ink-3);
+  margin: 6px 4px 0;
+}
+.m-group {
+  background: var(--m-surface);
+  border: 1px solid var(--m-line);
+  border-radius: 16px;
+  overflow: hidden;
+}
+.m-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 12px;
+  text-align: left;
+}
+.m-row + .m-row {
+  border-top: 1px solid var(--m-line);
+}
+.m-row-text {
+  flex: 1;
+  min-width: 0;
+}
+.m-row-text strong {
+  display: block;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.m-row-text small {
+  display: block;
+  font-size: 13px;
+  color: var(--m-ink-3);
+}
+.m-row-end {
+  flex-shrink: 0;
+  font-size: 13px;
+  color: var(--m-ink-3);
+}
+
+/* ---- Bottom bar ------------------------------------------------------------------------------- */
+.m-nav {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  height: calc(var(--m-safe-bottom) + 80px);
+  padding-bottom: var(--m-safe-bottom);
+  background: var(--m-nav-bg);
+  border-top: 1px solid var(--m-line);
+  z-index: 20;
+}
+.m-nav button {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--m-ink-2);
+}
+/* The active destination: a pill behind its icon. The press tint goes on the pill too, not the whole cell. */
+.m-nav button::before {
+  content: '';
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  width: 64px;
+  height: 32px;
+  margin-left: -32px;
+  border-radius: 16px;
+}
+.m-nav button[aria-current='page'] {
+  color: var(--m-ink);
+  font-weight: 600;
+}
+.m-nav button[aria-current='page']::before {
+  background: var(--m-pill);
+}
+.m-app .m-nav button:active:not(:disabled) {
+  background-image: none;
+}
+.m-nav button:active::before {
+  background-image: linear-gradient(var(--m-press), var(--m-press));
+}
+.m-nav svg {
+  position: relative;
+  width: 24px;
+  height: 24px;
+}
+.m-count {
+  position: absolute;
+  top: 10px;
+  left: calc(50% + 4px);
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--m-accent);
+  color: var(--m-on-accent);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+}
+
+/* ---- Buttons ---------------------------------------------------------------------------------- */
+.m-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 16px;
+  border-radius: 10px;
+  font-weight: 600;
+}
+.m-btn svg {
+  width: 20px;
+  height: 20px;
+}
+.m-btn-block {
+  width: 100%;
+}
+.m-btn-primary {
+  background: var(--m-accent);
+  color: var(--m-on-accent) !important;
+}
+.m-btn-primary:disabled {
+  background: var(--m-muted);
+  color: var(--m-ink-3) !important;
+}
+.m-btn-outline {
+  background: var(--m-surface);
+  border: 1px solid var(--m-line) !important;
+}
+.m-actions {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.m-cta {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--m-safe-bottom) + 80px);
+  padding: 8px 12px;
+  background: linear-gradient(to top, var(--m-bg) 70%, transparent);
+  z-index: 19;
+}
+.m-cta-count {
+  min-width: 22px;
+  padding: 1px 7px;
+  border-radius: 11px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  background: color-mix(in srgb, var(--m-on-accent) 18%, transparent);
+}
+
+/* ---- Data ------------------------------------------------------------------------------------- */
+.m-type {
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--m-muted);
+  color: var(--m-ink-2);
+}
+.m-remove {
+  width: 48px;
+  height: 48px;
+  margin-right: -8px;
+  display: grid;
+  place-items: center;
+  color: var(--m-ink-3);
+  flex-shrink: 0;
+}
+.m-empty-note {
+  padding: 20px 16px;
+  text-align: center;
+  color: var(--m-ink-3);
+}
+
+/* ---- Pipeline --------------------------------------------------------------------------------- */
+.m-radio,
+.m-box {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--m-ink-3);
+  color: transparent;
+}
+.m-radio {
+  border-radius: 50%;
+}
+.m-radio::after {
+  content: '';
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+[aria-checked='true'] > .m-radio {
+  border-color: var(--m-accent);
+}
+[aria-checked='true'] > .m-radio::after {
+  background: var(--m-accent);
+}
+.m-box {
+  border-radius: 5px;
+}
+[aria-checked='true'] > .m-box {
+  background: var(--m-accent);
+  border-color: var(--m-accent);
+  color: var(--m-on-accent);
+}
+.m-phase-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px 6px;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--m-ink-2);
+  border-bottom: 1px solid var(--m-line);
+}
+.m-phase-head span:last-child {
+  margin-left: auto;
+  font-weight: 500;
+  color: var(--m-ink-3);
+}
+.m-swatch {
+  width: 4px;
+  height: 14px;
+  border-radius: 2px;
+  background: var(--phase);
+}
+.m-group + .m-group {
+  margin-top: 10px;
+}
+
+/* ---- Progress --------------------------------------------------------------------------------- */
+.m-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: flex-end;
+  background: rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(2px);
+}
+.m-sheet {
+  width: 100%;
+  max-height: 85vh;
+  overflow-y: auto;
+  padding: 8px 16px calc(var(--m-safe-bottom) + 16px);
+  background: var(--m-surface);
+  border-radius: 20px 20px 0 0;
+}
+.m-grabber {
+  display: block;
+  width: 36px;
+  height: 4px;
+  margin: 0 auto 12px;
+  border-radius: 2px;
+  background: var(--m-line);
+}
+.m-sheet h2 {
+  margin: 0 0 12px;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+/* ---- Results ---------------------------------------------------------------------------------- */
+.m-summary {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+}
+.m-summary div {
+  padding: 10px 8px;
+  text-align: center;
+}
+.m-summary div + div {
+  border-left: 1px solid var(--m-line);
+}
+.m-summary b {
+  display: block;
+  font-size: 19px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.m-summary span {
+  font-size: 12px;
+  color: var(--m-ink-3);
+}
+.m-tabs {
+  position: sticky;
+  top: -4px;
+  z-index: 5;
+  display: flex;
+  overflow-x: auto;
+  margin: 12px -12px 12px;
+  padding: 0 4px;
+  background: var(--m-bg);
+  border-bottom: 1px solid var(--m-line);
+  scrollbar-width: none;
+}
+.m-tabs::-webkit-scrollbar {
+  display: none;
+}
+.m-tabs button {
+  flex-shrink: 0;
+  min-height: 48px;
+  padding: 0 16px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--m-ink-2);
+  border-bottom: 3px solid transparent !important;
+}
+.m-tabs button[aria-selected='true'] {
+  color: var(--m-accent);
+  border-bottom-color: var(--m-accent) !important;
+}
+.m-section {
+  padding: 12px;
+}
+.m-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.m-cols {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+.m-col {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12.5px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--m-muted);
+  color: var(--m-ink-2);
+}
+.m-col b {
+  font-family: Roboto, system-ui, sans-serif;
+  font-size: 10px;
+  font-weight: 700;
+  margin-right: 4px;
+}
+.m-col.m-pk b {
+  color: var(--m-pk-text);
+}
+.m-col.m-fk b {
+  color: var(--m-fk-text);
+}
+.m-table {
+  padding: 10px 12px;
+}
+.m-table + .m-table {
+  border-top: 1px solid var(--m-line);
+}
+/* The name takes the line; the detail (rows, or the file and rows) follows it, wrapping below when it does not fit. */
+.m-table header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 2px 8px;
+}
+.m-table h3 {
+  flex: 1 1 12ch;
+  min-width: 0;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.m-table header span {
+  min-width: 0;
+  font-size: 13px;
+  color: var(--m-ink-3);
+  overflow-wrap: anywhere;
+}
+
+/* The desktop result views shown on a tab (normal forms, keys, dependencies…) keep their own cards, so the
+   tab adds no frame of its own; long names wrap instead of running off the screen. */
+.m-panel {
+  overflow-wrap: anywhere;
+}
+.m-panel .flex > * {
+  min-width: 0;
+}
+.m-panel .p-6 {
+  padding: 12px;
+}
+.m-panel .rounded-lg {
+  border-radius: 12px;
+}
+/* Touch: the desktop views' controls get a finger-sized target (Android's 48dp; at least WCAG 2.5.8's 24px). */
+.m-panel button,
+.m-panel select,
+.m-panel input:not([type='checkbox']):not([type='radio']) {
+  min-height: 48px;
+}
+/* (Also beats `.m-panel .flex > *` above, which would otherwise let a row squeeze its buttons.) */
+.m-panel button,
+.m-panel .flex > button {
+  min-width: 48px;
+}
+.m-panel input[type='checkbox'],
+.m-panel input[type='radio'] {
+  width: 24px;
+  height: 24px;
+}
+:root[data-theme='dark'] .m-panel .text-blue-600 {
+  color: #60a5fa;
+}
+
+/* ---- Settings, switches, toast ---------------------------------------------------------------- */
+.m-switch {
+  /* A Material 3 switch: a 52 × 32 track inside a 52 × 48 touch target. */
+  position: relative;
+  margin-left: auto;
+  flex-shrink: 0;
+  width: 52px;
+  height: 48px;
+  cursor: pointer;
+}
+.m-switch::before {
+  content: '';
+  position: absolute;
+  top: 8px;
+  left: 0;
+  width: 48px;
+  height: 28px;
+  border-radius: 16px;
+  border: 2px solid var(--m-ink-3);
+  background: var(--m-muted);
+}
+.m-switch::after {
+  content: '';
+  position: absolute;
+  top: 16px;
+  left: 8px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--m-ink-3);
+  transition: transform 0.15s ease, width 0.15s ease, height 0.15s ease, top 0.15s ease, left 0.15s ease;
+}
+.m-switch[aria-checked='true']::before {
+  border-color: var(--m-accent);
+  background: var(--m-accent);
+}
+.m-switch[aria-checked='true']::after {
+  top: 12px;
+  left: 4px;
+  width: 24px;
+  height: 24px;
+  background: var(--m-on-accent);
+  transform: translateX(20px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .m-app * {
+    transition: none !important;
+  }
+}
+
+/* ---- Toolbar, inputs, workspaces, plan preview ------------------------------------------------ */
+.m-toolbar {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+}
+.m-toolbar button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 56px;
+  font-size: 12px;
+  color: var(--m-ink-2);
+}
+.m-toolbar button + button {
+  border-left: 1px solid var(--m-line);
+}
+.m-toolbar button:disabled {
+  color: var(--m-ink-3);
+  opacity: 0.45;
+}
+.m-input {
+  display: block;
+  width: 100%;
+  height: 48px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--m-line);
+  background: var(--m-surface);
+  color: var(--m-ink);
+  font: inherit;
+  font-size: 16px;
+}
+.m-input:focus {
+  outline: 2px solid var(--m-accent);
+  outline-offset: -1px;
+}
+.m-stack > * + * {
+  margin-top: 8px;
+}
+.m-ws-row[aria-current='true'] {
+  background: var(--m-accent-soft);
+}
+.m-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.m-swatches button {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 2px solid var(--m-line) !important;
+}
+.m-swatches button[aria-pressed='true'] {
+  border-color: var(--m-ink) !important;
+  box-shadow: inset 0 0 0 3px var(--m-surface);
+}
+.m-plan {
+  padding: 12px;
+}
+.m-plan ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 8px 0 12px;
+  padding: 0;
+  list-style: none;
+}
+.m-plan li {
+  font-size: 13px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--m-accent-soft);
+  color: var(--m-ink);
+}
+.m-plan li.m-dep {
+  background: var(--m-muted);
+  color: var(--m-ink-3);
+}
+.m-plan-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.m-plan-actions .m-btn {
+  flex: 1 1 auto;
+}
+.m-danger {
+  color: var(--m-danger) !important;
+}
+.m-hidden {
+  display: none !important;
+}
+.m-ws {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.m-runpanel {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: calc(var(--m-safe-bottom) + 88px);
+  z-index: 30;
+  padding: 14px 14px 12px;
+  background: var(--m-surface);
+  border: 1px solid var(--m-line);
+  border-radius: 14px;
+  box-shadow: 0 10px 30px -8px rgba(0, 0, 0, 0.18), 0 2px 6px rgba(0, 0, 0, 0.06);
+}
+.m-run-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.m-run-spin {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  color: var(--phase);
+  background: color-mix(in srgb, var(--phase) 12%, transparent);
+}
+.m-run-spin svg {
+  animation: m-spin 0.9s linear infinite;
+}
+@keyframes m-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.m-run-title {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+.m-run-title strong {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--m-ink);
+}
+.m-run-title span {
+  font-size: 12px;
+  color: var(--m-ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.m-run-title b {
+  font-weight: 600;
+  color: var(--m-ink);
+}
+.m-app .m-run-cancel {
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid var(--m-line);
+  background: var(--m-surface);
+  color: var(--m-ink);
+  font-size: 13px;
+  font-weight: 500;
+}
+.m-run-bar {
+  height: 4px;
+  margin: 12px 0 8px;
+  border-radius: 999px;
+  background: var(--m-muted);
+  overflow: hidden;
+}
+.m-run-bar > i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--phase);
+}
+.m-run-msg {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: var(--m-ink);
+  white-space: nowrap;
+}
+.m-run-msg span {
+  flex-shrink: 0;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.m-run-msg small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  color: var(--m-ink-3);
+}
+.m-run-steps {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.m-run-steps li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--m-ink-3);
+  white-space: nowrap;
+}
+.m-run-dot {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  border: 1.5px solid var(--m-line);
+  color: #fff;
+}
+.m-run-steps li[data-state='done'] .m-run-dot {
+  background: var(--phase);
+  border-color: var(--phase);
+}
+.m-run-steps li[data-state='current'] {
+  color: var(--m-ink);
+  font-weight: 600;
+}
+.m-run-steps li[data-state='current'] .m-run-dot {
+  border-color: var(--phase);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--phase) 22%, transparent);
+  background: radial-gradient(circle, var(--phase) 0 3px, transparent 3.5px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .m-run-spin svg {
+    animation: none;
+  }
+}
+
+/* ---- Tablets ---------------------------------------------------------------------------------- */
+/* ---- Tablets (Material 3 window size classes) -------------------------------------------------------------------
+   Medium and expanded widths (600dp and up): a navigation rail on the left instead of the bottom bar, and content that
+   uses the width. Expanded (840dp and up, e.g. a tablet in landscape): the Pipeline screen in two columns. */
+@media (min-width: 600px) {
+  .m-app {
+    --m-rail: 80px;
+  }
+  .m-ws {
+    padding-left: var(--m-rail);
+  }
+  .m-nav {
+    top: 0;
+    right: auto;
+    width: var(--m-rail);
+    height: auto;
+    grid-template-columns: none;
+    grid-template-rows: none;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    gap: 12px;
+    padding: calc(var(--m-safe-top) + 72px) 0 var(--m-safe-bottom);
+    border-top: 0;
+    border-right: 1px solid var(--m-line);
+  }
+  .m-nav button {
+    flex: 0 0 auto;
+    height: 56px;
+    padding-top: 4px;
+    justify-content: flex-start;
+  }
+  .m-nav button::before {
+    top: 4px;
+  }
+  .m-count {
+    top: 0;
+  }
+  .m-screen {
+    padding-bottom: calc(var(--m-safe-bottom) + 24px);
+  }
+  .m-screen.m-with-cta {
+    padding-bottom: calc(var(--m-safe-bottom) + 96px);
+  }
+  .m-screen > * {
+    max-width: 1040px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+  .m-screen .m-tabs {
+    max-width: none;
+  }
+  .m-cta,
+  .m-runpanel {
+    left: calc(var(--m-rail) + max(12px, (100% - var(--m-rail) - 1040px) / 2));
+    right: max(12px, calc((100% - var(--m-rail) - 1040px) / 2));
+    bottom: calc(var(--m-safe-bottom) + 16px);
+    border: 1px solid var(--m-line);
+    border-radius: 14px;
+  }
+  .m-cta {
+    background: var(--m-surface);
+  }
+  .m-sheet {
+    max-width: 560px;
+    margin: 0 auto;
+    border-radius: 20px;
+    margin-bottom: 24px;
+  }
+  .m-overlay {
+    align-items: center;
+  }
+}
+@media (min-width: 840px) {
+  .m-pipe {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 24px;
+    align-items: start;
+  }
+  /* The plan stays in view while the step list scrolls. */
+  .m-pipe-plan {
+    position: sticky;
+    top: 0;
+  }
+}
+
+/* The request bar (shared with the desktop) at the top of the Pipeline screen: corners match the Run button. */
+.nl-inline {
+  margin: 4px 0 8px;
+}
+.nl-inline section {
+  border-radius: 14px;
+}
+.nl-inline section button,
+.nl-inline > div > div button {
+  border-radius: 10px;
+}
+/* The field draws its own focus ring (border and a soft halo), so its input does not add the phone's keyboard-focus
+   outline as well: that drew a second, black rectangle inside the field. */
+.nl-inline input {
+  min-height: 40px;
+}
+.nl-inline input:focus-visible {
+  outline: none;
+}
+

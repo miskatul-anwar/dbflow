@@ -1,0 +1,19 @@
+[workspace]
+resolver = "2"
+members = ["crates/db2e-core", "crates/db2e-wasm", "src-tauri"]
+
+[workspace.package]
+version = "8.0.0"
+authors = ["Miskatul Anwar <miskatul.anwar.csecu@gmail.com>"]
+license = "MIT"
+repository = "https://github.com/monks-lab/db2e"
+edition = "2021"
+rust-version = "1.80"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+
+[profile.release.package.db2e-wasm]
+opt-level = 3

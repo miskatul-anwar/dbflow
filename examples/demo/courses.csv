@@ -1,0 +1,32 @@
+course,teacher,book
+Databases,Ahmed,Elmasri
+Databases,Ahmed,Ullman
+Databases,Ahmed,Date
+Databases,Rahman,Elmasri
+Databases,Rahman,Ullman
+Databases,Rahman,Date
+Databases,Khan,Elmasri
+Databases,Khan,Ullman
+Databases,Khan,Date
+Data Mining,Ahmed,Han
+Data Mining,Ahmed,Ullman
+Data Mining,Das,Han
+Data Mining,Das,Ullman
+Networks,Das,Kurose
+Networks,Das,Tanenbaum
+Networks,Das,Peterson
+Networks,Islam,Kurose
+Networks,Islam,Tanenbaum
+Networks,Islam,Peterson
+Compilers,Islam,Aho
+Compilers,Islam,Appel
+Compilers,Islam,Ullman
+Compilers,Khan,Aho
+Compilers,Khan,Appel
+Compilers,Khan,Ullman
+Algorithms,Rahman,Cormen
+Algorithms,Rahman,Kleinberg
+Algorithms,Akter,Cormen
+Algorithms,Akter,Kleinberg
+Algorithms,Karim,Cormen
+Algorithms,Karim,Kleinberg

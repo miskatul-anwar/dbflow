@@ -1,0 +1,24 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "desktop",
+  "description": "Desktop-only window extras: run progress on the taskbar or dock, the attention flash, the window title, showing a saved file in its folder, checking for and installing updates, and dragging the window by the tab strip on macOS",
+  "windows": [
+    "main"
+  ],
+  "platforms": [
+    "linux",
+    "macOS",
+    "windows"
+  ],
+  "permissions": [
+    "core:window:allow-set-progress-bar",
+    "core:window:allow-request-user-attention",
+    "core:window:allow-set-title",
+    "opener:allow-reveal-item-in-dir",
+    "core:window:allow-start-dragging",
+    "core:window:allow-toggle-maximize",
+    "fs:allow-mkdir",
+    "updater:default",
+    "process:allow-restart"
+  ]
+}

@@ -1,0 +1,97 @@
+:root {
+  --ink: #19302d;
+  --muted: #586c67;
+  --line: #dce6e1;
+  --paper: #f7f9f8;
+  --white: #fff;
+  --teal: #08796f;
+  --teal-dark: #066158;
+  --soft: #eaf4f0;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 400 16px/1.6 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+a { color: var(--teal); text-underline-offset: 3px; }
+button { font: inherit; }
+button:focus-visible, a:focus-visible, summary:focus-visible { outline: 3px solid var(--teal); outline-offset: 3px; }
+img { max-width: 100%; height: auto; }
+h1, h2, p { margin-top: 0; }
+h1, h2 { line-height: 1.2; }
+[hidden] { display: none !important; }
+
+.page { width: min(640px, calc(100% - 32px)); margin: 0 auto; padding-block: 56px 40px; display: grid; gap: 24px; }
+
+.intro { text-align: center; }
+.intro img { border-radius: 12px; }
+.intro h1 { font-size: 2.2rem; margin: 10px 0 6px; }
+.intro p { color: var(--muted); margin: 0 auto; max-width: 460px; }
+
+.release-panel { background: var(--white); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.release-header { padding: 20px 22px 0; }
+.release-header h2 { font-size: 1.25rem; margin-bottom: 2px; }
+.release-header p { color: var(--muted); font-size: .85rem; margin-bottom: 0; }
+#release-date:not(:empty)::before { content: " · "; }
+#release-content { padding: 16px 22px 22px; }
+.loading-state { color: var(--muted); margin: 0; padding: 16px 22px 22px; }
+.system-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 16px; }
+.system-tab { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--white); color: var(--ink); font-size: .85rem; font-weight: 600; cursor: pointer; }
+.system-tab:hover { border-color: var(--teal); }
+.system-tab[aria-pressed="true"] { background: var(--soft); border-color: var(--teal); color: var(--teal-dark); }
+.system-icon { width: 18px; height: 18px; flex: none; }
+.choice-note, .compatibility-note { color: var(--muted); font-size: .84rem; margin-bottom: 10px; }
+.compatibility-note { background: #fff4e8; border-left: 3px solid #b96521; color: #714011; padding: 8px 12px; }
+.installer-grid { display: grid; gap: 8px; }
+.installer-card { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; }
+.installer-info { min-width: 0; }
+.installer-info h3 { font-size: .94rem; margin: 0 0 2px; }
+.installer-info p { color: var(--muted); font-size: .78rem; margin: 0; }
+.download-button { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; min-width: 100px; padding: 7px 12px; border: 1px solid var(--teal); border-radius: 7px; background: var(--teal); color: var(--white); font-size: .85rem; font-weight: 700; text-decoration: none; }
+.download-button:hover { background: var(--teal-dark); }
+.download-button.secondary { background: var(--white); color: var(--teal); }
+.download-button.secondary:hover { background: var(--soft); }
+.empty-state { color: var(--muted); font-size: .9rem; margin: 0; }
+.release-footer { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 22px; border-top: 1px solid var(--line); font-size: .82rem; }
+.release-footer a { font-weight: 600; }
+.release-footer button { border: 0; background: none; padding: 2px; color: var(--muted); font-size: .82rem; text-decoration: underline; cursor: pointer; }
+
+.install-help h2 { font-size: 1.05rem; margin-bottom: 6px; }
+.install-help p { color: var(--muted); font-size: .9rem; margin: 0; }
+
+.all-files summary { cursor: pointer; font-weight: 600; color: var(--teal); }
+.table-scroll { overflow-x: auto; margin-top: 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--white); }
+table { border-collapse: collapse; width: 100%; font-size: .8rem; }
+th, td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+tr:last-child td { border-bottom: 0; }
+th { color: var(--muted); font-size: .74rem; }
+td a { overflow-wrap: anywhere; }
+.hash-cell code { font-size: .7rem; overflow-wrap: anywhere; }
+.copy-button { margin-left: 6px; border: 1px solid var(--line); border-radius: 5px; background: var(--white); color: var(--teal); font-size: .7rem; padding: 2px 7px; cursor: pointer; }
+.checksum-help { color: var(--muted); font-size: .8rem; margin: 10px 0 0; }
+
+.site-footer { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px 20px; padding: 0 16px 40px; font-size: .84rem; }
+.site-footer a { color: var(--muted); }
+
+@media (max-width: 560px) {
+  .page { padding-top: 36px; }
+  .system-tabs { grid-template-columns: repeat(2, 1fr); }
+  .installer-card { flex-direction: column; align-items: stretch; }
+  .download-button { width: 100%; }
+}
+/* The file table becomes one card per file where five columns cannot fit. */
+@media (max-width: 640px) {
+  .table-scroll { overflow-x: visible; }
+  .table-scroll table, .table-scroll tbody, .table-scroll tr, .table-scroll td { display: block; width: 100%; }
+  .table-scroll thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .table-scroll tr { padding: 10px 12px; border-bottom: 1px solid var(--line); }
+  .table-scroll tr:last-child { border-bottom: 0; }
+  .table-scroll td { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 8px; padding: 3px 0; border: 0; }
+  .table-scroll td::before { content: attr(data-label); color: var(--muted); font-size: .72rem; font-weight: 700; }
+  .table-scroll td[colspan]::before { content: none; }
+  .table-scroll td[colspan] { display: block; }
+  .hash-cell code { display: block; }
+}

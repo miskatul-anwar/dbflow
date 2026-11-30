@@ -1,0 +1,52 @@
+[package]
+name = "db2e"
+version = "8.0.0"
+description = "DB2E — turn raw CSVs into normalized database schemas"
+authors = ["Miskatul Anwar <miskatul.anwar.csecu@gmail.com>"]
+license = "MIT"
+repository = "https://github.com/monks-lab/db2e"
+edition = "2021"
+rust-version = "1.80"
+
+[lib]
+name = "db2e_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+# macos-private-api: a transparent window on macOS, for the vibrancy behind the tab strip (not for the App Store).
+tauri = { version = "2", features = ["macos-private-api"] }
+tauri-plugin-opener = "2"
+tauri-plugin-os = "2"
+tauri-plugin-clipboard-manager = "2"
+tauri-plugin-store = "2"
+tauri-plugin-log = "2"
+log = "0.4"
+base64 = "0.23"
+percent-encoding = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+db2e-core = { path = "../crates/db2e-core" }
+tauri-plugin-notification = "2"
+# Saving files on Android (its WebView cannot follow download links): a "Save as" picker and the write.
+tauri-plugin-dialog = "2"
+tauri-plugin-fs = "2"
+
+# Desktop only: remember the window's size, position and maximized state between launches.
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-window-state = "2"
+# A second launch hands its files to the running window.
+tauri-plugin-single-instance = "2"
+# In-app updates from GitHub releases, and the restart after installing one.
+tauri-plugin-updater = "2"
+tauri-plugin-process = "2"
+# Native on-device LLM inference for relation naming (GGUF via Candle, pure Rust, multi-threaded CPU).
+candle-core = "0.11"
+candle-transformers = "0.11"
+tokenizers = { version = "0.21", default-features = false, features = ["fancy-regex"] }
+
+# Windows: read the OS build, to use Mica on Windows 11 only.
+[target.'cfg(windows)'.dependencies]
+windows-version = "0.1"

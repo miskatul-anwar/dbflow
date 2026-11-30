@@ -1,0 +1,316 @@
+name: Release
+
+# Builds every installer, desktop and Android, and publishes them together as one GitHub release.
+#
+#   prepare  → the tag matches the app version everywhere, the changelog has a section for it;
+#              a draft release is created with that section as its notes
+#   verify   → the full CI (the Android build is checked by the android job below)
+#   desktop  → Windows, macOS (Apple Silicon and Intel) and Linux installers, uploaded to the draft
+#   android  → the signed APK, checked and uploaded to the draft         (desktop and android run in parallel)
+#   publish  → every expected file is present; SHA256SUMS.txt is added; the release is published
+#
+# Nothing is public until every file is built, so the download page never shows a partial release.
+#
+# Trigger: push a tag (vMAJOR.MINOR.PATCH), or run the workflow with a tag; a tag that does not exist yet is
+# created on the selected commit when the release is published. Re-running a failed workflow reuses its draft.
+#
+# Android signing (required): repository secrets ANDROID_KEYSTORE_BASE64 (the .jks file, base64-encoded),
+# ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD. Every release must be signed with the
+# same key, or Android refuses to install it over the previous version.
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Version tag to release, e.g. v6.6.0 (must match the app version)"
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  # Fail the build if the relation-naming model cannot be fetched and verified (see scripts/prepare-nl-assets.mjs).
+  NF_REQUIRE_NAMING_MODEL: "1"
+
+jobs:
+  prepare:
+    name: Prepare (versions, notes, draft release)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      version: ${{ steps.version.outputs.version }}
+      release_id: ${{ steps.draft.outputs.release_id }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+
+      - name: Resolve the tag
+        id: tag
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          tag="${INPUT_TAG:-$REF_NAME}"
+          if ! [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::'$tag' is not a release tag (vMAJOR.MINOR.PATCH)."
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - name: Versions agree with the tag; changelog has the version
+        id: version
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: echo "version=$(node scripts/check-version.mjs --tag "$TAG" --changelog)" >> "$GITHUB_OUTPUT"
+
+      - name: Create (or reuse) the draft release
+        id: draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          node scripts/release-notes.mjs "$VERSION" > "$RUNNER_TEMP/notes.md"
+          existing="$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq ".[] | select(.tag_name == \"$TAG\") | [.id, .draft] | @tsv" | head -n 1)"
+          if [ -n "$existing" ]; then
+            read -r id draft <<< "$existing"
+            if [ "$draft" != "true" ]; then
+              echo "::error::Release $TAG is already published. Bump the version to release again."
+              exit 1
+            fi
+            # Point the draft at this run's commit: the tag is created there when the release is published.
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$id" -f target_commitish="$GITHUB_SHA" \
+              -F body=@"$RUNNER_TEMP/notes.md" > /dev/null
+            echo "Reusing draft release $id (now at $GITHUB_SHA)"
+          else
+            # The create call returns the new release's id. (Listing releases right after creating one can miss
+            # it: the list is updated a moment later.)
+            id="$(gh api -X POST "repos/$GITHUB_REPOSITORY/releases" \
+              -f tag_name="$TAG" -f target_commitish="$GITHUB_SHA" -f name="DB2E $TAG" \
+              -F draft=true -F body=@"$RUNNER_TEMP/notes.md" --jq .id)"
+            echo "Created draft release $id"
+          fi
+          test -n "$id"
+          echo "release_id=$id" >> "$GITHUB_OUTPUT"
+
+  verify:
+    name: Verify
+    needs: prepare
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+    # A called workflow receives no secrets unless they are passed; CI checks the Android signing key with them.
+    secrets: inherit
+    with:
+      android: false
+
+  desktop:
+    name: Desktop (${{ matrix.name }})
+    needs: [prepare, verify]
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS Apple Silicon
+            os: macos-latest
+            args: --target aarch64-apple-darwin
+            targets: aarch64-apple-darwin,wasm32-unknown-unknown
+          - name: macOS Intel
+            os: macos-latest
+            args: --target x86_64-apple-darwin
+            targets: x86_64-apple-darwin,wasm32-unknown-unknown
+          - name: Linux
+            os: ubuntu-22.04
+            args: ""
+            targets: wasm32-unknown-unknown
+          - name: Windows
+            os: windows-latest
+            args: ""
+            targets: wasm32-unknown-unknown
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: ./.github/actions/setup
+        with:
+          rust-targets: ${{ matrix.targets }}
+          cache-key: ${{ matrix.name }}
+          linux-deps: "true"
+
+      # The in-app updater only installs files signed with this key (its public half is in tauri.conf.json).
+      - name: Updater signing key
+        env:
+          KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        shell: bash
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "::error::The updater signing secret TAURI_SIGNING_PRIVATE_KEY is not set (Settings > Secrets and variables > Actions). See docs/RELEASING.md."
+            exit 1
+          fi
+
+      - name: Build and upload the installers
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          releaseId: ${{ needs.prepare.outputs.release_id }}
+          args: ${{ matrix.args }}
+          # Four jobs run at once: each editing one shared latest.json would race. The publish job builds it once.
+          includeUpdaterJson: false
+
+  android:
+    name: Android (signed APK)
+    needs: [prepare, verify]
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+
+      # The runner image includes the Android SDK; the NDK version is pinned for reproducible builds.
+      - name: Install the Android NDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;27.2.12479018" > /dev/null
+          echo "NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+
+      - uses: ./.github/actions/setup
+        with:
+          rust-targets: aarch64-linux-android,wasm32-unknown-unknown
+          cache-key: android
+
+      - name: Signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          for name in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::The Android signing secret ANDROID_${name} is not set (Settings > Secrets and variables > Actions)."
+              exit 1
+            fi
+          done
+          store="$RUNNER_TEMP/db2e-release.jks"
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$store"
+          {
+            echo "storeFile=$store"
+            echo "storePassword=$KEYSTORE_PASSWORD"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=$KEY_PASSWORD"
+          } > src-tauri/gen/android/keystore.properties
+
+      - name: Build the APK
+        run: bun run tauri android build --apk --target aarch64
+
+      - name: Check and upload the APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ needs.prepare.outputs.release_id }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          apk="$(find src-tauri/gen/android/app/build/outputs/apk -name '*-release.apk' | head -n 1)"
+          if [ -z "$apk" ]; then
+            echo "::error::No signed release APK was built."
+            find src-tauri/gen/android/app/build/outputs -name '*.apk' >&2
+            exit 1
+          fi
+          tools="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)"
+          "$tools/apksigner" verify --print-certs "$apk" | head -n 2
+          "$tools/aapt2" dump badging "$apk" | head -n 1 | grep -q "versionName='$VERSION'" \
+            || { echo "::error::The APK's version is not $VERSION."; exit 1; }
+          out="DB2E_${VERSION}_android_arm64.apk"
+          cp "$apk" "$out"
+          bash .github/scripts/upload-asset.sh "$RELEASE_ID" "$out" application/vnd.android.package-archive
+
+  publish:
+    name: Publish
+    needs: [prepare, desktop, android]
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: .github/scripts
+
+      - name: Every installer is attached
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          RELEASE_ID: ${{ needs.prepare.outputs.release_id }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets" --paginate --jq '.[].name' > "$RUNNER_TEMP/assets.txt"
+          cat "$RUNNER_TEMP/assets.txt"
+          missing=0
+          for pattern in '_x64-setup\.exe$' '_x64_en-US\.msi$' '_aarch64\.dmg$' '_x64\.dmg$' \
+                         '_amd64\.AppImage$' '_amd64\.deb$' '\.x86_64\.rpm$' '_android_arm64\.apk$'; do
+            if ! grep -Eq "$pattern" "$RUNNER_TEMP/assets.txt"; then
+              echo "::error::No file matching $pattern in release $TAG."
+              missing=1
+            fi
+          done
+          exit $missing
+
+      - name: Add latest.json (in-app updates)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          RELEASE_ID: ${{ needs.prepare.outputs.release_id }}
+        run: |
+          node .github/scripts/updater-json.mjs > latest.json
+          cat latest.json
+          bash .github/scripts/upload-asset.sh "$RELEASE_ID" latest.json application/json
+
+      - name: Add SHA256SUMS.txt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          RELEASE_ID: ${{ needs.prepare.outputs.release_id }}
+        run: |
+          # GitHub records the SHA-256 digest of every uploaded file; no download needed.
+          gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets" --paginate \
+            --jq '.[] | select(.name != "SHA256SUMS.txt") | "\(.digest | ltrimstr("sha256:"))  \(.name)"' \
+            | sort -k2 > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          if grep -qv '^[0-9a-f]\{64\}  ' SHA256SUMS.txt; then
+            echo "::error::A file has no SHA-256 digest."
+            exit 1
+          fi
+          bash .github/scripts/upload-asset.sh "$RELEASE_ID" SHA256SUMS.txt text/plain
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          RELEASE_ID: ${{ needs.prepare.outputs.release_id }}
+        run: |
+          # The tag is created on the run's commit as the release is published.
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" -f tag_name="$TAG" \
+            -f target_commitish="$GITHUB_SHA" -F draft=false -f make_latest=true \
+            --jq '"Published \(.tag_name) at \(.target_commitish): \(.html_url)"'
