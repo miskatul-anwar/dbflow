@@ -191,7 +191,7 @@ pub const OPERATIONS: &[StaticOperation] = &[
         id: "erd-generator",
         order: 17,
         dependencies: &["Key Discovery"],
-        description: "Generates Mermaid ERD",
+        description: "Generates ER diagrams",
     },
     StaticOperation {
         name: "Relation Generator",

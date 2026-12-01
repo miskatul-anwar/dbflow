@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Send, Sparkles } from 'lucide-react';
 import { Button } from '../ui/button';
-import { dependencyClosure } from '../../services/nlp/workflow/planner';
 import type { NLWorkflow } from '../../hooks/useNLWorkflow';
 
 const PLACEHOLDER = 'Describe a pipeline, e.g. “Convert it to 1NF”';
@@ -110,7 +109,7 @@ export function NLCommandBar({ nl, active = true, inline = false }: { nl: NLWork
                 <ol className="flex flex-wrap items-center gap-1.5" aria-label="Pipeline steps">
                   {res.plan.map((op, i) => {
                     const dep = res.addedAsDependencies.includes(op);
-                    const needed = dep ? res.targets.find(t => dependencyClosure([t]).has(op)) : null;
+                    const needed = dep ? res.requiredBy?.[op] : null;
                     return (
                       <li key={op} className="flex items-center gap-1.5">
                         {i > 0 && <span aria-hidden className="text-gray-300">→</span>}

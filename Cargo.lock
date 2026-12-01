@@ -1015,7 +1015,7 @@ dependencies = [
 
 [[package]]
 name = "db2e"
-version = "8.1.0"
+version = "8.1.1"
 dependencies = [
  "base64 0.23.1",
  "candle-core",
@@ -1047,7 +1047,7 @@ dependencies = [
 
 [[package]]
 name = "db2e-core"
-version = "8.1.0"
+version = "8.1.1"
 dependencies = [
  "calamine",
  "encoding_rs",
@@ -1067,7 +1067,7 @@ dependencies = [
 
 [[package]]
 name = "db2e-wasm"
-version = "8.1.0"
+version = "8.1.1"
 dependencies = [
  "db2e-core",
  "js-sys",

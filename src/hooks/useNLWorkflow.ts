@@ -38,6 +38,7 @@ function failedResolution(e: unknown): Resolution {
     excluded: [],
     plan: [],
     addedAsDependencies: [],
+    requiredBy: {},
     options: {},
     confidence: 'none',
     candidates: [],

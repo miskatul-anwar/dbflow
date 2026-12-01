@@ -3,6 +3,7 @@
  * column names; see crates/db2e-core/src/naming.rs for the implementation.
  */
 import { engine } from '../../engine';
+import { call } from '../api/backend';
 import type { IdentifierRegistry } from '../utils/identifiers';
 
 export type NameSource = 'source' | 'user' | 'model' | 'rule' | 'placeholder';
@@ -20,6 +21,11 @@ export interface NameableRelation {
 /** Identifies a relation by its content (table + columns + key), so a user's rename is found again. */
 export function relationSignature(tableName: string, r: Pick<NameableRelation, 'attributes' | 'primaryKey'>): string {
   return engine('naming.relationSignature', tableName, { attributes: r.attributes, primaryKey: r.primaryKey });
+}
+
+/** `relationSignature` from the backend: the one the app uses (the engine computes it, not the interface). */
+export function fetchRelationSignature(tableName: string, r: Pick<NameableRelation, 'attributes' | 'primaryKey'>): Promise<string> {
+  return call<string>('naming.relationSignature', tableName, { attributes: r.attributes, primaryKey: r.primaryKey });
 }
 
 export interface NamingRequest {

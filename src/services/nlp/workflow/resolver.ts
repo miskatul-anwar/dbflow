@@ -16,6 +16,8 @@ export interface Resolution {
   excluded: string[];
   plan: string[];
   addedAsDependencies: string[];
+  /** For each added dependency, the requested target that needs it (decided by the engine). */
+  requiredBy: Record<string, string>;
   options: { run?: boolean; dialect?: Dialect };
   confidence: 'high' | 'medium' | 'low' | 'none';
   candidates: { operation: string; score: number }[];

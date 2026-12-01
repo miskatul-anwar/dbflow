@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [8.1.1] - 2026-12-01
+
+### Fixed
+
+- The app no longer shows "The WebAssembly engine is not used in the app" when a workspace runs a pipeline, when the
+  palette checks which steps are ready, when a typed request explains its added steps, or when a relation is renamed.
+  Every engine call now goes through the Tauri backend. The engine reports the ready steps (`readyOperations`) and,
+  for each added step, the requested target that needs it (`requiredBy`).
+- Uploaded files are checked for spreadsheets by the backend, not by the WebAssembly engine.
+
 ## [8.1.0] - 2026-12-01
 
 ### Added

@@ -39,7 +39,11 @@ export type CandidateScore = { operation: string, score: number, };
 
 export type Thresholds = { accept: number, margin: number, floor: number, };
 
-export type Resolution = { targets: Array<string>, excluded: Array<string>, plan: Array<string>, addedAsDependencies: Array<string>, options: NlOptions, confidence: string, candidates: Array<CandidateScore>, source: string, message?: string, };
+export type Resolution = { targets: Array<string>, excluded: Array<string>, plan: Array<string>, addedAsDependencies: Array<string>, 
+/**
+ * For each operation in `added_as_dependencies`, the requested target that needs it.
+ */
+requiredBy: { [key in string]?: string }, options: NlOptions, confidence: string, candidates: Array<CandidateScore>, source: string, message?: string, };
 
 export type FileMeta = { name: string, size: number, lastModified: number, mimeType: string, };
 

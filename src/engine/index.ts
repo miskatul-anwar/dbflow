@@ -39,11 +39,15 @@ function unwrap<T>(json: string): T {
   return r.ok as T;
 }
 
+/**
+ * In the app every engine call goes to the Tauri backend, so this refuses even when the module happens to be loaded
+ * (the tests load it and then pretend to be the app, to catch any call that would break there).
+ */
 function ensureReady(): void {
-  if (ready) return;
   if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window) {
     throw new Error('The WebAssembly engine is not used in the app: reach the engine through services/api/backend.ts.');
   }
+  if (ready) return;
   throw new Error('The DB2E engine is not loaded yet (call initEngine() first).');
 }
 

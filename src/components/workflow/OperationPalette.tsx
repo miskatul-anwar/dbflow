@@ -18,13 +18,14 @@ import { Check, ChevronsLeft, Lock, RotateCcw, Search } from 'lucide-react';
 import { IconButton } from '@/components/ui/button';
 import { OPERATIONS } from '../../config/operations';
 import { getOperationVisual, PHASE_ACCENTS } from '../../config/operationVisuals';
-import { dependenciesMet } from '../../services/nlp/workflow/planner';
 import { DEFAULT_PALETTE_WIDTH, isListMode } from '../../hooks/usePaletteResize';
 import type { OperationDefinition, PhaseType } from '../../types';
 
 interface OperationPaletteProps {
   /** Operations already on the canvas. */
   activeOperations?: string[];
+  /** Operations whose prerequisites are all on the canvas (the engine's graph view decides). */
+  readyOperations?: string[];
   /** Add an operation whose prerequisites are all on the canvas. */
   onAdd: (label: string) => void;
   /** Add an operation together with the prerequisites it is missing. */
@@ -47,6 +48,7 @@ interface TooltipState {
 
 export function OperationPalette({
   activeOperations = [],
+  readyOperations = [],
   onAdd,
   onAddWithPrerequisites,
   width = DEFAULT_PALETTE_WIDTH,
@@ -60,8 +62,8 @@ export function OperationPalette({
 
   const stateOf = useCallback(
     (label: string): OpState =>
-      activeOperations.includes(label) ? 'added' : dependenciesMet(label, activeOperations) ? 'ready' : 'locked',
-    [activeOperations],
+      activeOperations.includes(label) ? 'added' : readyOperations.includes(label) ? 'ready' : 'locked',
+    [activeOperations, readyOperations],
   );
 
   const missingFor = useCallback(
