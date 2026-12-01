@@ -6,7 +6,7 @@ use crate::nl::anchors::fnv1a_32_js;
 use crate::nl::input_prep::prepare_input;
 use crate::nl::lexical::{resolve_lexical, split_clauses, LexicalResult, NlOptions};
 use crate::workflow::operations::all_operation_names;
-use crate::workflow::planner::{plan_for, PlanError};
+use crate::workflow::planner::{dependency_closure, plan_for, PlanError};
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -49,6 +49,8 @@ pub struct Resolution {
     pub excluded: Vec<String>,
     pub plan: Vec<String>,
     pub added_as_dependencies: Vec<String>,
+    /// For each operation in `added_as_dependencies`, the requested target that needs it.
+    pub required_by: IndexMap<String, String>,
     pub options: NlOptions,
     pub confidence: String,
     pub candidates: Vec<CandidateScore>,
@@ -65,6 +67,7 @@ impl Default for Resolution {
             excluded: vec![],
             plan: vec![],
             added_as_dependencies: vec![],
+            required_by: IndexMap::new(),
             options: NlOptions::default(),
             confidence: "none".into(),
             candidates: vec![],
@@ -323,6 +326,7 @@ pub fn finalize_resolve(
         excluded: excluded.clone(),
         plan: vec![],
         added_as_dependencies: vec![],
+        required_by: IndexMap::new(),
         options: prep.lexical.options,
         confidence: confidence.clone(),
         candidates: candidates.clone(),
@@ -375,10 +379,21 @@ pub fn finalize_resolve(
                     ..base
                 };
             }
+            let required_by = planned
+                .added_as_dependencies
+                .iter()
+                .filter_map(|dep| {
+                    targets
+                        .iter()
+                        .find(|t| dependency_closure(std::slice::from_ref(*t)).is_ok_and(|c| c.contains(dep.as_str())))
+                        .map(|t| (dep.clone(), t.clone()))
+                })
+                .collect();
             Resolution {
                 targets,
                 plan: planned.plan,
                 added_as_dependencies: planned.added_as_dependencies,
+                required_by,
                 message: combined_note,
                 ..base
             }

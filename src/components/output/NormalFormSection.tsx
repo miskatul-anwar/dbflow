@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Table, Hash, Layers, Database, GitBranch, Key, ExternalLink, ArrowRight, Split } from 'lucide-react';
 import { RelationSchema } from '../../types';
-import { relationSignature } from '../../services/naming/relationNames';
+import { fetchRelationSignature } from '../../services/naming/relationNames';
 import { saveUserName } from '../../services/naming/userNames';
 
 interface NormalFormSectionProps {
@@ -238,8 +238,10 @@ function RelationTitle({ relation }: { relation: RelationSchema }) {
     const commit = (value: string) => {
       setEditing(false);
       if (value.trim() === shown) return;
-      saveUserName(relationSignature(relation.sourceTable!, relation), value);
       setTyped(value.trim() || null);
+      fetchRelationSignature(relation.sourceTable!, relation)
+        .then(signature => saveUserName(signature, value))
+        .catch(e => console.error('Could not remember the relation name:', e));
     };
     return (
       <input

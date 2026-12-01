@@ -398,6 +398,7 @@ function Workspace({ tabId, active, onStatus, onSuggestTitle }: WorkspaceProps) 
         <div className="nf-side-card nf-side-card--grow" aria-label="Operation palette">
         <OperationPalette
           activeOperations={graph.placedOperationLabels}
+          readyOperations={graph.readyOperations}
           onAdd={graph.tryAddOperation}
           onAddWithPrerequisites={addWithPrerequisites}
           width={palette.width}

@@ -3,12 +3,16 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup, within } from '@testing-library/react';
 import { OperationPalette } from './OperationPalette';
 import { ALL_OPERATION_NAMES } from '../../config/operations';
+import { engine } from '../../engine';
 
 afterEach(cleanup);
 
 const setup = (props: Partial<React.ComponentProps<typeof OperationPalette>> = {}) => {
   const h = { onAdd: vi.fn(), onAddWithPrerequisites: vi.fn(), onCollapse: vi.fn(), onResetWidth: vi.fn() };
-  render(<OperationPalette width={248} {...h} {...props} />);
+  // What the engine's graph view reports as ready for these placed steps (the app gets it from the backend).
+  const placed = props.activeOperations ?? [];
+  const ready = ALL_OPERATION_NAMES.filter(op => !placed.includes(op) && engine<boolean>('workflow.dependenciesMet', op, placed));
+  render(<OperationPalette width={248} readyOperations={ready} {...h} {...props} />);
   return h;
 };
 const item = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}\\.`) });

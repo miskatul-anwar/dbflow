@@ -6,8 +6,8 @@
  *  - Browser: the WebAssembly build runs in a Web Worker so the window stays responsive;
  *    `cancel()` terminates the worker. Without workers it runs on the main thread.
  */
-import { invoke, Channel, isTauri, type InvokeArgs } from '@tauri-apps/api/core';
-import { isTauriMobile } from '../../utils/platform';
+import { invoke, Channel, type InvokeArgs } from '@tauri-apps/api/core';
+import { inTauri, isTauriMobile } from '../../utils/platform';
 import { canReadNativePathDirectly, getNativePath, readNativeFileBlob } from '../nativeFiles';
 import { isSpreadsheetXml, legacySpreadsheetToCsvFiles, needsLegacyReader } from '../processors/spreadsheetProcessor';
 import DatabaseService, {
@@ -24,12 +24,9 @@ export interface EngineRun {
   cancel: () => void;
 }
 
+/** The app (desktop or Android): the same check every other part of the interface uses to pick the backend. */
 function nativeAvailable(): boolean {
-  try {
-    return isTauri();
-  } catch {
-    return false;
-  }
+  return inTauri();
 }
 
 /** Base64 text of the bytes, built in slices so large files do not overflow the call stack. */

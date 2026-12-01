@@ -47,6 +47,8 @@ export interface GraphView {
   placedOperationLabels: string[];
   /** The placed steps in run order (the phone's list). */
   orderedSteps: string[];
+  /** Steps not yet placed whose every dependency is placed (the engine decides; the palette shows them as ready). */
+  readyOperations: string[];
   validation: ValidationResult;
 }
 
@@ -91,6 +93,7 @@ const EMPTY_VIEW: GraphView = {
   operationLabels: [],
   placedOperationLabels: [],
   orderedSteps: [],
+  readyOperations: [],
   validation: { isValid: true, errors: [], warnings: [] },
 };
 
@@ -312,6 +315,7 @@ export function useWorkflowGraph({ log }: UseWorkflowGraphOptions = {}) {
     operationLabels: view.operationLabels,
     placedOperationLabels: view.placedOperationLabels,
     orderedSteps: view.orderedSteps,
+    readyOperations: view.readyOperations,
     /** Whether the engine has answered at least once (a new canvas is empty until then). */
     loaded: view !== EMPTY_VIEW,
     /** The engine's check of the whole graph. */

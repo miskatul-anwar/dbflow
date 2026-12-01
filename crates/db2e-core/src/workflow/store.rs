@@ -105,6 +105,8 @@ pub struct View {
     pub placed_operation_labels: Vec<String>,
     /// The placed steps in run order (the phone's list).
     pub ordered_steps: Vec<String>,
+    /// Steps not yet placed whose every dependency is placed (the palette shows them as ready to add).
+    pub ready_operations: Vec<String>,
     pub validation: ValidationResult,
 }
 
@@ -163,6 +165,10 @@ pub fn view(state: &GraphState) -> View {
         can_redo: !state.redo_stack.is_empty(),
         operation_labels: if topo.has_cycle { vec![] } else { topo.operation_labels },
         ordered_steps: crate::workflow::planner::ordered_ops(&placed),
+        ready_operations: crate::workflow::operations::all_operation_names()
+            .into_iter()
+            .filter(|op| !placed.contains(op) && crate::workflow::planner::dependencies_met(op, &placed))
+            .collect(),
         placed_operation_labels: placed,
         validation: validate_sequence(&state.nodes, Some(&state.edges)),
     }
