@@ -117,7 +117,7 @@ export interface SpreadsheetConversion {
 }
 
 /**
- * Workbook to CSV. The Rust engine (calamine, crates/db2e-core/src/spreadsheet.rs) reads every
+ * Workbook to CSV. The Rust engine (calamine, crates/dbe2-core/src/spreadsheet.rs) reads every
  * modern format; SheetJS remains only as a fallback for the legacy formats calamine cannot read
  * (.xlsb with short cell records, BIFF2-5 .xls, SpreadsheetML 2003 .xml and flat .fods).
  */

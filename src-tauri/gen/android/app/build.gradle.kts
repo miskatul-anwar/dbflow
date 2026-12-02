@@ -24,10 +24,10 @@ val appVersionCode: Int = appVersion.split("-")[0].split(".").map { it.toInt() }
 
 android {
     compileSdk = 36
-    namespace = "com.miskatul.db2e"
+    namespace = "com.miskatul.dbe2"
     defaultConfig {
         manifestPlaceholders["usesCleartextTraffic"] = "false"
-        applicationId = "com.miskatul.db2e"
+        applicationId = "com.miskatul.dbe2"
         minSdk = 24
         targetSdk = 36
         versionCode = tauriProperties.getProperty("tauri.android.versionCode")?.toInt() ?: appVersionCode

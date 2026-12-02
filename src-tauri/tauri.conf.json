@@ -1,12 +1,12 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "DB2E",
+  "productName": "DBE2",
   "version": "8.1.1",
-  "identifier": "com.miskatul.db2e",
+  "identifier": "com.miskatul.dbe2",
   "plugins": {
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEIwMzg1RkIyRkY0ODE1MjIKUldRaUZVai9zbDg0c0h5bitYUG5KR0RtKzFrRDhUandlK0FoYlJ5R0hQZENEVGVoL1o2WFRHOUUK",
-      "endpoints": ["https://github.com/monks-lab/db2e/releases/latest/download/latest.json"],
+      "endpoints": ["https://github.com/monks-lab/dbe2/releases/latest/download/latest.json"],
       "windows": { "installMode": "passive" }
     }
   },
@@ -21,7 +21,7 @@
       {
         "label": "main",
         "create": false,
-        "title": "DB2E — CSV to Normalized Database Schema",
+        "title": "DBE₂ — CSV to Normalized Database Schema",
         "titleBarStyle": "Visible",
         "width": 1280,
         "height": 800,

@@ -3,7 +3,7 @@
  * Never throws into the UI; with no embeddings it degrades to keywords only.
  *
  * All input preparation, lexical parsing, cosine scoring, threshold decisions,
- * hybrid merging, and conflict formatting run in `crates/db2e-core/src/nl/resolver.rs`.
+ * hybrid merging, and conflict formatting run in `crates/dbe2-core/src/nl/resolver.rs`.
  * TypeScript only orchestrates the async embedding provider + timeout boundary.
  */
 import { engine } from '../../../engine';

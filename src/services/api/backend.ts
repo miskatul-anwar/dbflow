@@ -1,5 +1,5 @@
 /**
- * The one way the interface reaches the engine (crates/db2e-core).
+ * The one way the interface reaches the engine (crates/dbe2-core).
  *
  * Desktop and Android: the Tauri backend (`engine_call`, run off the UI thread). The WebAssembly engine is not
  * loaded in the app at all. Browser build, tests and the CLI: the WebAssembly engine, as a stand-in backend behind

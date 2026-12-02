@@ -1,7 +1,7 @@
-//! `cargo run --release -p db2e-core --example bench -- file.csv [more.csv]`: times a full run and
-//! reports peak memory (Linux). Set `DB2E_BENCH_OUT=result.json` to keep the result.
-use db2e_core::analysis::Progress;
-use db2e_core::pipeline::{finish, prepare, InputFile};
+//! `cargo run --release -p dbe2-core --example bench -- file.csv [more.csv]`: times a full run and
+//! reports peak memory (Linux). Set `DBE2_BENCH_OUT=result.json` to keep the result.
+use dbe2_core::analysis::Progress;
+use dbe2_core::pipeline::{finish, prepare, InputFile};
 use std::time::Instant;
 
 fn main() {
@@ -50,8 +50,8 @@ fn main() {
     let p = prepare(
         files,
         ops.iter().map(|s| s.to_string()).collect(),
-        // DB2E_BENCH_OPTIONS='{"maxParallelFiles":1}' passes engine options.
-        std::env::var("DB2E_BENCH_OPTIONS")
+        // DBE2_BENCH_OPTIONS='{"maxParallelFiles":1}' passes engine options.
+        std::env::var("DBE2_BENCH_OPTIONS")
             .ok()
             .and_then(|o| serde_json::from_str(&o).ok())
             .unwrap_or_else(|| serde_json::json!({})),
@@ -70,8 +70,8 @@ fn main() {
         json.starts_with("{\"success\":true")
     );
     eprintln!("peak memory: {} MB", peak_mb());
-    // DB2E_BENCH_OUT=result.json keeps the result for inspection.
-    if let Ok(path) = std::env::var("DB2E_BENCH_OUT") {
+    // DBE2_BENCH_OUT=result.json keeps the result for inspection.
+    if let Ok(path) = std::env::var("DBE2_BENCH_OUT") {
         std::fs::write(&path, &json).expect("write result");
     }
 }

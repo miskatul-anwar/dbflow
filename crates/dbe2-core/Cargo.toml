@@ -1,6 +1,6 @@
 [package]
-name = "db2e-core"
-description = "DB2E analysis engine: CSV/spreadsheet parsing, FD mining, normalization, foreign keys, ERD/SQL/report generation"
+name = "dbe2-core"
+description = "DBE₂ analysis engine: CSV/spreadsheet parsing, FD mining, normalization, foreign keys, ERD/SQL/report generation"
 version.workspace = true
 authors.workspace = true
 license.workspace = true

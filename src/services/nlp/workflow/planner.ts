@@ -1,7 +1,7 @@
 /**
  * Pipeline planner: targets -> minimal valid pipeline.
  *
- * Thin binding over `crates/db2e-core/src/workflow/planner.rs`.
+ * Thin binding over `crates/dbe2-core/src/workflow/planner.rs`.
  */
 import { engine } from '../../../engine';
 

@@ -1,12 +1,12 @@
 /**
- * Bridge to the Rust engine (crates/db2e-core).
+ * Bridge to the Rust engine (crates/dbe2-core).
  *
  * The desktop and Android apps never load this: they reach the engine natively through Tauri commands
  * (`services/api/backend.ts` for engine calls, `engineClient.ts` for runs). The same crate is compiled to
  * WebAssembly (`./pkg`, built by `scripts/build-engine.mjs`) for the browser build, Web Workers, the CLI and the
  * test suite, where it stands in for the backend. Every engine function exchanges JSON.
  */
-import init, * as wasm from './pkg/db2e_wasm.js';
+import init, * as wasm from './pkg/dbe2_wasm.js';
 
 let ready = false;
 let loading: Promise<void> | null = null;
@@ -15,7 +15,7 @@ let loading: Promise<void> | null = null;
 export function initEngine(source?: BufferSource | URL | string): Promise<void> {
   if (ready) return Promise.resolve();
   loading ??= (async () => {
-    const module_or_path = source ?? new URL('./pkg/db2e_wasm_bg.wasm', import.meta.url);
+    const module_or_path = source ?? new URL('./pkg/dbe2_wasm_bg.wasm', import.meta.url);
     await init({ module_or_path });
     ready = true;
   })();
@@ -48,7 +48,7 @@ function ensureReady(): void {
     throw new Error('The WebAssembly engine is not used in the app: reach the engine through services/api/backend.ts.');
   }
   if (ready) return;
-  throw new Error('The DB2E engine is not loaded yet (call initEngine() first).');
+  throw new Error('The DBE₂ engine is not loaded yet (call initEngine() first).');
 }
 
 /**

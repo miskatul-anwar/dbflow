@@ -8,7 +8,7 @@ use crate::resources;
 use candle_core::quantized::gguf_file;
 use candle_core::{Device, Tensor};
 use candle_transformers::models::quantized_llama::ModelWeights;
-use db2e_core::naming::{naming_messages, ChatMessage};
+use dbe2_core::naming::{naming_messages, ChatMessage};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};

@@ -11,7 +11,7 @@ import { isDesktopTauri } from '../utils/platform';
 import { setStoredSetting } from '../services/settingsStore';
 
 export type Theme = 'light' | 'dark';
-const KEY = 'db2e.theme';
+const KEY = 'dbe2.theme';
 
 function read(): Theme | null {
   try {

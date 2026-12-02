@@ -1,6 +1,6 @@
 /**
  * Relation names (source, user, model or placeholder). The engine never builds a name out of
- * column names; see crates/db2e-core/src/naming.rs for the implementation.
+ * column names; see crates/dbe2-core/src/naming.rs for the implementation.
  */
 import { engine } from '../../engine';
 import { call } from '../api/backend';

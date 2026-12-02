@@ -1,6 +1,6 @@
 /**
  * Normalized data export: CSV per relation, INSERTs in dependency order, orphan checks.
- * Implemented in Rust: crates/db2e-core/src/schema.rs.
+ * Implemented in Rust: crates/dbe2-core/src/schema.rs.
  */
 import type { DecomposedRelation, SQLDialect } from '../api/databaseService';
 import type { BuiltSchema } from './schemaGraph';

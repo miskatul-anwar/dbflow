@@ -1,4 +1,4 @@
-package com.miskatul.db2e
+package com.miskatul.dbe2
 
 import android.os.Bundle
 import androidx.activity.enableEdgeToEdge

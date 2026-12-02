@@ -3,7 +3,7 @@
   "configVersion": 0,
   "workspaces": {
     "": {
-      "name": "db2e",
+      "name": "dbe2",
       "dependencies": {
         "@fontsource/inter": "^5.3.0",
         "@hpcc-js/wasm-graphviz": "^1.30.0",

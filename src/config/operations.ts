@@ -1,5 +1,5 @@
 /**
- * The operation catalog (`crates/db2e-core/src/workflow/operations.rs`): static data the interface shows. The app
+ * The operation catalog (`crates/dbe2-core/src/workflow/operations.rs`): static data the interface shows. The app
  * loads it from the backend once, before the first render (`loadOperationsCatalog`); the browser build and tests
  * read it from the WebAssembly engine on first use.
  */
@@ -66,7 +66,7 @@ function lazyProxy<T extends object>(target: T): T {
   });
 }
 
-/** Operation catalog backed by `crates/db2e-core/src/workflow/operations.rs`. */
+/** Operation catalog backed by `crates/dbe2-core/src/workflow/operations.rs`. */
 export const OPERATIONS: Record<string, OperationDefinition> = lazyProxy(opsTarget);
 
 export const ALL_OPERATION_NAMES: string[] = lazyProxy(allNamesTarget);

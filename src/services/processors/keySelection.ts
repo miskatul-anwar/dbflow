@@ -1,6 +1,6 @@
 /**
  * Primary-key selection (identifier column, smallest clean candidate key, or a surrogate key).
- * Implemented in Rust: crates/db2e-core/src/keys.rs.
+ * Implemented in Rust: crates/dbe2-core/src/keys.rs.
  */
 import { engine } from '../../engine';
 

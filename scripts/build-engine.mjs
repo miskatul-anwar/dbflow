@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 /**
- * Builds the Rust engine (crates/db2e-core) to WebAssembly for the browser build and the tests:
- *   cargo build -p db2e-wasm --target wasm32-unknown-unknown --release
+ * Builds the Rust engine (crates/dbe2-core) to WebAssembly for the browser build and the tests:
+ *   cargo build -p dbe2-wasm --target wasm32-unknown-unknown --release
  *   wasm-bindgen --target web --out-dir src/engine/pkg
  *
  * Skips the build when the output is newer than every Rust source file. The desktop app links the
  * same crate natively (src-tauri), so this step only matters for the webview fallback and Vitest.
  *
  * Requirements: `rustup target add wasm32-unknown-unknown` and `cargo install wasm-bindgen-cli`
- * (the version must match the `wasm-bindgen` crate in crates/db2e-wasm/Cargo.toml).
+ * (the version must match the `wasm-bindgen` crate in crates/dbe2-wasm/Cargo.toml).
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, statSync } from 'node:fs';
@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = join(root, 'src', 'engine', 'pkg');
-const wasmOut = join(out, 'db2e_wasm_bg.wasm');
+const wasmOut = join(out, 'dbe2_wasm_bg.wasm');
 const force = process.argv.includes('--force');
 
 function newest(dir) {
@@ -39,11 +39,11 @@ if (!force && existsSync(wasmOut) && statSync(wasmOut).mtimeMs >= sources) {
 
 const run = (cmd, args) => execFileSync(cmd, args, { cwd: root, stdio: 'inherit' });
 console.log('[engine] building Rust engine for WebAssembly…');
-run('cargo', ['build', '-p', 'db2e-wasm', '--target', 'wasm32-unknown-unknown', '--release']);
+run('cargo', ['build', '-p', 'dbe2-wasm', '--target', 'wasm32-unknown-unknown', '--release']);
 run('wasm-bindgen', [
   '--target', 'web',
   '--out-dir', out,
-  '--out-name', 'db2e_wasm',
-  join(root, 'target', 'wasm32-unknown-unknown', 'release', 'db2e_wasm.wasm'),
+  '--out-name', 'dbe2_wasm',
+  join(root, 'target', 'wasm32-unknown-unknown', 'release', 'dbe2_wasm.wasm'),
 ]);
 console.log('[engine] done:', out);

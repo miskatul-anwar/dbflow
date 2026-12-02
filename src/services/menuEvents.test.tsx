@@ -6,11 +6,11 @@ import { registerWorkspaceCommands, runWorkspaceCommand } from './workspaceComma
 import { applyShellInfo, menuOwnsShortcuts, overlayTitleBar, shellMaterial } from './shellInfo';
 import { ThemeToggle } from '../theme/ThemeToggle';
 
-const shell = (value: unknown) => ((window as unknown as Record<string, unknown>).__DB2E_SHELL__ = value);
+const shell = (value: unknown) => ((window as unknown as Record<string, unknown>).__DBE2_SHELL__ = value);
 
 afterEach(() => {
   cleanup();
-  delete (window as unknown as Record<string, unknown>).__DB2E_SHELL__;
+  delete (window as unknown as Record<string, unknown>).__DBE2_SHELL__;
   delete document.documentElement.dataset.material;
   delete document.documentElement.dataset.platform;
 });

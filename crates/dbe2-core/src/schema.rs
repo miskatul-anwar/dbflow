@@ -546,7 +546,7 @@ pub fn export_normalized_data_with(schema: &BuiltSchema, dialect: Dialect, with_
     });
     let mut files = Vec::new();
     let mut inserts = vec![
-        "-- DB2E normalized data".to_string(),
+        "-- DBE₂ normalized data".to_string(),
         format!("-- Dialect: {}", dialect.name().to_uppercase()),
         "-- Load after the CREATE TABLE statements; tables are ordered so parents come first.".into(),
         String::new(),

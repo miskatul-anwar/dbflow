@@ -1,6 +1,6 @@
 /**
  * Barker, crow's-foot (Information Engineering) and UML notations as Graphviz DOT (Rust:
- * crates/db2e-core/src/erd_dot.rs).
+ * crates/dbe2-core/src/erd_dot.rs).
  */
 import type { ChenRelation } from './chenErd';
 import { engine } from '../../engine';

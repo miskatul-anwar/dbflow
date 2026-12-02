@@ -1,5 +1,5 @@
 {
-  "name": "db2e",
+  "name": "dbe2",
   "description": "Turn raw CSV files into normalized database schemas — ERDs, SQL DDL and normalization reports. Local-first desktop app: a Rust engine (native in Tauri, WebAssembly in the browser) with a React UI.",
   "keywords": [
     "erd",
@@ -21,11 +21,11 @@
   "type": "module",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/monks-lab/db2e.git"
+    "url": "git+https://github.com/monks-lab/dbe2.git"
   },
-  "homepage": "https://github.com/monks-lab/db2e#readme",
+  "homepage": "https://github.com/monks-lab/dbe2#readme",
   "bugs": {
-    "url": "https://github.com/monks-lab/db2e/issues"
+    "url": "https://github.com/monks-lab/dbe2/issues"
   },
   "author": "Miskatul Anwar <miskatul.anwar.csecu@gmail.com>",
   "engines": {

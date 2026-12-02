@@ -1,4 +1,4 @@
-/src/main/java/com/miskatul/db2e/generated
+/src/main/java/com/miskatul/dbe2/generated
 /src/main/jniLibs/**/*.so
 /src/main/assets/tauri.conf.json
 /tauri.build.gradle.kts

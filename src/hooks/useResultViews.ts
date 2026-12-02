@@ -1,5 +1,5 @@
 /**
- * Everything the results pages show, prepared by the engine (`crates/db2e-core/src/result_views.rs`, served by
+ * Everything the results pages show, prepared by the engine (`crates/dbe2-core/src/result_views.rs`, served by
  * `services/api/resultViews.ts`). Shared by the desktop Output page and the phone results screen so both always show
  * the exact same numbers.
  */

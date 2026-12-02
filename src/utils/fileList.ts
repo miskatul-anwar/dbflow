@@ -1,7 +1,7 @@
 /**
  * The uploaded files of a workspace, as an ordered list.
  * Which files are accepted (supported type, no duplicates) and which names are valid is decided by the engine
- * (`crates/db2e-core/src/file_list.rs`, through the backend); this module only wraps browser `File` objects, keeps
+ * (`crates/dbe2-core/src/file_list.rs`, through the backend); this module only wraps browser `File` objects, keeps
  * native desktop path bindings, and formats names and sizes for display.
  */
 import { call } from '../services/api/backend';

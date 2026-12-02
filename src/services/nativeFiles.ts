@@ -1,7 +1,7 @@
 /**
  * Zero-copy native file references for the desktop Tauri app.
  *
- * When a file arrives via OS drag-drop, native file picker (`pick_data_files`), or "Open with DB2E",
+ * When a file arrives via OS drag-drop, native file picker (`pick_data_files`), or "Open with DBE₂",
  * Rust authorizes its path in `Engine::allowed_paths`. Storing the OS path in a WeakMap keyed by the
  * `File` handle lets `engineClient.ts` call `engine_upload_path` so Rust reads the bytes directly
  * from disk on a blocking thread with zero JS memory copy or IPC byte transfer.

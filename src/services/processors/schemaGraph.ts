@@ -1,6 +1,6 @@
 /**
  * Multi-table schema assembly, Mermaid ERD and DDL input from the normalized relations.
- * Implemented in Rust: crates/db2e-core/src/schema.rs.
+ * Implemented in Rust: crates/dbe2-core/src/schema.rs.
  */
 import type { CrossTableRelationship, RelationSchema } from '../../types';
 import type { DecomposedRelation } from '../api/databaseService';

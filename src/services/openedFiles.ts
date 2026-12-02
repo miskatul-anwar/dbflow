@@ -1,5 +1,5 @@
 /**
- * Files opened from the operating system: "Open with DB2E", a double-click on an associated .csv/.xlsx/.xls, or a
+ * Files opened from the operating system: "Open with DBE₂", a double-click on an associated .csv/.xlsx/.xls, or a
  * file dropped on the app's icon. They go to the workspace on screen: data files to its file list (as if added in the
  * Files sidebar), a saved workflow (.json) is loaded as its pipeline.
  *

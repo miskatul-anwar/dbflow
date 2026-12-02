@@ -1,13 +1,13 @@
 # Quality model (ISO/IEC 25000 SQuaRE)
 
-DB2E follows the **ISO/IEC 25000 SQuaRE** series (Systems and software Quality Requirements and Evaluation).
+DBE<sub>2</sub> follows the **ISO/IEC 25000 SQuaRE** series (Systems and software Quality Requirements and Evaluation).
 Its product quality is specified and evaluated with the **ISO/IEC 25010** quality model, the data it produces with
 **ISO/IEC 25012**, and its measures are reported in the style of **ISO/IEC 25020 / 25023**. This page says, for each
 characteristic, what the requirement is, how it is checked, and what is **not** covered.
 
 **What this does and does not claim.** It is a self-assessment by the project, carried out on the model and
 measures above. It is **not** a third-party evaluation and **not** a certificate: SQuaRE gives a model and
-a process, not a pass mark, and no accredited body has evaluated DB2E. Say "evaluated against ISO/IEC 25010
+a process, not a pass mark, and no accredited body has evaluated DBE<sub>2</sub>. Say "evaluated against ISO/IEC 25010
 (SQuaRE)", not "ISO certified" or "compliant with ISO/IEC 25000".
 
 `bun run quality` runs the automated gates (typecheck, lint, tests, production-dependency audit).
@@ -20,7 +20,7 @@ a process, not a pass mark, and no accredited body has evaluated DB2E. Say "eval
 | Quality management (2500n) | ISO/IEC 25000, 25001 | This page is the quality plan: one owner (the maintainer), one page per release, reviewed with the release checklist below. |
 | Quality model (2501n) | ISO/IEC 25010:2023 (product), 25012 (data) | The two tables below: every product characteristic of the 2023 model, and the data-quality characteristics of the outputs. |
 | Quality measurement (2502n) | ISO/IEC 25020, 25023 | *Measurement*: each measure has a value and the command that reproduces it. |
-| Quality requirements (2503n) | ISO/IEC 25030 | The *Requirement* column states, per characteristic, what DB2E must do; *Not covered* states the limits. |
+| Quality requirements (2503n) | ISO/IEC 25030 | The *Requirement* column states, per characteristic, what DBE<sub>2</sub> must do; *Not covered* states the limits. |
 | Quality evaluation (2504n) | ISO/IEC 25040 | *Reviewing a release*: establish the requirements (this page), specify the measures, run them, and record the result under *Checked on this revision*. |
 
 | ISO/IEC 25010 characteristic | Requirement | Evidence | Not covered |
@@ -76,7 +76,7 @@ What the tool reports about **your** data, and how its own outputs are made trus
 | High / critical advisories in shipped dependencies | 0 (395 packages) | `bun audit --prod` |
 | Lint errors | 0 (175 warnings, capped) | `bun run lint`, `cargo clippy --workspace --all-targets -- -D warnings` |
 | Start-up JavaScript | about 0.8 MB | `bun run build` |
-| Throughput, nine tables, 431,991 rows × 891 columns | about 55 s on 4 cores (115 s on 1), 7.8 GB peak | `cargo run --release -p db2e-core --example demo_data -- demo` then `cargo run --release -p db2e-core --example bench -- demo/*.csv` |
+| Throughput, nine tables, 431,991 rows × 891 columns | about 55 s on 4 cores (115 s on 1), 7.8 GB peak | `cargo run --release -p dbe2-core --example demo_data -- demo` then `cargo run --release -p dbe2-core --example bench -- demo/*.csv` |
 
 ## Checked on this revision
 

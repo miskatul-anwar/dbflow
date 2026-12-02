@@ -44,12 +44,12 @@ pub fn sanitize_export_name(name: &str) -> String {
     }
 }
 
-/// Convert an `ExportItem` payload into UTF-8 bytes using `db2e_core` for structured CSV rows.
+/// Convert an `ExportItem` payload into UTF-8 bytes using `dbe2_core` for structured CSV rows.
 pub fn serialize_export_item(item: &ExportItem) -> Result<Vec<u8>, String> {
     match &item.content {
         Value::String(s) => Ok(s.as_bytes().to_vec()),
         Value::Array(_) if item.file_type.as_deref() == Some("csv") => {
-            let csv = db2e_core::call("ddl.rowsToCsv", json!([item.content]))?;
+            let csv = dbe2_core::call("ddl.rowsToCsv", json!([item.content]))?;
             let text = csv
                 .as_str()
                 .ok_or_else(|| "engine returned non-string CSV output".to_string())?;
@@ -178,7 +178,7 @@ mod tests {
     use super::*;
 
     fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("db2e-export-test-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("dbe2-export-test-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir

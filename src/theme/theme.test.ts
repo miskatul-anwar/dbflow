@@ -19,7 +19,7 @@ describe('window title bar theme', () => {
 
   it('follows the chosen theme in the desktop app', async () => {
     tauri = true;
-    localStorage.setItem('db2e.theme', 'dark');
+    localStorage.setItem('dbe2.theme', 'dark');
     applyTheme('dark');
     await flush();
     expect(document.documentElement.dataset.theme).toBe('dark');

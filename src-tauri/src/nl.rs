@@ -1,9 +1,9 @@
-//! Natural-language requests, resolved entirely in the backend: the engine's flow (`db2e_core::nl::service`) with
+//! Natural-language requests, resolved entirely in the backend: the engine's flow (`dbe2_core::nl::service`) with
 //! the native MiniLM model (`embed_model`) as its embedder. The WebView sends the sentence and shows the plan.
 
 use crate::embed_model;
-use db2e_core::nl::resolver::{Resolution, Thresholds};
-use db2e_core::nl::service::{self, Embedder};
+use dbe2_core::nl::resolver::{Resolution, Thresholds};
+use dbe2_core::nl::service::{self, Embedder};
 use tauri::AppHandle;
 
 struct NativeMiniLm<'a>(&'a AppHandle);

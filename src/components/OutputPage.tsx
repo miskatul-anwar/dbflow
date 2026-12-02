@@ -221,7 +221,7 @@ function OutputContent({
       <header className="nf-header">
         <div className="flex w-full items-center justify-between gap-3 px-3 py-1.5">
           <div className="flex min-w-0 items-center gap-3">
-            <img src="/icon.png" alt="DB2E" className="h-7 w-7 shrink-0 object-contain" />
+            <img src="/icon.png" alt="DBE₂" className="h-7 w-7 shrink-0 object-contain" />
             <Button variant="ghost" onClick={() => navigate('/')} aria-label="Back to the workflow canvas" className="shrink-0">
               <ArrowLeft />
               <span className="hidden sm:inline">Back</span>

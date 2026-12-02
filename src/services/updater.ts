@@ -1,7 +1,7 @@
 /**
  * In-app updates (desktop app): a few seconds after launch the app asks GitHub for the latest release's manifest
  * (latest.json, built by the release workflow). When a newer, correctly signed version exists, a toast stays until
- * dismissed: "DB2E 7.2.0 is ready" with an Update button that downloads it, installs it and restarts the app.
+ * dismissed: "DBE₂ 7.2.0 is ready" with an Update button that downloads it, installs it and restarts the app.
  *
  * A run in progress is never cut short: Update then asks the user to finish or cancel it first. Android and
  * .deb/.rpm installs update through the download page instead. Never throws.
@@ -31,7 +31,7 @@ export async function installUpdate(update: AvailableUpdate, deps: Pick<UpdaterD
     toast('warning', 'Finish or cancel the running pipeline first, then update.');
     return false;
   }
-  toast('info', `Downloading DB2E ${update.version}…`, { sticky: true });
+  toast('info', `Downloading DBE₂ ${update.version}…`, { sticky: true });
   try {
     await update.downloadAndInstall();
     await deps.relaunch();
@@ -53,7 +53,7 @@ export async function checkForUpdate(deps: UpdaterDeps): Promise<AvailableUpdate
   }
   if (!update) return null;
   const found = update;
-  toast('info', `DB2E ${found.version} is ready`, {
+  toast('info', `DBE₂ ${found.version} is ready`, {
     description: 'Installs and restarts the app.',
     sticky: true,
     action: { label: 'Update', onClick: () => void installUpdate(found, deps) },

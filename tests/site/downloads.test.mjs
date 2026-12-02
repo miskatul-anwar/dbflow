@@ -9,7 +9,7 @@ import {
 } from "../../site/downloads.mjs";
 
 const releaseUrl = (name) =>
-  `https://github.com/monks-lab/db2e/releases/download/v6.0.0/${name}`;
+  `https://github.com/monks-lab/dbe2/releases/download/v6.0.0/${name}`;
 const asset = (name, extra = {}) => ({
   name,
   browser_download_url: releaseUrl(name),
@@ -19,16 +19,16 @@ const asset = (name, extra = {}) => ({
 
 const fixture = {
   assets: [
-    asset("DB2E_6.0.0_x64-setup.exe"),
-    asset("DB2E_6.0.0_x64_en-US.msi"),
-    asset("DB2E_6.0.0_aarch64.dmg"),
-    asset("DB2E_6.0.0_x64.dmg"),
-    asset("DB2E_6.0.0_amd64.AppImage"),
-    asset("DB2E_6.0.0_amd64.deb"),
-    asset("DB2E-6.0.0-1.x86_64.rpm"),
-    asset("DB2E_6.0.0_android_arm64.apk"),
-    asset("DB2E_aarch64.app.tar.gz"),
-    asset("DB2E_6.0.0_x64-setup.exe", {
+    asset("DBE2_6.0.0_x64-setup.exe"),
+    asset("DBE2_6.0.0_x64_en-US.msi"),
+    asset("DBE2_6.0.0_aarch64.dmg"),
+    asset("DBE2_6.0.0_x64.dmg"),
+    asset("DBE2_6.0.0_amd64.AppImage"),
+    asset("DBE2_6.0.0_amd64.deb"),
+    asset("DBE₂-6.0.0-1.x86_64.rpm"),
+    asset("DBE2_6.0.0_android_arm64.apk"),
+    asset("DBE2_aarch64.app.tar.gz"),
+    asset("DBE2_6.0.0_x64-setup.exe", {
       browser_download_url: "https://example.com/bad.exe",
     }),
   ],
@@ -53,19 +53,19 @@ test("lists only the eight installable, trusted release assets in useful order",
   assert.ok(
     files.every((file) =>
       file.url.startsWith(
-        "https://github.com/monks-lab/db2e/releases/download/",
+        "https://github.com/monks-lab/dbe2/releases/download/",
       ),
     ),
   );
 });
 
 test("labels architecture correctly when ARM builds are released", () => {
-  assert.equal(classifyAsset(asset("DB2E_7.0.0_arm64.deb")).arch, "arm64");
+  assert.equal(classifyAsset(asset("DBE2_7.0.0_arm64.deb")).arch, "arm64");
   assert.equal(
-    classifyAsset(asset("DB2E_7.0.0_aarch64.dmg")).kind,
+    classifyAsset(asset("DBE2_7.0.0_aarch64.dmg")).kind,
     "Apple Silicon",
   );
-  assert.equal(classifyAsset(asset("DB2E_7.0.0_x64.dmg")).kind, "Intel Mac");
+  assert.equal(classifyAsset(asset("DBE2_7.0.0_x64.dmg")).kind, "Intel Mac");
 });
 
 test("detects common desktop, mobile, and ARM platforms", () => {
@@ -93,7 +93,7 @@ test("detects common desktop, mobile, and ARM platforms", () => {
     detectSystem({ platform: "Linux armv81", userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 7)" }),
     { id: "android", arch: null },
   );
-  assert.equal(classifyAsset(asset("DB2E_7.0.0_android_arm64.apk")).system, "android");
+  assert.equal(classifyAsset(asset("DBE2_7.0.0_android_arm64.apk")).system, "android");
 });
 
 test("formats size and accepts only GitHub SHA-256 digests", () => {

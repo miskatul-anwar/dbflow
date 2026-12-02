@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 
-pub const SNAPSHOT_FORMAT: &str = "db2e-workflow";
+pub const SNAPSHOT_FORMAT: &str = "dbe2-workflow";
 pub const SNAPSHOT_VERSION: u32 = 3;
 const NODE_SPACING: f64 = 270.0;
 const ROW_SPACING: f64 = 130.0;

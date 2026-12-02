@@ -24,7 +24,7 @@ if (start >= 0) {
   section = (next < 0 ? body : body.slice(0, next)).trim();
 }
 
-const repo = process.env.GITHUB_REPOSITORY ?? 'monks-lab/db2e';
+const repo = process.env.GITHUB_REPOSITORY ?? 'monks-lab/dbe2';
 console.log(`${section || `See [CHANGELOG.md](https://github.com/${repo}/blob/main/CHANGELOG.md).`}
 
 ## Install

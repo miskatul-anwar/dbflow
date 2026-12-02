@@ -42,9 +42,9 @@ about other entities (a city and its region, a category and its department, a ca
 transitive dependencies to remove, and nine foreign keys connect the files.
 
 ```
-cargo run --release -p db2e-core --example demo_data -- demo
-cargo run --release -p db2e-core --example bench -- demo/*.csv
-DB2E_BENCH_OPTIONS='{"maxParallelFiles":1}' cargo run --release -p db2e-core --example bench -- demo/*.csv
+cargo run --release -p dbe2-core --example demo_data -- demo
+cargo run --release -p dbe2-core --example bench -- demo/*.csv
+DBE2_BENCH_OPTIONS='{"maxParallelFiles":1}' cargo run --release -p dbe2-core --example bench -- demo/*.csv
 ```
 
 All 19 operations, 4-core machine, native engine:

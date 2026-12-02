@@ -6,7 +6,7 @@
 //!   - macOS: vibrancy behind the tab strip, with the title bar overlaid on the content (traffic lights over the tabs);
 //!   - Windows 10, Linux, Android: the window as configured, opaque.
 //!
-//! The page learns which through `window.__DB2E_SHELL__` (see `src/services/shellInfo.ts`), so its CSS only lets the
+//! The page learns which through `window.__DBE2_SHELL__` (see `src/services/shellInfo.ts`), so its CSS only lets the
 //! material through where there is one.
 
 use tauri::{App, WebviewWindowBuilder};
@@ -41,7 +41,7 @@ pub fn material_for(os: &str, windows_build: u32) -> Material {
 /// The script that tells the page which material and platform it runs on, before any of its own code.
 pub fn init_script(material: Material, platform: &str) -> String {
     format!(
-        "window.__DB2E_SHELL__={{material:{:?},platform:{:?}}};",
+        "window.__DBE2_SHELL__={{material:{:?},platform:{:?}}};",
         material.as_str(),
         platform
     )
@@ -143,11 +143,11 @@ pub fn install_menu(app: &App) -> tauri::Result<()> {
         .build(h)
     };
     let about = AboutMetadataBuilder::new()
-        .name(Some("DB2E"))
+        .name(Some("DBE₂"))
         .version(Some(app.package_info().version.to_string()))
-        .website(Some("https://github.com/monks-lab/db2e"))
+        .website(Some("https://github.com/monks-lab/dbe2"))
         .build();
-    let app_menu = SubmenuBuilder::new(h, "DB2E")
+    let app_menu = SubmenuBuilder::new(h, "DBE₂")
         .about(Some(about))
         .separator()
         .services()
@@ -184,7 +184,7 @@ pub fn install_menu(app: &App) -> tauri::Result<()> {
         .build()?;
     let window = SubmenuBuilder::new(h, "Window").minimize().maximize().build()?;
     let help = SubmenuBuilder::new(h, "Help")
-        .item(&item("help-github", "DB2E on GitHub", None)?)
+        .item(&item("help-github", "DBE₂ on GitHub", None)?)
         .item(&item("help-issue", "Report a Bug…", None)?)
         .build()?;
     let menu = MenuBuilder::new(h)
@@ -214,7 +214,7 @@ fn on_menu(app: &tauri::AppHandle, id: &str) {
             let handle = app.clone();
             app.dialog()
                 .file()
-                .add_filter("DB2E workflow", &["json"])
+                .add_filter("DBE₂ workflow", &["json"])
                 .pick_file(move |f| picked(&handle, f.into_iter().collect()));
         }
         "add-files" => {
@@ -226,12 +226,12 @@ fn on_menu(app: &tauri::AppHandle, id: &str) {
                 .pick_files(move |f| picked(&handle, f.unwrap_or_default()));
         }
         "help-github" => {
-            let _ = app.opener().open_url("https://github.com/monks-lab/db2e", None::<&str>);
+            let _ = app.opener().open_url("https://github.com/monks-lab/dbe2", None::<&str>);
         }
         "help-issue" => {
             let _ = app
                 .opener()
-                .open_url("https://github.com/monks-lab/db2e/issues/new/choose", None::<&str>);
+                .open_url("https://github.com/monks-lab/dbe2/issues/new/choose", None::<&str>);
         }
         other => {
             let _ = app.emit("menu", other);
@@ -257,11 +257,11 @@ mod tests {
     fn init_script_is_a_plain_assignment() {
         assert_eq!(
             init_script(Material::Mica, "windows"),
-            r#"window.__DB2E_SHELL__={material:"mica",platform:"windows"};"#
+            r#"window.__DBE2_SHELL__={material:"mica",platform:"windows"};"#
         );
         assert_eq!(
             init_script(Material::Opaque, "linux"),
-            r#"window.__DB2E_SHELL__={material:"",platform:"linux"};"#
+            r#"window.__DBE2_SHELL__={material:"",platform:"linux"};"#
         );
     }
 }
