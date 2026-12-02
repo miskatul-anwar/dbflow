@@ -77,13 +77,13 @@ describe('windowShell', () => {
     setWindowTitle('Sales 2026');
     await flush();
     expect(requestUserAttention).toHaveBeenCalledWith(2);
-    expect(setTitle).toHaveBeenCalledWith('Sales 2026 — DB2E');
+    expect(setTitle).toHaveBeenCalledWith('Sales 2026 — DBE₂');
   });
 
   it('formats the title and the combined progress', () => {
-    expect(windowTitle('  Sales   2026 ')).toBe('Sales 2026 — DB2E');
-    expect(windowTitle('')).toBe('DB2E');
-    expect(windowTitle(undefined)).toBe('DB2E');
+    expect(windowTitle('  Sales   2026 ')).toBe('Sales 2026 — DBE₂');
+    expect(windowTitle('')).toBe('DBE₂');
+    expect(windowTitle(undefined)).toBe('DBE₂');
     expect(combinedProgress([])).toBeNull();
     expect(combinedProgress([-5, 140, Number.NaN])).toBe(100);
   });

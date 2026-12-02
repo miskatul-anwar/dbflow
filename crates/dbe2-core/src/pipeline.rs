@@ -1123,7 +1123,7 @@ fn analyze_files_parallel(
             let (next, stop, results, order) = (&next, &stop, &results, &order);
             let (in_use, freed) = (&in_use, &freed);
             let spawned = std::thread::Builder::new()
-                .name(format!("db2e-file-{w}"))
+                .name(format!("dbe2-file-{w}"))
                 .stack_size(16 * 1024 * 1024)
                 .spawn_scoped(scope, move || loop {
                     let k = next.fetch_add(1, Ordering::SeqCst);

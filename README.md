@@ -1,17 +1,17 @@
 <div align="center">
 
-<img src="public/icon.png" alt="DB2E logo" width="120" />
+<img src="public/icon.png" alt="DBE2 logo" width="120" />
 
-# DB2E
+# DBE<sub>2</sub>
 
 **Turn raw CSV and spreadsheet files into a verified, normalized relational database: ER diagram, SQL schema, normalized data and a report.**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-115e59.svg)](LICENSE)
-[![Release](https://img.shields.io/github/v/release/monks-lab/db2e?logo=github&color=0284c7)](https://github.com/monks-lab/db2e/releases)
-[![CI](https://github.com/monks-lab/db2e/actions/workflows/ci.yml/badge.svg)](https://github.com/monks-lab/db2e/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/monks-lab/dbe2?logo=github&color=0284c7)](https://github.com/monks-lab/dbe2/releases)
+[![CI](https://github.com/monks-lab/dbe2/actions/workflows/ci.yml/badge.svg)](https://github.com/monks-lab/dbe2/actions/workflows/ci.yml)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
 [![Built with Tauri](https://img.shields.io/badge/Built%20with-Tauri-FFC131?logo=tauri&logoColor=black)](https://tauri.app)
-[![Engine: Rust](https://img.shields.io/badge/Engine-Rust-b7410e?logo=rust&logoColor=white)](crates/db2e-core)
+[![Engine: Rust](https://img.shields.io/badge/Engine-Rust-b7410e?logo=rust&logoColor=white)](crates/dbe2-core)
 
 *One app from raw tables to 1NF, 2NF, 3NF, BCNF or 4NF, an ER diagram and SQL. Private by design: your data never leaves your machine.*
 
@@ -19,14 +19,14 @@
 
 ---
 
-## What is DB2E?
+## What is DBE<sub>2</sub>?
 
-DB2E is a **free, open-source desktop app** for Windows, macOS and Linux that designs a relational database from the data you already have. It serves two purposes:
+DBE<sub>2</sub> is a **free, open-source desktop app** for Windows, macOS and Linux that designs a relational database from the data you already have. It serves two purposes:
 
 - **Database engineering.** Turn flat exports into a normalized, populated database, with the schema checked against your data.
 - **Database education.** See every stage of database design, from the first functional dependency to the final SQL, change one step and compare the results.
 
-Drop in one or many files: CSV, Excel workbooks and templates (`.xlsx`, `.xlsm`, `.xlsb`, `.xls`, `.xltx`, `.xltm`, `.xlam`, `.xlt`, `.xla`, `.xlw`), OpenDocument spreadsheets (`.ods`, `.ots`, `.fods`) and Excel 2003 SpreadsheetML (`.xml`). Each visible, non-empty sheet becomes a table. Files are checked first (see [Input checks](#input-checks)). DB2E then:
+Drop in one or many files: CSV, Excel workbooks and templates (`.xlsx`, `.xlsm`, `.xlsb`, `.xls`, `.xltx`, `.xltm`, `.xlam`, `.xlt`, `.xla`, `.xlw`), OpenDocument spreadsheets (`.ods`, `.ots`, `.fods`) and Excel 2003 SpreadsheetML (`.xml`). Each visible, non-empty sheet becomes a table. Files are checked first (see [Input checks](#input-checks)). DBE<sub>2</sub> then:
 
 - **cleans and profiles** the data (missing values, atomicity, types, column meaning);
 - **mines the functional dependencies** that hold on every row (partition refinement, sampled and validated on the full data);
@@ -52,7 +52,7 @@ Drop in one or many files: CSV, Excel workbooks and templates (`.xlsx`, `.xlsm`,
 
 ### Download (recommended)
 
-Use the [**download page**](https://monks-lab.github.io/db2e/), which picks the installer for your system, or grab one from the [**Releases page**](https://github.com/monks-lab/db2e/releases):
+Use the [**download page**](https://monks-lab.github.io/dbe2/), which picks the installer for your system, or grab one from the [**Releases page**](https://github.com/monks-lab/dbe2/releases):
 
 | Platform | Artifact |
 |---|---|
@@ -77,8 +77,8 @@ cargo install wasm-bindgen-cli --version 0.2.130
 ```
 
 ```bash
-git clone https://github.com/monks-lab/db2e.git
-cd db2e
+git clone https://github.com/monks-lab/dbe2.git
+cd dbe2
 bun install
 bun run tauri dev    # development (builds the engine first)
 bun run tauri build  # production bundle
@@ -94,7 +94,7 @@ sudo apt update && sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libayatan
 
 ## Quick start
 
-1. Launch DB2E and give your first workspace a name.
+1. Launch DBE<sub>2</sub> and give your first workspace a name.
 2. Load one or more files with **Upload**.
 3. Build a pipeline: type a goal such as *"normalize to 3NF, check lossless join, draw an ER diagram and generate SQL for PostgreSQL"* and press **Build**, or click operations in the sidebar (a locked step adds the steps it needs first).
 4. Press **Run**, or **Output** to run and open the results in one go.
@@ -135,11 +135,11 @@ For large inputs (more than about a million cells) the result stays compact: tab
 
 ## Input checks
 
-Before any analysis, DB2E checks what each file really contains, whatever its extension:
+Before any analysis, DBE<sub>2</sub> checks what each file really contains, whatever its extension:
 
 - **Not a table.** A PDF, an image, an archive, a program, a Word document, JSON, HTML or program source code is left out, with the reason. The other files are still analysed. A run fails only when no file is left, and then it says why.
 - **Disguised workbooks.** An Excel or OpenDocument workbook saved with a `.csv` name is read as a workbook. Delimited text saved with a spreadsheet name is read as CSV.
-- **Compression bombs.** A workbook is a ZIP file. DB2E measures how far it expands before reading it, and refuses a file that expands implausibly far or needs more memory than the computer can spare.
+- **Compression bombs.** A workbook is a ZIP file. DBE<sub>2</sub> measures how far it expands before reading it, and refuses a file that expands implausibly far or needs more memory than the computer can spare.
 - **Identical files.** A file with the same contents as another file is analysed once.
 - **Files with the same name.** They become separate tables (`data`, `data_2`), and messages call them "data.csv (file 1)" and "data.csv (file 2)".
 - **Overlapping files.** Files with the same columns and mostly the same rows are reported, with the number of shared rows and of records that conflict. **Merge overlapping files and run again** on the Output page combines them into one table. Repeated rows are kept once, and for conflicting records the first file's version is kept.
@@ -159,7 +159,7 @@ Workspaces live as long as the app is open; use **Save** to keep a pipeline.
 
 ## Request box
 
-Type a request such as *"Can you pls convert it to 1NF"* in the bar above the canvas (`Ctrl/Cmd+K` focuses it). DB2E shows the pipeline it would build, highlights the steps you named, adds the ones they need, shows the SQL system you asked for, and you press **Apply**, **Apply & Run** or **Cancel**. **Undo last build** restores the previous canvas in one step.
+Type a request such as *"Can you pls convert it to 1NF"* in the bar above the canvas (`Ctrl/Cmd+K` focuses it). DBE<sub>2</sub> shows the pipeline it would build, highlights the steps you named, adds the ones they need, shows the SQL system you asked for, and you press **Apply**, **Apply & Run** or **Cancel**. **Undo last build** restores the previous canvas in one step.
 
 Exact keywords are matched first; a small sentence-embedding model (all-MiniLM-L6-v2, int8, 23 MB, Apache-2.0) bundled in the installer handles paraphrases. It runs inside the app (natively on desktop and Android, on WebAssembly in the browser), so your sentence never leaves the machine. Accuracy: [docs/EVALUATION.md](docs/EVALUATION.md).
 
@@ -170,7 +170,7 @@ Normalization creates tables that your files did not have. The toolbar switch de
 - **AI names** (default): a small on-device language model (SmolLM2) suggests a name from the column names only, never from cell values. Names are marked *suggested*.
 - **Key names**: names are built from the table's key columns (`region_code` → *Region*, `order_id, line_no` → *Order Line*) and marked *from key*. No model runs, so large runs finish much sooner.
 
-Either way you can rename a table on the Output page; DB2E remembers your name for those columns on later runs.
+Either way you can rename a table on the Output page; DBE<sub>2</sub> remembers your name for those columns on later runs.
 
 ## Scalability
 
@@ -187,9 +187,9 @@ What makes this possible: dependencies are mined on a sample and validated on al
 Reproduce it with the bundled generator, which writes a deterministic retail export (nine denormalized tables of 99 columns that copy facts such as a city and its region, linked by nine foreign keys):
 
 ```bash
-cargo run --release -p db2e-core --example demo_data -- demo                       # the nine files
-cargo run --release -p db2e-core --example demo_data -- demo --single 999999 9      # one wide or long table
-cargo run --release -p db2e-core --example bench -- demo/*.csv                       # time and peak memory
+cargo run --release -p dbe2-core --example demo_data -- demo                       # the nine files
+cargo run --release -p dbe2-core --example demo_data -- demo --single 999999 9      # one wide or long table
+cargo run --release -p dbe2-core --example bench -- demo/*.csv                       # time and peak memory
 ```
 
 Details and limits are in [docs/EVALUATION.md](docs/EVALUATION.md). Dependencies are those that hold on your data: on wide tables some are coincidental (customer, employee and date together may identify an order), and they appear in the report as such.
@@ -207,7 +207,7 @@ Options: `--out`, `--dialect` (`postgresql`, `mysql`, `sqlite`, `ansi`), `--ops 
 
 ## Quality
 
-DB2E is evaluated against the ISO/IEC 25010 product quality model of the SQuaRE (ISO/IEC 25000) series; [docs/QUALITY.md](docs/QUALITY.md) records the requirement, the evidence and the limits for every characteristic. This is a self-assessment, not a certification.
+DBE<sub>2</sub> is evaluated against the ISO/IEC 25010 product quality model of the SQuaRE (ISO/IEC 25000) series; [docs/QUALITY.md](docs/QUALITY.md) records the requirement, the evidence and the limits for every characteristic. This is a self-assessment, not a certification.
 
 | Command | What it checks |
 |---|---|
@@ -226,7 +226,7 @@ DB2E is evaluated against the ISO/IEC 25010 product quality model of the SQuaRE 
 └──────────────────────────────────┬─────────────────────────────────────────┘
                                    │ Tauri commands (desktop) / WebAssembly (browser, CLI)
 ┌──────────────────────────────────▼─────────────────────────────────────────┐
-│  Rust engine (crates/db2e-core): tabular input · cleaning ·              │
+│  Rust engine (crates/dbe2-core): tabular input · cleaning ·              │
 │  FD mining · keys · 1NF to 4NF · chase and preservation checks ·          │
 │  cross-file foreign keys · schema · ERD · SQL · reports                    │
 │  parallel per file (native) · memory budget · compact results              │
@@ -238,7 +238,7 @@ All computation is in Rust; TypeScript only drives the interface. Read the full 
 ## Project structure
 
 ```
-db2e/
+dbe2/
 ├── src/                  # React frontend (UI only)
 │   ├── components/       # Canvas nodes, dialogs, panels, output views
 │   ├── hooks/            # Workspace tabs, workflow graph, runs, naming switch
@@ -248,8 +248,8 @@ db2e/
 │   ├── config/           # Operation registry
 │   └── utils/            # Pure helpers (validation, edge rules, result cache)
 ├── crates/
-│   ├── db2e-core/      # The Rust engine; examples/ holds the bench and demo-data generator
-│   └── db2e-wasm/      # WebAssembly bindings of the engine
+│   ├── dbe2-core/      # The Rust engine; examples/ holds the bench and demo-data generator
+│   └── dbe2-wasm/      # WebAssembly bindings of the engine
 ├── src-tauri/            # Desktop shell: window, CSP, native engine commands
 ├── scripts/              # CLI, benchmarks, accessibility and design audits
 ├── docs/                 # Architecture, design, evaluation, quality, releasing
@@ -267,7 +267,7 @@ db2e/
 
 ## Contributing
 
-Contributions are welcome: code, docs, bug reports, feature ideas. See [`CONTRIBUTING.md`](CONTRIBUTING.md) to get started. Good first issues are labeled [`good first issue`](https://github.com/monks-lab/db2e/labels/good%20first%20issue).
+Contributions are welcome: code, docs, bug reports, feature ideas. See [`CONTRIBUTING.md`](CONTRIBUTING.md) to get started. Good first issues are labeled [`good first issue`](https://github.com/monks-lab/dbe2/labels/good%20first%20issue).
 
 Please read our [`Code of Conduct`](CODE_OF_CONDUCT.md): be kind, be constructive.
 
@@ -283,8 +283,8 @@ Found a vulnerability? Please follow our [security policy](SECURITY.md) and repo
 
 <div align="center">
 
-If DB2E saves you time, please consider starring the repo to help others discover the project.
+If DBE<sub>2</sub> saves you time, please consider starring the repo to help others discover the project.
 
-[Report Bug](https://github.com/monks-lab/db2e/issues/new?template=bug_report.yml) · [Request Feature](https://github.com/monks-lab/db2e/issues/new?template=feature_request.yml)
+[Report Bug](https://github.com/monks-lab/dbe2/issues/new?template=bug_report.yml) · [Request Feature](https://github.com/monks-lab/dbe2/issues/new?template=feature_request.yml)
 
 </div>

@@ -1,5 +1,5 @@
 /**
- * What the native window announced before the page loaded (`window.__DB2E_SHELL__`, set by src-tauri/src/shell.rs):
+ * What the native window announced before the page loaded (`window.__DBE2_SHELL__`, set by src-tauri/src/shell.rs):
  * the material behind the tab strip ("mica" on Windows 11, "vibrancy" on macOS, "" elsewhere) and the platform.
  * Absent in a browser and in older builds, where everything below reports "none".
  */
@@ -11,7 +11,7 @@ interface ShellInfo {
 }
 
 function read(): ShellInfo {
-  const raw = typeof window !== 'undefined' ? (window as unknown as { __DB2E_SHELL__?: Partial<ShellInfo> }).__DB2E_SHELL__ : undefined;
+  const raw = typeof window !== 'undefined' ? (window as unknown as { __DBE2_SHELL__?: Partial<ShellInfo> }).__DBE2_SHELL__ : undefined;
   const material = raw?.material === 'mica' || raw?.material === 'vibrancy' ? raw.material : '';
   return { material, platform: typeof raw?.platform === 'string' ? raw.platform : '' };
 }

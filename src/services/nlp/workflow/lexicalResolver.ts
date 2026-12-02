@@ -1,6 +1,6 @@
 /**
  * Keyword resolver: works with no model and no network.
- * Thin binding over `crates/db2e-core/src/nl/lexical.rs`.
+ * Thin binding over `crates/dbe2-core/src/nl/lexical.rs`.
  */
 import { engine } from '../../../engine';
 

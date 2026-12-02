@@ -1,5 +1,5 @@
 /**
- * Centralized Type Definitions for DB2E (Multi-CSV & AI Pipeline Enhanced)
+ * Centralized Type Definitions for DBE₂ (Multi-CSV & AI Pipeline Enhanced)
  * Author: miskatul-anwar
  */
 

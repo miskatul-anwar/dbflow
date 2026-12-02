@@ -35,7 +35,7 @@ fs.writeFileSync(csv, rows.join('\n'));
     const page = await browser.newPage({ viewport: { width: 1300, height: 820 } });
     await page.addInitScript(t => {
       try {
-        localStorage.setItem('db2e.theme', t);
+        localStorage.setItem('dbe2.theme', t);
       } catch {
         /* storage blocked */
       }

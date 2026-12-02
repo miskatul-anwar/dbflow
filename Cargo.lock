@@ -1014,14 +1014,14 @@ dependencies = [
 ]
 
 [[package]]
-name = "db2e"
+name = "dbe2"
 version = "8.1.1"
 dependencies = [
  "base64 0.23.1",
  "candle-core",
  "candle-nn",
  "candle-transformers",
- "db2e-core",
+ "dbe2-core",
  "log",
  "memmap2",
  "percent-encoding",
@@ -1046,7 +1046,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "db2e-core"
+name = "dbe2-core"
 version = "8.1.1"
 dependencies = [
  "calamine",
@@ -1066,10 +1066,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "db2e-wasm"
+name = "dbe2-wasm"
 version = "8.1.1"
 dependencies = [
- "db2e-core",
+ "dbe2-core",
  "js-sys",
  "serde_json",
  "wasm-bindgen",

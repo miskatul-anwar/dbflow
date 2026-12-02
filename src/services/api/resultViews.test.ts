@@ -3,7 +3,7 @@ import { engine } from '../../engine';
 import { loadResultViews } from './resultViews';
 
 // The browser build's stand-in backend (WebAssembly engine) serves these calls; the Tauri backend runs the same
-// db2e-core functions.
+// dbe2-core functions.
 describe('result views come from the engine', () => {
   const result = { success: true, relations: [{ name: 'Customer', attributes: ['id'], primaryKey: ['id'] }] };
 

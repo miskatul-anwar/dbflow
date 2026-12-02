@@ -1,6 +1,6 @@
 /**
  * Asks the engine for a finished result's display views. The engine keeps finished results (by the `resultId` they
- * carry, see `crates/db2e-core/src/lib.rs` `results`) and derives what the results pages show; the interface only
+ * carry, see `crates/dbe2-core/src/lib.rs` `results`) and derives what the results pages show; the interface only
  * renders it.
  *
  * Through the backend bridge (`backend.ts`): the Tauri backend in the app, the WebAssembly engine in the browser. A result the engine no longer has (restored from the interface's

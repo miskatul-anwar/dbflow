@@ -62,7 +62,7 @@ export function ErdSection({ relations }: Props) {
     return m ? Math.round((Number(m[1]) * 4) / 3) : null;
   }, [safeSvg]);
 
-  // The engine writes the diagram's DOT source (crates/db2e-core/src/erd_dot.rs).
+  // The engine writes the diagram's DOT source (crates/dbe2-core/src/erd_dot.rs).
   const [dot, setDot] = useState('');
   useEffect(() => {
     let cancelled = false;

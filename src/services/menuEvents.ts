@@ -12,7 +12,7 @@ export interface ShellActions {
 }
 
 /** Window event the theme switch listens to (it owns the theme state). */
-export const TOGGLE_THEME_EVENT = 'db2e:toggle-theme';
+export const TOGGLE_THEME_EVENT = 'dbe2:toggle-theme';
 
 /** Perform a menu item; false for an id the page does not know. */
 export function dispatchMenu(id: string, actions: ShellActions): boolean {

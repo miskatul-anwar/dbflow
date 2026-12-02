@@ -1,6 +1,6 @@
 //! Native OS file ingress, path authorization, and zero-copy metadata helpers.
 //!
-//! Files opened from the OS ("Open with DB2E", drag-and-drop, file dialog, or macOS File menu)
+//! Files opened from the OS ("Open with DBE₂", drag-and-drop, file dialog, or macOS File menu)
 //! are authorized in `Engine::allowed_paths` so the engine can read them directly from disk on a
 //! background thread (`engine_upload_path`) without copying bytes through the WebView.
 
@@ -262,7 +262,7 @@ mod tests {
     use super::*;
 
     fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("db2e-files-test-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("dbe2-files-test-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir

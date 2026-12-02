@@ -1,4 +1,4 @@
-//! Canonical registry of all DB2E pipeline operations, phases, dependencies, legacy aliases,
+//! Canonical registry of all DBE₂ pipeline operations, phases, dependencies, legacy aliases,
 //! terminal nodes, and mobile pipeline goals.
 
 use indexmap::IndexMap;

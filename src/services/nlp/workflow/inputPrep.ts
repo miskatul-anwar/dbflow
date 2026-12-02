@@ -1,6 +1,6 @@
 /**
  * Input hygiene for natural-language requests.
- * Thin binding over `crates/db2e-core/src/nl/input_prep.rs` (Unicode NFKC/NFD + `strsim::osa_distance`).
+ * Thin binding over `crates/dbe2-core/src/nl/input_prep.rs` (Unicode NFKC/NFD + `strsim::osa_distance`).
  */
 import { engine } from '../../../engine';
 

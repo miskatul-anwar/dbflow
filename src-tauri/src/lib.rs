@@ -1,8 +1,8 @@
-//! DB2E — Tauri application entry point.
+//! DBE₂ — Tauri application entry point.
 //!
 //! All analysis (CSV and spreadsheet parsing, functional-dependency mining, normalization,
 //! foreign-key detection, ERD/SQL/report generation) runs in the Rust engine
-//! (`crates/db2e-core`), linked natively here. The webview only renders the UI.
+//! (`crates/dbe2-core`), linked natively here. The webview only renders the UI.
 //!
 //! A run is driven by four commands:
 //!   `engine_upload`   one file's bytes (binary IPC body, or base64 text on Android; name in the `x-file-name`
@@ -16,7 +16,7 @@
 //! engine for everything but runs, uploads and the models: the workflow graph (`workflow.dispatch`), result views
 //! (`result.views`), diagrams, file-list rules. The WebAssembly engine is never loaded in the app.
 //!
-//! Files opened from the operating system ("Open with DB2E", a file association, or a file dropped on the app's icon)
+//! Files opened from the operating system ("Open with DBE₂", a file association, or a file dropped on the app's icon)
 //! reach the UI through `take_opened_paths` and `read_opened_file`. Only paths the OS handed over can be read: the app
 //! gets no general permission to read the disk.
 
@@ -29,8 +29,8 @@ mod resources;
 mod shell;
 
 use base64::Engine as _;
-use db2e_core::analysis::Progress;
-use db2e_core::pipeline::InputFile;
+use dbe2_core::analysis::Progress;
+use dbe2_core::pipeline::InputFile;
 use export::{copy_allowed_file, export_files_to_folder};
 #[cfg(desktop)]
 use files::openable;
@@ -143,7 +143,7 @@ async fn engine_check_workbook(request: Request<'_>) -> Result<(), String> {
         .and_then(|v| v.to_str().ok())
         .map(decode_name)
         .unwrap_or_else(|| "workbook".into());
-    tauri::async_runtime::spawn_blocking(move || db2e_core::spreadsheet::check_workbook(&name, &bytes))
+    tauri::async_runtime::spawn_blocking(move || dbe2_core::spreadsheet::check_workbook(&name, &bytes))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -203,7 +203,7 @@ async fn engine_prepare(
             let _ = on_progress.send(p);
         };
         let cancelled = || flag.load(Ordering::Relaxed);
-        let (session, naming) = db2e_core::session::prepare(files, operations, options, &progress, &cancelled);
+        let (session, naming) = dbe2_core::session::prepare(files, operations, options, &progress, &cancelled);
         json!({ "session": session, "naming": naming })
     })
     .await
@@ -282,7 +282,7 @@ async fn engine_finish(
             let _ = on_progress.send(p);
         };
         // The result is already JSON text; hand it to the webview without re-encoding.
-        db2e_core::session::finish(session, answers, namer_error, &progress)
+        dbe2_core::session::finish(session, answers, namer_error, &progress)
             .map(|json| Response::new(InvokeResponseBody::Json(json)))
     })
     .await
@@ -304,7 +304,7 @@ fn engine_cancel(run_id: String, engine: State<'_, Engine>) {
 
 #[tauri::command]
 async fn engine_call(method: String, args: Value) -> Result<Value, String> {
-    tauri::async_runtime::spawn_blocking(move || db2e_core::call(&method, args))
+    tauri::async_runtime::spawn_blocking(move || dbe2_core::call(&method, args))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -312,7 +312,7 @@ async fn engine_call(method: String, args: Value) -> Result<Value, String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // One core stays free for the window, so tabs, dialogs and other workspaces respond during a large run.
-    db2e_core::reserve_cores(1);
+    dbe2_core::reserve_cores(1);
     let builder = tauri::Builder::default();
     // A second launch (a file opened from Explorer/Finder while the app runs) hands its files to this window instead
     // of opening another one. It must be the first plugin.
@@ -434,13 +434,13 @@ mod tests {
     #[test]
     fn native_pipeline_runs() {
         let csv = "order_id,customer,city\n1,Ann,Paris\n2,Bob,Rome\n3,Ann,Paris\n";
-        let result = db2e_core::pipeline::process(
+        let result = dbe2_core::pipeline::process(
             vec![InputFile {
                 name: "orders.csv".into(),
                 bytes: csv.as_bytes().to_vec(),
             }],
             // A valid pipeline (the engine validates every run): 3NF and SQL with their prerequisites.
-            db2e_core::workflow::planner::plan_for(&["3NF".into(), "SQL Generator".into()], &Default::default())
+            dbe2_core::workflow::planner::plan_for(&["3NF".into(), "SQL Generator".into()], &Default::default())
                 .expect("plannable")
                 .plan,
             json!({}),

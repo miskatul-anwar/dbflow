@@ -42,7 +42,7 @@ type LogLevel = 'info' | 'success' | 'error' | 'warning';
 
 
 function downloadJson(snapshot: WorkflowSnapshot): void {
-  const name = `db2e-workflow-${snapshot.timestamp.slice(0, 19).replace(/[:T]/g, '-')}.json`;
+  const name = `dbe2-workflow-${snapshot.timestamp.slice(0, 19).replace(/[:T]/g, '-')}.json`;
   saveFileInBackground(name, JSON.stringify(snapshot, null, 2), 'application/json');
 }
 
@@ -319,7 +319,7 @@ function Workspace({ tabId, active, onStatus, onSuggestTitle }: WorkspaceProps) 
     [graph, logMessage],
   );
 
-  // Files opened from the OS ("Open with DB2E") go to the workspace on screen.
+  // Files opened from the OS ("Open with DBE₂") go to the workspace on screen.
   useEffect(() => {
     if (!active) return;
     return registerOpenedFilesHandler({ addFiles: handleFileUpload, openWorkflow: handleLoadState });

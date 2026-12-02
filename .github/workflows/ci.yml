@@ -118,7 +118,7 @@ jobs:
 
       - name: Build web bundle (without desktop-only naming LLM)
         env:
-          DB2E_SKIP_NAMING_MODEL: "1"
+          DBE2_SKIP_NAMING_MODEL: "1"
         run: bun run build
 
       - name: Install Playwright Chromium

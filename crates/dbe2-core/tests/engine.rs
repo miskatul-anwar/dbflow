@@ -1,7 +1,7 @@
 //! Native integration tests of the engine (the Vitest suite covers the same code through WebAssembly).
 
-use db2e_core::pipeline::{process, InputFile};
-use db2e_core::{call, csv, normalization as nf, table::Table};
+use dbe2_core::pipeline::{process, InputFile};
+use dbe2_core::{call, csv, normalization as nf, table::Table};
 use serde_json::{json, Value};
 
 fn file(name: &str, text: &str) -> InputFile {
@@ -51,7 +51,7 @@ fn csv_parsing_handles_quotes_bom_and_null_tokens() {
 #[test]
 fn bcnf_loses_the_classic_dependency() {
     // Enrollment(student, course, teacher): {student, course} -> teacher, teacher -> course.
-    let fds: Vec<db2e_core::types::Fd> = serde_json::from_value(json!([
+    let fds: Vec<dbe2_core::types::Fd> = serde_json::from_value(json!([
         {"lhs": ["student", "course"], "rhs": "teacher"},
         {"lhs": ["teacher"], "rhs": "course"}
     ]))
@@ -294,9 +294,9 @@ fn multi_file_run_finds_the_foreign_keys() {
 #[test]
 fn cancelling_a_parallel_run_stops_it() {
     let cancel_now = || true;
-    let none = |_: db2e_core::analysis::Progress| {};
-    let p = db2e_core::pipeline::prepare(retail_files(300), ops(), json!({}), &none, &cancel_now);
-    let out: Value = serde_json::from_str(&db2e_core::pipeline::finish(p, None, None, &none)).unwrap();
+    let none = |_: dbe2_core::analysis::Progress| {};
+    let p = dbe2_core::pipeline::prepare(retail_files(300), ops(), json!({}), &none, &cancel_now);
+    let out: Value = serde_json::from_str(&dbe2_core::pipeline::finish(p, None, None, &none)).unwrap();
     assert_eq!(out["success"], json!(false));
     assert!(out["error"].as_str().unwrap().contains("cancelled"), "{out}");
 }
@@ -323,7 +323,7 @@ fn rule_naming_names_every_new_relation_from_its_key() {
 fn candidate_keys_are_all_found_without_enumerating_subsets() {
     // 30 attributes, each one a key (a chain of equivalences): the old subset lattice was 2^30 here.
     let attrs: Vec<String> = (0..30).map(|i| format!("a{i:02}")).collect();
-    let fds: Vec<db2e_core::types::Fd> = (0..30)
+    let fds: Vec<dbe2_core::types::Fd> = (0..30)
         .map(|i| {
             serde_json::from_value(json!({"lhs": [attrs[i].clone()], "rhs": attrs[(i + 1) % 30].clone()})).unwrap()
         })
@@ -336,7 +336,7 @@ fn candidate_keys_are_all_found_without_enumerating_subsets() {
 #[test]
 fn candidate_keys_match_the_textbook_example() {
     // R(A, B, C, D) with AB -> C, C -> D, D -> A: keys are AB, BC and BD.
-    let fds: Vec<db2e_core::types::Fd> = serde_json::from_value(json!([
+    let fds: Vec<dbe2_core::types::Fd> = serde_json::from_value(json!([
         {"lhs": ["A", "B"], "rhs": "C"},
         {"lhs": ["C"], "rhs": "D"},
         {"lhs": ["D"], "rhs": "A"}

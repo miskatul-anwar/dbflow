@@ -98,7 +98,7 @@ jobs:
             # The create call returns the new release's id. (Listing releases right after creating one can miss
             # it: the list is updated a moment later.)
             id="$(gh api -X POST "repos/$GITHUB_REPOSITORY/releases" \
-              -f tag_name="$TAG" -f target_commitish="$GITHUB_SHA" -f name="DB2E $TAG" \
+              -f tag_name="$TAG" -f target_commitish="$GITHUB_SHA" -f name="DBE2 $TAG" \
               -F draft=true -F body=@"$RUNNER_TEMP/notes.md" --jq .id)"
             echo "Created draft release $id"
           fi
@@ -215,7 +215,7 @@ jobs:
               exit 1
             fi
           done
-          store="$RUNNER_TEMP/db2e-release.jks"
+          store="$RUNNER_TEMP/dbe2-release.jks"
           echo "$KEYSTORE_BASE64" | base64 --decode > "$store"
           {
             echo "storeFile=$store"
@@ -243,7 +243,7 @@ jobs:
           "$tools/apksigner" verify --print-certs "$apk" | head -n 2
           "$tools/aapt2" dump badging "$apk" | head -n 1 | grep -q "versionName='$VERSION'" \
             || { echo "::error::The APK's version is not $VERSION."; exit 1; }
-          out="DB2E_${VERSION}_android_arm64.apk"
+          out="DBE2_${VERSION}_android_arm64.apk"
           cp "$apk" "$out"
           bash .github/scripts/upload-asset.sh "$RELEASE_ID" "$out" application/vnd.android.package-archive
 

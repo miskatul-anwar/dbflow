@@ -9,11 +9,11 @@
 
 ## Reporting a vulnerability
 
-We take security seriously. If you discover a vulnerability in DB2E, please
+We take security seriously. If you discover a vulnerability in DBE<sub>2</sub>, please
 **do not open a public GitHub issue**.
 
 Instead, report it privately via
-[GitHub private vulnerability reporting](https://github.com/monks-lab/db2e/security/advisories/new)
+[GitHub private vulnerability reporting](https://github.com/monks-lab/dbe2/security/advisories/new)
 or email **miskatul.anwar.csecu@gmail.com** with:
 
 1. A description of the vulnerability and its impact
@@ -27,7 +27,7 @@ Credit is given to reporters unless anonymity is requested.
 
 ## Scope notes
 
-DB2E processes files entirely locally. Areas of particular interest:
+DBE<sub>2</sub> processes files entirely locally. Areas of particular interest:
 
 - The Tauri IPC surface (`src-tauri/src/*.rs` commands) — input validation on file contents passed from the WebView
 - Workflow state import/export (`*.json` files loaded into the app)

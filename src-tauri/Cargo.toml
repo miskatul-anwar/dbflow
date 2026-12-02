@@ -1,15 +1,15 @@
 [package]
-name = "db2e"
+name = "dbe2"
 version = "8.1.1"
-description = "DB2E — turn raw CSVs into normalized database schemas"
+description = "DBE₂ — turn raw CSVs into normalized database schemas"
 authors = ["Miskatul Anwar <miskatul.anwar.csecu@gmail.com>"]
 license = "MIT"
-repository = "https://github.com/monks-lab/db2e"
+repository = "https://github.com/monks-lab/dbe2"
 edition = "2021"
 rust-version = "1.80"
 
 [lib]
-name = "db2e_lib"
+name = "dbe2_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
@@ -28,7 +28,7 @@ base64 = "0.23"
 percent-encoding = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
-db2e-core = { path = "../crates/db2e-core" }
+dbe2-core = { path = "../crates/dbe2-core" }
 tauri-plugin-notification = "2"
 # Saving files on Android (its WebView cannot follow download links): a "Save as" picker and the write.
 tauri-plugin-dialog = "2"

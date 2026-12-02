@@ -19,7 +19,7 @@ describe('in-app updates', () => {
     const u = update();
     const found = await checkForUpdate({ check: async () => u, relaunch: vi.fn(), isBusy: () => false });
     expect(found).toBe(u);
-    expect(toast).toHaveBeenCalledWith('info', 'DB2E 7.2.0 is ready', expect.objectContaining({ sticky: true, action: expect.objectContaining({ label: 'Update' }) }));
+    expect(toast).toHaveBeenCalledWith('info', 'DBE₂ 7.2.0 is ready', expect.objectContaining({ sticky: true, action: expect.objectContaining({ label: 'Update' }) }));
   });
 
   it('says nothing when the app is up to date or the check fails (offline, no release yet)', async () => {

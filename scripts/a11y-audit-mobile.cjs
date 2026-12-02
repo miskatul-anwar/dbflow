@@ -42,7 +42,7 @@ fs.writeFileSync(files[1], ['course,title', 'DB,Databases', 'OS,Operating system
     const page = await ctx.newPage();
     await page.addInitScript(t => {
       try {
-        localStorage.setItem('db2e.theme', t.endsWith('dark') ? 'dark' : 'light');
+        localStorage.setItem('dbe2.theme', t.endsWith('dark') ? 'dark' : 'light');
       } catch {
         /* storage blocked */
       }

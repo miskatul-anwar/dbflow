@@ -1,5 +1,5 @@
 #![allow(clippy::regex_creation_in_loops)] // `re!` caches each compiled pattern in a OnceLock
-//! DB2E analysis engine.
+//! DBE₂ analysis engine.
 //!
 //! Everything the app computes lives here: CSV and spreadsheet parsing, cleaning and profiling,
 //! functional-dependency mining, keys, normal forms (1NF/2NF/3NF/BCNF), the chase, dependency

@@ -2,9 +2,9 @@
 
 ## Initial Request — 2026-10-13T07:47:23Z
 
-Thoroughly audit the DB2E codebase, identify all functional bugs, logical flaws, and edge-case errors across data ingestion, normalization algorithms, and UI workflows, resolve them directly in the codebase, and verify all fixes with automated test suites.
+Thoroughly audit the DBE<sub>2</sub> codebase, identify all functional bugs, logical flaws, and edge-case errors across data ingestion, normalization algorithms, and UI workflows, resolve them directly in the codebase, and verify all fixes with automated test suites.
 
-Working directory: c:\Users\Miskatul Anwar\Desktop\db2e
+Working directory: c:\Users\Miskatul Anwar\Desktop\dbe2
 Integrity mode: development
 
 ## Requirements

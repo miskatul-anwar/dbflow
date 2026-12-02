@@ -17,7 +17,7 @@ export type EdgeConnectionCandidate =
 
 /**
  * Validates whether an incoming -> outgoing edge connection between two nodes
- * satisfies all DB2E pipeline rules (implemented in `crates/db2e-core/src/workflow/rules.rs`).
+ * satisfies all DBE₂ pipeline rules (implemented in `crates/dbe2-core/src/workflow/rules.rs`).
  */
 export function validateEdgeConnection(
   connection: EdgeConnectionCandidate,

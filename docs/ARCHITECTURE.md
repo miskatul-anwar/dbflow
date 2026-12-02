@@ -1,14 +1,14 @@
-# DB2E Architecture
+# DBE<sub>2</sub> Architecture
 
-How DB2E is structured, how data flows through it, and where the
+How DBE<sub>2</sub> is structured, how data flows through it, and where the
 important algorithms live.
 
 ## Overview
 
-DB2E is a [Tauri 2](https://tauri.app) desktop app with a **Rust engine** and a **React UI**.
-Every parser and algorithm lives in one Rust crate, `crates/db2e-core`. The desktop app links
+DBE<sub>2</sub> is a [Tauri 2](https://tauri.app) desktop app with a **Rust engine** and a **React UI**.
+Every parser and algorithm lives in one Rust crate, `crates/dbe2-core`. The desktop app links
 it natively and runs analyses on a background thread; the same crate is compiled to WebAssembly
-(`crates/db2e-wasm`) for browser development, Web Workers, the CLI and the test suite. One
+(`crates/dbe2-wasm`) for browser development, Web Workers, the CLI and the test suite. One
 engine therefore serves every runtime, and results are the same everywhere.
 
 ```
@@ -29,7 +29,7 @@ engine therefore serves every runtime, and results are the same everywhere.
                 │ engine_upload_path / engine_upload /   │ worker, tests, CLI)
                 │ prepare / finish / cancel / call       │
 ┌───────────────▼───────────────────────────────────────▼────────────────────┐
-│ Rust engine — crates/db2e-core                                           │
+│ Rust engine — crates/dbe2-core                                           │
 │   workflow (petgraph)                       operations catalog, topology,  │
 │                                             edge/sequence rules, planner,  │
 │                                             pure canvas graph state machine│
@@ -120,7 +120,7 @@ file or for every file.
    swapping in the left side of a dependency, so the work is polynomial per key); `chooseKey` picks one that
    is unique and has no missing cells, preferring identifier-like single
    columns, and adds a `row_id` surrogate when none exists.
-6. **Normalize** — 1NF (non-destructive), 2NF, Bernstein 3NF synthesis, BCNF, 4NF (multivalued dependencies mined on the data, Fagin decomposition, chase with MVDs; `crates/db2e-core/src/mvd.rs`)
+6. **Normalize** — 1NF (non-destructive), 2NF, Bernstein 3NF synthesis, BCNF, 4NF (multivalued dependencies mined on the data, Fagin decomposition, chase with MVDs; `crates/dbe2-core/src/mvd.rs`)
    decomposition.
 7. **Verify** — chase (lossless with respect to the FDs), re-join of the
    projections on the data (lossless on this data), and dependency
@@ -161,13 +161,13 @@ NLCommandBar → useNLWorkflow → resolver (keywords, then embeddings) → plan
                                      | Web Worker (ONNX/WASM) in browsers or as desktop fallback | none
 ```
 
-- `crates/db2e-core/src/nl/` owns all deterministic NL logic (`anchors.rs`, Unicode/OSA `input_prep.rs` using `strsim::osa_distance`, `lexical.rs`, and cosine/threshold `resolver.rs`); `src/services/nlp/workflow/` keeps thin bindings plus IndexedDB anchor caching (`anchorIndex.ts`) and the ONNX Web Worker (`embed.worker.ts`).
-- `crates/db2e-core/src/workflow/operations.rs` is the single source of truth for operations, phases, dependencies, legacy aliases, and mobile goals; `src/config/operations.ts` delegates directly to it, and `ts-rs` generates `src/types/generated.ts` from the Rust structs. Tests fail if an operation has no anchors.
+- `crates/dbe2-core/src/nl/` owns all deterministic NL logic (`anchors.rs`, Unicode/OSA `input_prep.rs` using `strsim::osa_distance`, `lexical.rs`, and cosine/threshold `resolver.rs`); `src/services/nlp/workflow/` keeps thin bindings plus IndexedDB anchor caching (`anchorIndex.ts`) and the ONNX Web Worker (`embed.worker.ts`).
+- `crates/dbe2-core/src/workflow/operations.rs` is the single source of truth for operations, phases, dependencies, legacy aliases, and mobile goals; `src/config/operations.ts` delegates directly to it, and `ts-rs` generates `src/types/generated.ts` from the Rust structs. Tests fail if an operation has no anchors.
 - The plan is previewed as chips (dimmed = added as a dependency). Apply replaces or extends the canvas; the toast Undo restores the previous snapshot in one step.
 - The model (`public/models`, 23 MB, sha256-checked) and the ONNX WebAssembly runtime (`public/ort`, copied from `onnxruntime-web` by `scripts/prepare-nl-assets.mjs` before `dev`/`build`) ship inside the installer. `embed.worker.ts` loads them with remote loading disabled. The CSP gains only `'wasm-unsafe-eval'` (WebAssembly compilation, not JavaScript `eval`).
 - The interface reaches the engine only through `services/api/backend.ts` (`call(method, ...args)`): Tauri's `engine_call` in the desktop and Android apps, where the WebAssembly engine is never loaded, and the WebAssembly engine as a stand-in backend in the browser build, tests and CLI. The operation catalog is loaded from the backend before the first render.
-- Each workspace's workflow graph is owned by the engine (`db2e_core::workflow::store`): the canvas sends actions (`workflow.dispatch`: add, add with prerequisites, apply a plan, connect, remove, move, undo, redo, load, toggle a phone step) and draws the view the engine returns (nodes, edges, run order, validation, undo/redo). While an edge is dragged the canvas only looks up the targets the engine listed when the drag started (`workflow.connectableTargets`).
-- Finished results are owned by the engine (`db2e_core::results`, LRU of 16, kept as JSON text): each result carries a `resultId`, and the Output page and phone results screen ask for its display views (`result.views` through `engine_call`, or the WASM engine in the browser build) instead of deriving them in the WebView. A result the engine no longer has (after a restart) is handed back once (`result.register`).
+- Each workspace's workflow graph is owned by the engine (`dbe2_core::workflow::store`): the canvas sends actions (`workflow.dispatch`: add, add with prerequisites, apply a plan, connect, remove, move, undo, redo, load, toggle a phone step) and draws the view the engine returns (nodes, edges, run order, validation, undo/redo). While an edge is dragged the canvas only looks up the targets the engine listed when the drag started (`workflow.connectableTargets`).
+- Finished results are owned by the engine (`dbe2_core::results`, LRU of 16, kept as JSON text): each result carries a `resultId`, and the Output page and phone results screen ask for its display views (`result.views` through `engine_call`, or the WASM engine in the browser build) instead of deriving them in the WebView. A result the engine no longer has (after a restart) is handed back once (`result.register`).
 - Desktop and Android run the same model natively: `src-tauri/src/embed_model.rs` loads the fp32 `model.safetensors` (91 MB, pinned revision, sha256-checked, fetched by `scripts/prepare-nl-assets.mjs` into `src-tauri/resources/models/all-minilm-l6-v2`, ignored by git) with Candle's BERT, mean-pools and L2-normalises on multi-threaded CPU. Config and tokenizer are copied from `public/models`, so both runtimes tokenize identically. On Android the files are APK assets: `tauri-plugin-fs` copies each to the app cache and returns a real file, which is memory-mapped; `src-tauri/tauri.android.conf.json` restricts Android resources to this model. `createAppProvider` falls back to the worker for the session if `nl_embed` fails; the anchor cache key records which weights answered (`|f32` or `|q8`). On the bench the two agree (cosine mean 0.99, min 0.96) with identical accuracy at `DEFAULT_THRESHOLDS`.
 - Pitfall worth knowing: transformers.js only looks for local tokenizer files when `localModelPath` is a path rather than an http(s) URL, so the worker passes `/models/`.
 
@@ -177,11 +177,11 @@ NLCommandBar → useNLWorkflow → resolver (keywords, then embeddings) → plan
 
 ## Workflow graphs
 
-Canvas state transitions, canonical chain sorting, `petgraph`-backed topological sorting, edge/sequence rules, history-aware undo/redo, and v1/v2/v3 snapshot validation live in `crates/db2e-core/src/workflow/`. `useWorkflowGraph` is a thin React state/ref adapter over those pure Rust transitions.
+Canvas state transitions, canonical chain sorting, `petgraph`-backed topological sorting, edge/sequence rules, history-aware undo/redo, and v1/v2/v3 snapshot validation live in `crates/dbe2-core/src/workflow/`. `useWorkflowGraph` is a thin React state/ref adapter over those pure Rust transitions.
 
 - State updaters stay pure and synchronous via refs mirrored to React state (safe under React StrictMode).
-- Snapshots are versioned JSON (`format: "db2e-workflow"`, `version: 3`); legacy v1/v2 formats still load.
-- Operations are registered in `crates/db2e-core/src/workflow/operations.rs`, the single source of truth for phases, dependencies, and ordering.
+- Snapshots are versioned JSON (`format: "dbe2-workflow"`, `version: 3`); legacy v1/v2 formats still load.
+- Operations are registered in `crates/dbe2-core/src/workflow/operations.rs`, the single source of truth for phases, dependencies, and ordering.
 
 ## Security notes
 

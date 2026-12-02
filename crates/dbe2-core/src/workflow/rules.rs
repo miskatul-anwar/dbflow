@@ -62,7 +62,7 @@ impl Default for ValidationResult {
     }
 }
 
-/// Validates whether a candidate edge `(source -> target)` satisfies all DB2E pipeline rules.
+/// Validates whether a candidate edge `(source -> target)` satisfies all DBE₂ pipeline rules.
 pub fn validate_edge_connection(
     source: Option<&str>,
     target: Option<&str>,

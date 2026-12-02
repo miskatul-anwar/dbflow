@@ -17,7 +17,7 @@ async function load() {
 }
 const flush = () => new Promise(r => setTimeout(r, 0));
 
-/** The user is in another app (desktop: another window has focus; phone: DB2E is in the background). */
+/** The user is in another app (desktop: another window has focus; phone: DBE₂ is in the background). */
 const away = () => vi.spyOn(document, 'hasFocus').mockReturnValue(false);
 const looking = () => vi.spyOn(document, 'hasFocus').mockReturnValue(true);
 
@@ -116,7 +116,7 @@ describe('routing a run outcome', () => {
     notify('error', 'Processing failed');
     await flush();
     expect(sendNotification).toHaveBeenCalledWith(expect.objectContaining({ body: 'Processing failed', ...ANDROID_ICONS }));
-    expect(ANDROID_ICONS.icon).toBe('ic_stat_db2e');
+    expect(ANDROID_ICONS.icon).toBe('ic_stat_dbe2');
   });
 });
 
@@ -130,7 +130,7 @@ describe('notification content', () => {
   });
   it('falls back to the app name, tidies whitespace and bounds the body', async () => {
     const { composeNotification } = await load();
-    expect(composeNotification('a\n\n b').title).toBe('DB2E');
+    expect(composeNotification('a\n\n b').title).toBe('DBE₂');
     expect(composeNotification('a\n\n b').body).toBe('a b');
     expect(composeNotification('x'.repeat(1000), 'W').body.length).toBeLessThanOrEqual(240);
   });

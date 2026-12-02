@@ -1,11 +1,11 @@
 name: Feature request
-description: Suggest an idea or improvement for DB2E
+description: Suggest an idea or improvement for DBE₂
 labels: ["enhancement", "triage"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for helping shape DB2E's roadmap!
+        Thanks for helping shape DBE₂'s roadmap!
 
   - type: textarea
     id: problem

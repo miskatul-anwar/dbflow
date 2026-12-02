@@ -1,5 +1,5 @@
 /**
- * Names every relation of every table after the engine has run (Rust: crates/db2e-core/src/naming.rs).
+ * Names every relation of every table after the engine has run (Rust: crates/dbe2-core/src/naming.rs).
  * The model sees column names only; a name the user typed always wins.
  */
 import type { NameableRelation } from './relationNames';

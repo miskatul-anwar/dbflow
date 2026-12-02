@@ -1,4 +1,4 @@
-# E2E Test Infra: DB2E Platform
+# E2E Test Infra: DBE<sub>2</sub> Platform
 
 ## Test Philosophy
 - Opaque-box, requirement-driven end-to-end integration testing.

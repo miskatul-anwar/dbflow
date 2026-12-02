@@ -1,6 +1,6 @@
 [package]
-name = "db2e-wasm"
-description = "WebAssembly bindings of the DB2E engine"
+name = "dbe2-wasm"
+description = "WebAssembly bindings of the DBE₂ engine"
 version.workspace = true
 authors.workspace = true
 license.workspace = true
@@ -13,7 +13,7 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-db2e-core = { path = "../db2e-core" }
+dbe2-core = { path = "../dbe2-core" }
 wasm-bindgen = "=0.2.130"
 js-sys = "0.3"
 serde_json = { version = "1", features = ["preserve_order"] }

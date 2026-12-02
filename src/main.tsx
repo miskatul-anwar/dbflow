@@ -51,6 +51,6 @@ const render = () =>
 // The browser build loads it as its stand-in backend.
 const ready = inTauri() ? loadOperationsCatalog() : initEngine();
 ready.then(render, err => {
-  console.error('Failed to start the DB2E engine', err);
+  console.error('Failed to start the DBE₂ engine', err);
   render();
 });

@@ -19,7 +19,7 @@ export {
 
 /**
  * Validates a workflow graph (explicit edge array or implied sequential chain when `edges` is omitted).
- * Implemented in `crates/db2e-core/src/workflow/rules.rs`.
+ * Implemented in `crates/dbe2-core/src/workflow/rules.rs`.
  */
 export function validateSequence(nodes: Node[], edges?: Edge[]): ValidationResult {
   return engine<ValidationResult>(

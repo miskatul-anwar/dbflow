@@ -34,7 +34,7 @@ if (got !== SHA256) {
 // without going through the WebView or Vite `dist/`.
 // Set NF_REQUIRE_NAMING_MODEL=1 (release builds) to fail the build if it cannot be obtained; otherwise a warning is printed
 // and relations are left "unnamed" in that build.
-// Set DB2E_WEB_NAMING_MODEL=1 to also fetch the legacy ONNX/WASM files for pure-browser builds.
+// Set DBE2_WEB_NAMING_MODEL=1 to also fetch the legacy ONNX/WASM files for pure-browser builds.
 import { mkdirSync as mk, createWriteStream, renameSync, statSync } from 'node:fs';
 import { createReadStream } from 'node:fs';
 import { pipeline as pipe } from 'node:stream/promises';
@@ -89,7 +89,7 @@ async function ensureNamingModel() {
   for (const { name, url, sha256 } of NATIVE_NAMING_FILES) {
     await fetchVerified(url, `${NATIVE_NAMING_DIR}/${name}`, sha256, `native/${name}`);
   }
-  if (process.env.DB2E_WEB_NAMING_MODEL === '1') {
+  if (process.env.DBE2_WEB_NAMING_MODEL === '1') {
     for (const [name, want] of Object.entries(WEB_NAMING_FILES)) {
       await fetchVerified(
         `https://huggingface.co/${WEB_NAMING_REPO}/resolve/main/${name}`,
@@ -137,7 +137,7 @@ const fetchOrWarn = async (fn, what, consequence) => {
 
 // Both native models ship on desktop and Android (see src-tauri/tauri.android.conf.json); only lightweight builds skip
 // them. On Android the naming switch starts off (src/services/naming/userNames.ts).
-if (process.env.DB2E_SKIP_NAMING_MODEL === '1') {
+if (process.env.DBE2_SKIP_NAMING_MODEL === '1') {
   console.log('[assets] skipping native naming and embedding models for lightweight build');
 } else {
   await fetchOrWarn(ensureNamingModel, 'naming model', 'This build leaves relations "unnamed".');

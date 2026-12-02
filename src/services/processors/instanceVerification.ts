@@ -1,6 +1,6 @@
 /**
  * Instance-level verification of a decomposition: re-join the projections of the data and
- * compare with the input. Implemented in Rust: crates/db2e-core/src/keys.rs.
+ * compare with the input. Implemented in Rust: crates/dbe2-core/src/keys.rs.
  */
 import { engine } from '../../engine';
 

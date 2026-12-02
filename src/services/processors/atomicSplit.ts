@@ -1,6 +1,6 @@
 /**
  * First normal form: move multi-valued columns into child tables `(key…, column)`.
- * Implemented in Rust: crates/db2e-core/src/keys.rs.
+ * Implemented in Rust: crates/dbe2-core/src/keys.rs.
  */
 import type { RelationSchema } from '../../types';
 import { engine } from '../../engine';

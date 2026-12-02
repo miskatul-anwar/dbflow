@@ -5,8 +5,8 @@
 import { wantsMobileUi } from '../../utils/platform';
 import { getStoredSetting, setStoredSetting } from '../settingsStore';
 
-const NAMES_KEY = 'db2e.relationNames';
-const MODEL_KEY = 'db2e.modelNaming';
+const NAMES_KEY = 'dbe2.relationNames';
+const MODEL_KEY = 'dbe2.modelNaming';
 
 /** Hydrate `localStorage` cache from Tauri's disk-backed `settings.json` store on startup. */
 export async function hydrateUserSettings(): Promise<void> {

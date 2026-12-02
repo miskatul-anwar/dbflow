@@ -1,7 +1,7 @@
 /// <reference lib="webworker" />
 /**
  * Runs the bundled naming model (SmolLM2-360M-Instruct, 4-bit) with transformers.js on ONNX/WebAssembly, inside the app.
- * Prompts are constructed on the main thread by Rust (`crates/db2e-core/src/naming.rs`) so this worker
+ * Prompts are constructed on the main thread by Rust (`crates/dbe2-core/src/naming.rs`) so this worker
  * needs no second WebAssembly engine instance.
  */
 import { env, pipeline, type TextGenerationPipeline } from '@huggingface/transformers';

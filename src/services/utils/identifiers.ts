@@ -1,5 +1,5 @@
 /**
- * Identifier handling shared by the ERD, SQL and report emitters (Rust: crates/db2e-core/src/identifiers.rs).
+ * Identifier handling shared by the ERD, SQL and report emitters (Rust: crates/dbe2-core/src/identifiers.rs).
  */
 import { engine } from '../../engine';
 

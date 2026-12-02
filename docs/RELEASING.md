@@ -1,4 +1,4 @@
-# Releasing DB2E
+# Releasing DBE<sub>2</sub>
 
 This guide is for maintainers. Every release contains the desktop app (Windows, macOS, Linux) and the Android
 app, built, checked and published together by `.github/workflows/release.yml`.
@@ -28,9 +28,9 @@ Every release must be signed with the same key, or Android refuses to install an
 
 | Secret | Value |
 |---|---|
-| `ANDROID_KEYSTORE_BASE64` | the `.jks` keystore, base64-encoded (`base64 -w 0 db2e-release.jks`) |
+| `ANDROID_KEYSTORE_BASE64` | the `.jks` keystore, base64-encoded (`base64 -w 0 dbe2-release.jks`) |
 | `ANDROID_KEYSTORE_PASSWORD` | the keystore password |
-| `ANDROID_KEY_ALIAS` | the key alias (e.g. `db2e`) |
+| `ANDROID_KEY_ALIAS` | the key alias (e.g. `dbe2`) |
 | `ANDROID_KEY_PASSWORD` | the key password |
 
 Keep the keystore and its password backed up outside GitHub. Never commit them: `*.jks`, `*.keystore` and
@@ -41,15 +41,15 @@ update files with it, and the installed app only installs updates signed with th
 fails without it.
 
 1. Generate the key pair once, on your own machine (choose a password when asked):
-   `bunx tauri signer generate -w ~/.tauri/db2e-updater.key`
+   `bunx tauri signer generate -w ~/.tauri/dbe2-updater.key`
 2. Add two secrets (Settings → Secrets and variables → Actions):
 
    | Secret | Value |
    |---|---|
-   | `TAURI_SIGNING_PRIVATE_KEY` | the contents of `~/.tauri/db2e-updater.key` |
+   | `TAURI_SIGNING_PRIVATE_KEY` | the contents of `~/.tauri/dbe2-updater.key` |
    | `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | its password |
 
-3. Put the **public** key (`~/.tauri/db2e-updater.key.pub`, safe to share) in `src-tauri/tauri.conf.json` under
+3. Put the **public** key (`~/.tauri/dbe2-updater.key.pub`, safe to share) in `src-tauri/tauri.conf.json` under
    `plugins.updater.pubkey`.
 
 Keep the private key backed up outside GitHub: with a new key, apps already installed cannot verify the next update
@@ -79,12 +79,12 @@ checks) from the signed files. Android and the `.deb`/`.rpm` packages update thr
      - Windows: `.exe` (NSIS) and `.msi`
      - macOS: `.dmg` for Apple Silicon and for Intel (and the `.app` archives)
      - Linux: `.AppImage`, `.deb` and `.rpm`
-     - Android: `DB2E_X.Y.Z_android_arm64.apk`, signed, its signature and version checked
+     - Android: `DBE2_X.Y.Z_android_arm64.apk`, signed, its signature and version checked
    - **publish**: every expected file must be attached. `SHA256SUMS.txt` is added (from GitHub's digests),
      and the release is published and marked as latest.
 
    Nothing is public until every file is built, so the download page never shows a partial release.
-6. **After the release**: check the [download page](https://monks-lab.github.io/db2e/) and install one build.
+6. **After the release**: check the [download page](https://monks-lab.github.io/dbe2/) and install one build.
 
 ## When something fails
 

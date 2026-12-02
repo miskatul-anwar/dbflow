@@ -1,6 +1,6 @@
 /**
  * Rule-based semantic column profiler: fuses column-name evidence with value-pattern evidence.
- * Implemented in Rust: crates/db2e-core/src/relations.rs.
+ * Implemented in Rust: crates/dbe2-core/src/relations.rs.
  */
 import type { EntityTag } from '../../types';
 import { engine } from '../../engine';

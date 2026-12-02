@@ -1,6 +1,6 @@
 /**
  * useWorkflowGraph: the canvas's view of a workflow graph the engine owns
- * (`crates/db2e-core/src/workflow/store.rs`).
+ * (`crates/dbe2-core/src/workflow/store.rs`).
  *
  * Every change (adding steps, connecting, removing, moving, undo/redo, loading) is sent to the engine as an action;
  * the engine applies the pipeline rules, keeps the graph, and returns what to draw. This hook only shows the last
@@ -16,7 +16,7 @@ import { call } from '../services/api/backend';
 import type { ValidationResult } from '../types';
 
 export const START_NODE_ID = '0';
-export const SNAPSHOT_FORMAT = 'db2e-workflow';
+export const SNAPSHOT_FORMAT = 'dbe2-workflow';
 export const SNAPSHOT_VERSION = 3;
 
 export interface WorkflowSnapshot {

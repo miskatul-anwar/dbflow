@@ -37,9 +37,9 @@ const found = {
   'Cargo.toml [workspace.package]': tomlVersion(read('Cargo.toml'), 'workspace.package'),
   'src-tauri/Cargo.toml': tomlVersion(read('src-tauri/Cargo.toml'), 'package'),
   'src-tauri/tauri.conf.json': JSON.parse(read('src-tauri/tauri.conf.json')).version,
-  'Cargo.lock db2e': lockVersion(lock, 'db2e'),
-  'Cargo.lock db2e-core': lockVersion(lock, 'db2e-core'),
-  'Cargo.lock db2e-wasm': lockVersion(lock, 'db2e-wasm'),
+  'Cargo.lock dbe2': lockVersion(lock, 'dbe2'),
+  'Cargo.lock dbe2-core': lockVersion(lock, 'dbe2-core'),
+  'Cargo.lock dbe2-wasm': lockVersion(lock, 'dbe2-wasm'),
 };
 
 const args = process.argv.slice(2);

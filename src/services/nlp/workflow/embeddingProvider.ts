@@ -1,7 +1,7 @@
 /**
  * Embedding providers for natural-language matching.
  *
- * Vector math and deterministic fake bag-of-words vectors run in `crates/db2e-core/src/nl/resolver.rs`.
+ * Vector math and deterministic fake bag-of-words vectors run in `crates/dbe2-core/src/nl/resolver.rs`.
  * Only the user's command text and the static anchor phrases are ever passed to a provider.
  */
 import { engine } from '../../../engine';

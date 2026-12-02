@@ -1,6 +1,6 @@
-# Contributing to DB2E
+# Contributing to DBE<sub>2</sub>
 
-First off — **thank you** for considering a contribution! 🎉 DB2E is a community project and every kind of help counts: code, documentation, bug reports, feature ideas, design, and spreading the word.
+First off — **thank you** for considering a contribution! 🎉 DBE<sub>2</sub> is a community project and every kind of help counts: code, documentation, bug reports, feature ideas, design, and spreading the word.
 
 This document explains how to set up a development environment, our conventions, and how to get your pull request merged quickly.
 
@@ -29,13 +29,13 @@ By participating you agree to abide by the [Code of Conduct](CODE_OF_CONDUCT.md)
 | 🐛 Bug report | Open an issue using the [bug template](.github/ISSUE_TEMPLATE/bug_report.yml) |
 | ✨ Feature request | Open an issue using the [feature template](.github/ISSUE_TEMPLATE/feature_request.yml) |
 | 📝 Documentation | Improve README/docs — typos count too |
-| 💻 Code | Pick an issue labeled [`good first issue`](https://github.com/monks-lab/db2e/labels/good%20first%20issue) or propose your own |
+| 💻 Code | Pick an issue labeled [`good first issue`](https://github.com/monks-lab/dbe2/labels/good%20first%20issue) or propose your own |
 | 🧪 Tests | More coverage in `src/*.test.ts` or `src-tauri/src/
 └── lib.rs            # Tauri shell (window, plugins); all analysis lives in src/services
 ```bash
 # 1. Fork & clone
-git clone https://github.com/<your-username>/db2e.git
-cd db2e
+git clone https://github.com/<your-username>/dbe2.git
+cd dbe2
 
 # 2. Install JS dependencies and the Rust → WebAssembly tooling
 bun install
@@ -90,9 +90,9 @@ src/
 ├── config/           # Operation registry (single source of truth for pipeline ops)
 ├── types/            # Shared TypeScript types
 └── utils/            # Pure functions (validation, JSON extraction…)
-crates/db2e-core/src/   # The engine: every parser and algorithm (csv, fd_miner, normalization,
+crates/dbe2-core/src/   # The engine: every parser and algorithm (csv, fd_miner, normalization,
                           # keys, relations, schema, legacy/reports generators, pipeline, api)
-crates/db2e-wasm/src/   # WebAssembly bindings (built by `bun run build:engine`)
+crates/dbe2-wasm/src/   # WebAssembly bindings (built by `bun run build:engine`)
 src-tauri/src/lib.rs      # Desktop shell and the native engine commands
 ```
 
@@ -100,7 +100,7 @@ src-tauri/src/lib.rs      # Desktop shell and the native engine commands
 
 - New pipeline operations must be registered in `src/config/operations.ts` (name, phase, dependencies).
 - Keep components presentational; put stateful logic into hooks.
-- Parsing and computation belong in the Rust engine (`crates/db2e-core`); expose new functions through `api.rs` and call them with `engine('…')` from TypeScript. Keep TypeScript to UI and orchestration.
+- Parsing and computation belong in the Rust engine (`crates/dbe2-core`); expose new functions through `api.rs` and call them with `engine('…')` from TypeScript. Keep TypeScript to UI and orchestration.
 - Rust commands return `Result<T, String>` with descriptive messages.
 
 ## Coding standards
@@ -152,7 +152,7 @@ Scope is optional but encouraged. CI enforces nothing today, but maintainers squ
 
 Please use the issue templates so we can reproduce quickly. For bugs include:
 
-- DB2E version & platform
+- DBE<sub>2</sub> version & platform
 - Steps to reproduce (and a minimal CSV if possible)
 - Expected vs actual behavior
 - Console logs from the in-app console panel

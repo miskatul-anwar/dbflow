@@ -1,6 +1,6 @@
-export const RELEASES_URL = "https://github.com/monks-lab/db2e/releases";
+export const RELEASES_URL = "https://github.com/monks-lab/dbe2/releases";
 export const RELEASE_API_URL =
-  "https://api.github.com/repos/monks-lab/db2e/releases/latest";
+  "https://api.github.com/repos/monks-lab/dbe2/releases/latest";
 export const SYSTEMS = [
   { id: "windows", name: "Windows" },
   { id: "macos", name: "macOS" },
@@ -120,7 +120,7 @@ export function isReleaseAssetUrl(value) {
     return (
       url.protocol === "https:" &&
       url.hostname === "github.com" &&
-      url.pathname.startsWith("/monks-lab/db2e/releases/download/")
+      url.pathname.startsWith("/monks-lab/dbe2/releases/download/")
     );
   } catch {
     return false;

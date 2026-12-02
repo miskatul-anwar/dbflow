@@ -10,9 +10,9 @@
 import type { ProgressBarStatus, UserAttentionType, Window as TauriWindow } from '@tauri-apps/api/window';
 import { isDesktopTauri } from '../utils/platform';
 
-export const APP_TITLE = 'DB2E';
+export const APP_TITLE = 'DBE₂';
 
-/** "Sales 2026 — DB2E", or "DB2E" when the workspace has no name. */
+/** "Sales 2026 — DBE₂", or "DBE₂" when the workspace has no name. */
 export function windowTitle(workspace?: string | null): string {
   const name = (workspace ?? '').replace(/\s+/g, ' ').trim();
   return name ? `${name} — ${APP_TITLE}` : APP_TITLE;

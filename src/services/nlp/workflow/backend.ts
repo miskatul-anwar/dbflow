@@ -2,7 +2,7 @@
  * Where a natural-language request is resolved.
  *
  * Desktop and Android: entirely in the Tauri backend (`nl_resolve`: keywords, native MiniLM embeddings, scoring,
- * thresholds and the plan, in `db2e_core::nl::service`); the WebView sends the sentence and shows the plan.
+ * thresholds and the plan, in `dbe2_core::nl::service`); the WebView sends the sentence and shows the plan.
  *
  * Browser build (and tests, evals): the WebAssembly engine is the stand-in backend, and the model runs in a Web
  * Worker it cannot call, so `resolve()` in `resolver.ts` hands the vectors from one to the other. It passes data

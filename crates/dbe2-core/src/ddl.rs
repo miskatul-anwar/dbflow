@@ -207,7 +207,7 @@ pub fn generate_table_ddl(r: &DecomposedRelation, dialect: Dialect) -> String {
 }
 
 pub fn generate_ddl(relations: &[DecomposedRelation], dialect: Dialect) -> String {
-    let mut out = String::from("-- DB2E Relational Schema DDL\n");
+    let mut out = String::from("-- DBE₂ Relational Schema DDL\n");
     out += &format!("-- Dialect: {}\n", dialect.name().to_uppercase());
     out += &format!("-- Generated: {}\n\n", js::iso_now());
     out += match dialect {

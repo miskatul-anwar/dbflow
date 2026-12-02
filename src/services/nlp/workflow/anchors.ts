@@ -1,5 +1,5 @@
 /**
- * Anchor data for natural-language matching, backed by `crates/db2e-core/src/nl/anchors.rs`.
+ * Anchor data for natural-language matching, backed by `crates/dbe2-core/src/nl/anchors.rs`.
  */
 import { engine } from '../../../engine';
 

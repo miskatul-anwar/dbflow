@@ -1,5 +1,5 @@
 /**
- * The prompt for naming a relation, backed by `crates/db2e-core/src/naming.rs`.
+ * The prompt for naming a relation, backed by `crates/dbe2-core/src/naming.rs`.
  * Columns only: sample values are never included.
  *
  * Used only by the browser build's naming worker (the desktop and Android apps name relations in the backend), so

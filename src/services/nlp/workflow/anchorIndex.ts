@@ -3,7 +3,7 @@
  * IndexedDB (best effort) keyed by provider + hash of the anchors, so a model
  * or anchor change invalidates the cache.
  *
- * Anchor hashing and cosine scoring run in `crates/db2e-core/src/nl/`.
+ * Anchor hashing and cosine scoring run in `crates/dbe2-core/src/nl/`.
  */
 import { engine } from '../../../engine';
 import { anchorCatalog } from './anchors';
@@ -21,7 +21,7 @@ export function anchorsHash(): string {
   return engine<string>('nl.anchorsHash');
 }
 
-const DB = 'db2e-nl';
+const DB = 'dbe2-nl';
 const STORE = 'anchors';
 
 function withStore<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T | undefined> {

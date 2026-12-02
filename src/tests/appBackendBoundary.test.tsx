@@ -9,7 +9,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createElement } from 'react';
 import { clearMocks, mockIPC } from '@tauri-apps/api/mocks';
-import * as wasm from '../engine/pkg/db2e_wasm.js';
+import * as wasm from '../engine/pkg/dbe2_wasm.js';
 
 function backend<T>(method: string, args: unknown[]): T {
   const r = JSON.parse(wasm.call(method, JSON.stringify(args))) as { ok?: T; err?: string };
