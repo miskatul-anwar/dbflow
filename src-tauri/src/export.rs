@@ -6,6 +6,7 @@
 use crate::Engine;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use tauri::State;
 #[cfg(desktop)]
@@ -62,14 +63,42 @@ pub fn serialize_export_item(item: &ExportItem) -> Result<Vec<u8>, String> {
     }
 }
 
-/// Write all `items` into `dir`, returning the number of files written.
-pub fn write_export_items(dir: &Path, items: &[ExportItem]) -> Result<usize, String> {
-    let mut count = 0;
-    for item in items {
-        let target = dir.join(sanitize_export_name(&item.name));
-        let bytes = serialize_export_item(item)?;
-        std::fs::write(&target, bytes).map_err(|e| format!("failed to write {}: {e}", target.display()))?;
-        count += 1;
+/// Serialize every item in parallel (rayon): CSV conversion of large row sets is the expensive part of an export.
+/// Returns each item's target path and bytes, in order, or the first item's error.
+pub fn serialize_export_items(dir: &Path, items: &[ExportItem]) -> Result<Vec<(PathBuf, Vec<u8>)>, String> {
+    use rayon::prelude::*;
+    items
+        .par_iter()
+        .map(|item| Ok((dir.join(sanitize_export_name(&item.name)), serialize_export_item(item)?)))
+        .collect()
+}
+
+/// Write all `items` into `dir`, returning the number of files written. Serialization runs on rayon's pool (off the
+/// async runtime); the files are then written concurrently as tokio tasks.
+pub async fn write_export_items(dir: PathBuf, items: Vec<ExportItem>) -> Result<usize, String> {
+    let count = items.len();
+    let serialized = tokio::task::spawn_blocking(move || serialize_export_items(&dir, &items))
+        .await
+        .map_err(|e| e.to_string())??;
+    // Two items that sanitize to the same name: the later one wins, as when the files were written one by one.
+    let mut by_path: HashMap<PathBuf, Vec<u8>> = HashMap::with_capacity(serialized.len());
+    let mut order = Vec::with_capacity(serialized.len());
+    for (target, bytes) in serialized {
+        if by_path.insert(target.clone(), bytes).is_none() {
+            order.push(target);
+        }
+    }
+    let mut writes = tokio::task::JoinSet::new();
+    for target in order {
+        let bytes = by_path.remove(&target).unwrap_or_default();
+        writes.spawn(async move {
+            tokio::fs::write(&target, bytes)
+                .await
+                .map_err(|e| format!("failed to write {}: {e}", target.display()))
+        });
+    }
+    while let Some(done) = writes.join_next().await {
+        done.map_err(|e| e.to_string())??;
     }
     Ok(count)
 }
@@ -161,9 +190,7 @@ pub async fn export_files_to_folder(
     };
 
     let dir_str = dir.to_string_lossy().into_owned();
-    let count = tauri::async_runtime::spawn_blocking(move || write_export_items(&dir, &files))
-        .await
-        .map_err(|e| e.to_string())??;
+    let count = write_export_items(dir, files).await?;
     Ok(Some(ExportFolderResult { dir: dir_str, count }))
 }
 
@@ -216,7 +243,8 @@ mod tests {
             },
         ];
 
-        let count = write_export_items(&dir, &items).unwrap();
+        let runtime = tokio::runtime::Builder::new_current_thread().build().unwrap();
+        let count = runtime.block_on(write_export_items(dir.clone(), items)).unwrap();
         assert_eq!(count, 3);
         assert_eq!(
             std::fs::read_to_string(dir.join("schema.sql")).unwrap(),
@@ -229,6 +257,26 @@ mod tests {
         assert!(std::fs::read_to_string(dir.join("meta.json"))
             .unwrap()
             .contains("\"ok\": true"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn later_items_win_when_names_collide() {
+        let dir = scratch("collide");
+        let item = |name: &str, text: &str| ExportItem {
+            name: name.into(),
+            file_type: None,
+            content: json!(text),
+        };
+        let items = vec![
+            item("a/x.txt", "first"),
+            item("y.txt", "other"),
+            item("b\\x.txt", "second"),
+        ];
+        let runtime = tokio::runtime::Builder::new_current_thread().build().unwrap();
+        assert_eq!(runtime.block_on(write_export_items(dir.clone(), items)).unwrap(), 3);
+        assert_eq!(std::fs::read_to_string(dir.join("x.txt")).unwrap(), "second");
+        assert_eq!(std::fs::read_to_string(dir.join("y.txt")).unwrap(), "other");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

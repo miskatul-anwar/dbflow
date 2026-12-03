@@ -84,6 +84,7 @@ pub fn exact_fds(fds: &[Fd]) -> Vec<Fd> {
         .collect()
 }
 
+#[cfg(test)]
 fn subsets(arr: &[String], size: usize) -> Vec<Vec<String>> {
     if size == 0 || size > arr.len() {
         return vec![];
@@ -143,7 +144,10 @@ pub fn find_candidate_keys(attributes: &[String], fds: &[Fd]) -> Vec<Vec<String>
         .cloned()
         .collect();
     let core = sorted(dedup(l.into_iter().chain(n)));
-    if closure(&core, &valid).len() == all.len() {
+    // Closure sizes on interned attributes, with dependencies grouped by left side.
+    let imp = Implications::new(&valid);
+    let index = imp.index();
+    if imp.closure_len(&index, &core) == all.len() {
         return vec![if core.is_empty() { all.clone() } else { core }];
     }
     // Lucchesi–Osborn: every candidate key is reached from another one by swapping in the left side of
@@ -155,7 +159,7 @@ pub fn find_candidate_keys(attributes: &[String], fds: &[Fd]) -> Vec<Vec<String>
         while i < cur.len() {
             let mut without = cur.clone();
             without.remove(i);
-            if closure(&without, &valid).len() == all.len() {
+            if imp.closure_len(&index, &without) == all.len() {
                 cur = without;
             } else {
                 i += 1;
@@ -303,8 +307,253 @@ fn lc_join(a: &[String]) -> String {
     a.join(",")
 }
 
+/// Singleton dependencies over interned attributes, for repeated "do these attributes imply that one?" tests.
+/// Dependencies with the same left side form one group: a left-side bitset and the bitset of every right side,
+/// so a closure is a fixed point over the (few) distinct left sides rather than over every dependency, and it
+/// stops as soon as the target is derived. Dependencies can be switched off and their left sides shrunk in place.
+struct Implications {
+    names: Vec<String>,
+    /// 64-bit words per attribute set.
+    words: usize,
+    lhs: Vec<Vec<u32>>,
+    rhs: Vec<u32>,
+    alive: Vec<bool>,
+    group_of: Vec<usize>,
+    groups: HashMap<Vec<u32>, usize>,
+    /// Per group: its left side, and the right sides of its live dependencies (`words` words each).
+    glhs: Vec<u64>,
+    grhs: Vec<u64>,
+    /// Live dependencies per (group, right side): a right side leaves its group's bitset when this reaches 0.
+    count: HashMap<(usize, u32), u32>,
+}
+
+/// Per-thread working memory for `Implications::implies`.
+struct ImplScratch {
+    closure: Vec<u64>,
+    fired: Vec<bool>,
+}
+
+impl Implications {
+    /// `fds` must have duplicate-free left sides.
+    fn new(fds: &[SFd]) -> Self {
+        let mut names: Vec<String> = Vec::new();
+        let mut ids: HashMap<String, u32> = HashMap::new();
+        let mut intern = |a: &str, names: &mut Vec<String>| -> u32 {
+            if let Some(&i) = ids.get(a) {
+                return i;
+            }
+            names.push(a.to_string());
+            ids.insert(a.to_string(), (names.len() - 1) as u32);
+            (names.len() - 1) as u32
+        };
+        let mut lhs = Vec::with_capacity(fds.len());
+        let mut rhs = Vec::with_capacity(fds.len());
+        for f in fds {
+            lhs.push(f.lhs.iter().map(|a| intern(a, &mut names)).collect::<Vec<u32>>());
+            rhs.push(intern(&f.rhs, &mut names));
+        }
+        let mut imp = Implications {
+            words: names.len().div_ceil(64).max(1),
+            names,
+            alive: vec![true; fds.len()],
+            group_of: vec![0; fds.len()],
+            lhs,
+            rhs,
+            groups: HashMap::new(),
+            glhs: Vec::new(),
+            grhs: Vec::new(),
+            count: HashMap::new(),
+        };
+        for f in 0..fds.len() {
+            imp.group_of[f] = imp.group_for(f);
+            imp.add(f);
+        }
+        imp
+    }
+
+    fn group_for(&mut self, f: usize) -> usize {
+        let mut key = self.lhs[f].clone();
+        key.sort_unstable();
+        if let Some(&g) = self.groups.get(&key) {
+            return g;
+        }
+        let g = self.groups.len();
+        let w = self.words;
+        self.glhs.resize((g + 1) * w, 0);
+        self.grhs.resize((g + 1) * w, 0);
+        for &a in &key {
+            self.glhs[g * w + a as usize / 64] |= 1 << (a % 64);
+        }
+        self.groups.insert(key, g);
+        g
+    }
+
+    fn add(&mut self, f: usize) {
+        let (g, r) = (self.group_of[f], self.rhs[f]);
+        *self.count.entry((g, r)).or_insert(0) += 1;
+        self.grhs[g * self.words + r as usize / 64] |= 1 << (r % 64);
+    }
+
+    fn remove(&mut self, f: usize) {
+        let (g, r) = (self.group_of[f], self.rhs[f]);
+        let c = self.count.entry((g, r)).or_insert(1);
+        *c -= 1;
+        if *c == 0 {
+            self.grhs[g * self.words + r as usize / 64] &= !(1 << (r % 64));
+        }
+    }
+
+    fn kill(&mut self, f: usize) {
+        if self.alive[f] {
+            self.alive[f] = false;
+            self.remove(f);
+        }
+    }
+
+    fn drop_lhs_attr(&mut self, f: usize, attr: u32) {
+        if self.alive[f] {
+            self.remove(f);
+        }
+        self.lhs[f].retain(|&a| a != attr);
+        self.group_of[f] = self.group_for(f);
+        if self.alive[f] {
+            self.add(f);
+        }
+    }
+
+    /// The group right sides with the live dependencies of `range` left out.
+    fn rhs_without(&self, range: std::ops::Range<usize>) -> Vec<u64> {
+        let mut table = self.grhs.clone();
+        let mut left: HashMap<(usize, u32), u32> = HashMap::new();
+        for f in range.filter(|&f| self.alive[f]) {
+            let (g, r) = (self.group_of[f], self.rhs[f]);
+            let c = left.entry((g, r)).or_insert_with(|| self.count[&(g, r)]);
+            *c -= 1;
+            if *c == 0 {
+                table[g * self.words + r as usize / 64] &= !(1 << (r % 64));
+            }
+        }
+        table
+    }
+
+    fn scratch(&self) -> ImplScratch {
+        ImplScratch {
+            closure: vec![0; self.words],
+            fired: Vec::new(),
+        }
+    }
+
+    /// Whether `start` implies `target` under the group right sides `table` (`grhs` or `rhs_without`), with live
+    /// dependency `skip` (when given) left out too.
+    fn implies(&self, s: &mut ImplScratch, table: &[u64], start: &[u32], target: u32, skip: Option<usize>) -> bool {
+        self.run(s, table, start, Some(target), skip)
+    }
+
+    /// The closure of `start` under every live dependency, as a bitset in `s.closure`.
+    fn close(&self, s: &mut ImplScratch, start: &[u32]) {
+        self.run(s, &self.grhs, start, None, None);
+    }
+
+    /// The closure of `start` (left in `s.closure`); with a target, stops and returns true once it is derived.
+    fn run(&self, s: &mut ImplScratch, table: &[u64], start: &[u32], target: Option<u32>, skip: Option<usize>) -> bool {
+        let w = self.words;
+        let n_groups = self.glhs.len() / w;
+        let c = &mut s.closure;
+        c.clear();
+        c.resize(w, 0);
+        for &a in start {
+            c[a as usize / 64] |= 1 << (a % 64);
+        }
+        let (tw, tb) = match target {
+            Some(t) => (t as usize / 64, 1u64 << (t % 64)),
+            None => (0, 0),
+        };
+        if c[tw] & tb != 0 {
+            return true;
+        }
+        // The skipped dependency's right side leaves its group only if no other live one there has it.
+        let masked = skip
+            .filter(|&f| self.alive[f])
+            .filter(|&f| self.count.get(&(self.group_of[f], self.rhs[f])) == Some(&1))
+            .map(|f| (self.group_of[f], self.rhs[f] as usize / 64, 1u64 << (self.rhs[f] % 64)));
+        s.fired.clear();
+        s.fired.resize(n_groups, false);
+        let mut changed = true;
+        while changed {
+            changed = false;
+            for g in 0..n_groups {
+                if s.fired[g] {
+                    continue;
+                }
+                let l = &self.glhs[g * w..(g + 1) * w];
+                if l.iter().zip(c.iter()).any(|(l, c)| l & !c != 0) {
+                    continue;
+                }
+                s.fired[g] = true;
+                let r = &table[g * w..(g + 1) * w];
+                for k in 0..w {
+                    let mut add = r[k];
+                    if let Some((mg, mw, mb)) = masked {
+                        if mg == g && mw == k {
+                            add &= !mb;
+                        }
+                    }
+                    let new = add & !c[k];
+                    if new != 0 {
+                        c[k] |= new;
+                        changed = true;
+                    }
+                }
+                if c[tw] & tb != 0 {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    /// Each group's left side (ids), by group.
+    fn group_lhs(&self) -> Vec<Vec<u32>> {
+        let mut out = vec![Vec::new(); self.groups.len()];
+        for (lhs, &g) in &self.groups {
+            out[g] = lhs.clone();
+        }
+        out
+    }
+
+    /// The number of attributes in `closure(attrs, fds)` for duplicate-free `attrs` (attributes no dependency
+    /// mentions count too, as the closure keeps them).
+    fn closure_len(&self, index: &HashMap<&str, u32>, attrs: &[String]) -> usize {
+        let mut known = Vec::with_capacity(attrs.len());
+        let mut unknown = 0;
+        for a in attrs {
+            match index.get(a.as_str()) {
+                Some(&i) => known.push(i),
+                None => unknown += 1,
+            }
+        }
+        let mut s = self.scratch();
+        self.close(&mut s, &known);
+        popcount(&s.closure) + unknown
+    }
+
+    fn index(&self) -> HashMap<&str, u32> {
+        self.names
+            .iter()
+            .enumerate()
+            .map(|(i, n)| (n.as_str(), i as u32))
+            .collect()
+    }
+}
+
 /// Canonical (minimal) cover.
 pub fn canonical_cover(fds: &[Fd]) -> CanonicalCover {
+    canonical_cover_in_blocks(fds, (crate::engine_threads() * 128).clamp(1024, 16_384))
+}
+
+/// Canonical cover, testing redundancy `block` dependencies at a time (any block size gives the same result).
+fn canonical_cover_in_blocks(fds: &[Fd], block: usize) -> CanonicalCover {
+    let block = block.max(1);
     if fds.is_empty() {
         return CanonicalCover {
             singleton_cover: vec![],
@@ -331,27 +580,69 @@ pub fn canonical_cover(fds: &[Fd]) -> CanonicalCover {
     }
     let mut seen = HashSet::new();
     working.retain(|f| seen.insert(format!("{}|{}", f.lhs.join(","), f.rhs)));
-    working.sort_by(|a, b| {
-        js::locale_compare(&lc_join(&a.lhs), &lc_join(&b.lhs)).then_with(|| js::locale_compare(&a.rhs, &b.rhs))
-    });
+    // Keyed once per dependency: the same order as comparing with `locale_compare` pair by pair.
+    working.sort_by_cached_key(|f| (js::locale_key(&lc_join(&f.lhs)), js::locale_key(&f.rhs)));
 
-    for i in 0..working.len() {
-        if working[i].lhs.len() <= 1 {
-            continue;
-        }
-        let mut reduced = true;
-        while reduced && working[i].lhs.len() > 1 {
-            reduced = false;
-            let lhs = working[i].lhs.clone();
-            for attr in &lhs {
-                let test: Vec<String> = working[i].lhs.iter().filter(|a| *a != attr).cloned().collect();
-                if closure(&test, &working).contains(&working[i].rhs) {
-                    working[i].lhs = test;
-                    extraneous += 1;
-                    reduced = true;
-                    break;
+    // Extraneous left-side attributes, dependency by dependency (each reduction is seen by the later tests).
+    // Until a dependency is reduced nothing changes, so for a block of dependencies the question "could one of its
+    // left-side attributes go?" is answered in parallel against the state at the block's start. Those that cannot
+    // are settled; at the first that can, the sequential step runs and the next block starts right after it.
+    let mut imp = Implications::new(&working);
+    let mut scratch = imp.scratch();
+    let n = working.len();
+    let threads = crate::engine_threads();
+    let first = (threads * 4).min(block);
+    let mut size = first;
+    let mut from = 0;
+    while from < n {
+        let end = (from + size).min(n);
+        let per = (end - from).div_ceil(threads).max(16);
+        let starts: Vec<usize> = (from..end).step_by(per).collect();
+        let imp_ref = &imp;
+        let reducible: Vec<bool> = crate::par_map(&starts, |&lo| {
+            let mut s = imp_ref.scratch();
+            (lo..(lo + per).min(end))
+                .map(|i| {
+                    let lhs = &imp_ref.lhs[i];
+                    lhs.len() > 1
+                        && lhs.iter().any(|&attr| {
+                            let test: Vec<u32> = lhs.iter().copied().filter(|a| *a != attr).collect();
+                            imp_ref.implies(&mut s, &imp_ref.grhs, &test, imp_ref.rhs[i], None)
+                        })
+                })
+                .collect::<Vec<bool>>()
+        })
+        .into_iter()
+        .flatten()
+        .collect();
+        let mut next = end;
+        for i in from..end {
+            if !reducible[i - from] {
+                continue;
+            }
+            let mut reduced = true;
+            while reduced && imp.lhs[i].len() > 1 {
+                reduced = false;
+                let lhs = imp.lhs[i].clone();
+                for &attr in &lhs {
+                    let test: Vec<u32> = imp.lhs[i].iter().copied().filter(|a| *a != attr).collect();
+                    if imp.implies(&mut scratch, &imp.grhs, &test, imp.rhs[i], None) {
+                        imp.drop_lhs_attr(i, attr);
+                        extraneous += 1;
+                        reduced = true;
+                        break;
+                    }
                 }
             }
+            next = i + 1;
+            break;
+        }
+        size = if next < end { first } else { (size * 2).min(block) };
+        from = next;
+    }
+    for (f, lhs) in working.iter_mut().zip(&imp.lhs) {
+        if f.lhs.len() != lhs.len() {
+            f.lhs = lhs.iter().map(|&a| imp.names[a as usize].clone()).collect();
         }
     }
     let mut seen = HashSet::new();
@@ -361,21 +652,59 @@ pub fn canonical_cover(fds: &[Fd]) -> CanonicalCover {
         }
         seen.insert(format!("{}|{}", sorted(f.lhs.clone()).join(","), f.rhs))
     });
-    let mut i = 0;
-    while i < working.len() {
-        let without: Vec<SFd> = working
-            .iter()
-            .enumerate()
-            .filter(|(j, _)| *j != i)
-            .map(|(_, f)| f.clone())
-            .collect();
-        if closure(&working[i].lhs, &without).contains(&working[i].rhs) {
-            working.remove(i);
-            redundant += 1;
-        } else {
-            i += 1;
+    // Redundant dependencies, in order: one is dropped when the others (without those already dropped) imply it.
+    // Fewer dependencies never imply more. So, for a block of dependencies, two tests run in parallel against the
+    // set as it stands at the block's start: one the set minus itself does not imply is kept whatever is dropped
+    // before it, and one the set minus the whole block still implies is dropped whatever happens before it. Only those in between are re-tested one by one; the result is that of the sequential pass.
+    let mut imp = Implications::new(&working);
+    let n = working.len();
+    let threads = crate::engine_threads();
+    let mut scratch = imp.scratch();
+    let mut start = 0;
+    while start < n {
+        let end = (start + block).min(n);
+        let per = (end - start).div_ceil(threads).max(32);
+        let starts: Vec<usize> = (start..end).step_by(per).collect();
+        let imp_ref = &imp;
+        // Lower bound: the whole block left out (its later members are still live at each test; leaving them out
+        // too only makes the bound weaker).
+        let without_block = imp.rhs_without(start..end);
+        let without_block = &without_block;
+        // 0: kept, 1: dropped, 2: undecided.
+        let verdicts: Vec<u8> = crate::par_map(&starts, |&from| {
+            let mut s = imp_ref.scratch();
+            (from..(from + per).min(end))
+                .map(|i| {
+                    let (lhs, rhs) = (&imp_ref.lhs[i], imp_ref.rhs[i]);
+                    if !imp_ref.implies(&mut s, &imp_ref.grhs, lhs, rhs, Some(i)) {
+                        0
+                    } else if imp_ref.implies(&mut s, without_block, lhs, rhs, None) {
+                        1
+                    } else {
+                        2
+                    }
+                })
+                .collect::<Vec<u8>>()
+        })
+        .into_iter()
+        .flatten()
+        .collect();
+        for (k, v) in verdicts.into_iter().enumerate() {
+            let i = start + k;
+            let drop = match v {
+                0 => false,
+                1 => true,
+                _ => imp.implies(&mut scratch, &imp.grhs, &imp.lhs[i], imp.rhs[i], Some(i)),
+            };
+            if drop {
+                imp.kill(i);
+                redundant += 1;
+            }
         }
+        start = end;
     }
+    let mut alive = imp.alive.iter();
+    working.retain(|_| *alive.next().unwrap_or(&true));
     let mut singleton: Vec<Fd> = working
         .iter()
         .map(|f| Fd::new(sorted(f.lhs.clone()), f.rhs.clone(), 1.0, 1.0, 0.0, 1.0))
@@ -597,9 +926,20 @@ pub fn is_bcnf(attributes: &[String], fds: &[Fd], keys: Option<&[Vec<String>]>) 
 
 pub fn is_bcnf_ok(attributes: &[String], fds: &[Fd]) -> bool {
     let valid = valid_within(fds, Some(attributes), true);
-    valid
-        .iter()
-        .all(|fd| closure(&fd.lhs, &valid).len() == attributes.len())
+    if valid.is_empty() {
+        return true;
+    }
+    // Every left side must reach all the attributes; dependencies sharing a left side are tested once.
+    let imp = Implications::new(&valid);
+    let mut s = imp.scratch();
+    imp.group_lhs().iter().all(|lhs| {
+        imp.close(&mut s, lhs);
+        popcount(&s.closure) == attributes.len()
+    })
+}
+
+fn popcount(bits: &[u64]) -> usize {
+    bits.iter().map(|w| w.count_ones() as usize).sum()
 }
 
 pub fn determine_normal_form(attributes: &[String], fds: &[Fd], rows: &Table, keys: Option<&[Vec<String>]>) -> Value {
@@ -1241,6 +1581,61 @@ pub struct BcnfResult {
 
 /// BCNF decomposition of one relation (or attribute list with data).
 pub fn decompose_bcnf_detailed(attributes: &[String], rows: &Table, base_name: &str, fds: &[Fd]) -> BcnfResult {
+    let (fin, steps) = bcnf_split(attributes, rows, base_name, fds);
+    let is_lossless = chase(&fin, fds).is_lossless;
+    let preservation = dependency_preservation(&fin, fds);
+    BcnfResult {
+        relations: fin,
+        is_lossless,
+        preservation,
+        steps,
+    }
+}
+
+/// Combinations of `0..n` of one size, in the order `subsets` lists them, a batch at a time.
+struct Combinations {
+    n: usize,
+    idx: Vec<usize>,
+    done: bool,
+}
+
+impl Combinations {
+    fn new(n: usize, size: usize) -> Self {
+        Combinations {
+            n,
+            idx: (0..size).collect(),
+            done: size == 0 || size > n,
+        }
+    }
+
+    fn next_batch(&mut self, max: usize) -> Vec<Vec<usize>> {
+        let mut out = Vec::new();
+        let size = self.idx.len();
+        while !self.done && out.len() < max {
+            out.push(self.idx.clone());
+            let mut i = size as isize - 1;
+            while i >= 0 && self.idx[i as usize] == self.n - size + i as usize {
+                i -= 1;
+            }
+            if i < 0 {
+                self.done = true;
+            } else {
+                self.idx[i as usize] += 1;
+                for j in i as usize + 1..size {
+                    self.idx[j] = self.idx[j - 1] + 1;
+                }
+            }
+        }
+        out
+    }
+}
+
+/// BCNF decomposition (relations with foreign keys, and the steps), without the lossless and preservation checks.
+///
+/// Closures run on interned bitsets with dependencies grouped by left side: each distinct left side is closed
+/// once, and the search for a violating attribute subset tests its candidates in parallel (the first one in the
+/// sequential order wins). The attributes a violation determines keep the order `closure` gives them.
+fn bcnf_split(attributes: &[String], rows: &Table, base_name: &str, fds: &[Fd]) -> (Vec<Relation>, Vec<BcnfStep>) {
     let valid: Vec<SFd> = {
         let mut v = Vec::new();
         for fd in fds {
@@ -1266,6 +1661,51 @@ pub fn decompose_bcnf_detailed(attributes: &[String], rows: &Table, base_name: &
             ..Default::default()
         })
         .collect();
+    let imp = Implications::new(&valid);
+    let w = imp.words;
+    let index = imp.index();
+    let group_closure: Vec<Vec<u64>> = crate::par_map(&imp.group_lhs(), |lhs| {
+        let mut s = imp.scratch();
+        imp.close(&mut s, lhs);
+        s.closure
+    });
+    let bits_of = |attrs: &[String]| -> Vec<u64> {
+        let mut b = vec![0u64; w];
+        for a in attrs {
+            if let Some(&i) = index.get(a.as_str()) {
+                b[i as usize / 64] |= 1 << (i % 64);
+            }
+        }
+        b
+    };
+    let has = |bits: &[u64], i: u32| bits[i as usize / 64] & (1 << (i % 64)) != 0;
+    // Attributes of `cur` outside `start` that `start` determines, in the order `closure(start, &valid)` adds them.
+    let determined = |start: &[String], cur: &[String]| -> Vec<String> {
+        let mut c = bits_of(start);
+        let mut order: Vec<u32> = Vec::new();
+        let mut changed = true;
+        while changed {
+            changed = false;
+            for (lhs, &r) in imp.lhs.iter().zip(&imp.rhs) {
+                if lhs.iter().all(|&a| has(&c, a)) && !has(&c, r) {
+                    c[r as usize / 64] |= 1 << (r % 64);
+                    order.push(r);
+                    changed = true;
+                }
+            }
+        }
+        order
+            .into_iter()
+            .map(|i| &imp.names[i as usize])
+            .filter(|a| cur.contains(a) && !start.contains(a))
+            .cloned()
+            .collect()
+    };
+    // How many attributes of `cur` (bits) outside `own` the closure `clos` adds.
+    let gained = |clos: &[u64], cur: &[u64], own: &[u64]| -> usize {
+        (0..w).map(|k| (clos[k] & cur[k] & !own[k]).count_ones() as usize).sum()
+    };
+
     let mut queue: std::collections::VecDeque<(String, Vec<String>, Table)> = std::collections::VecDeque::new();
     queue.push_back((
         base_name.to_string(),
@@ -1279,28 +1719,52 @@ pub fn decompose_bcnf_detailed(attributes: &[String], rows: &Table, base_name: &
             done.push(build_bcnf_relation(name, &cur, &valid_fds, &crow));
             continue;
         }
+        let cur_bits = bits_of(&cur);
         let mut violation: Option<(Vec<String>, Vec<String>)> = None;
-        for fd in &valid {
-            if fd.lhs.iter().all(|a| cur.contains(a)) && cur.contains(&fd.rhs) {
-                let det: Vec<String> = closure(&fd.lhs, &valid)
-                    .into_iter()
-                    .filter(|a| cur.contains(a) && !fd.lhs.contains(a))
-                    .collect();
-                if !det.is_empty() && fd.lhs.len() + det.len() < cur.len() {
-                    violation = Some((fd.lhs.clone(), det));
-                    break;
-                }
+        for (k, fd) in valid.iter().enumerate() {
+            let g = imp.group_of[k];
+            let lhs_bits = &imp.glhs[g * w..(g + 1) * w];
+            if lhs_bits.iter().zip(&cur_bits).any(|(l, c)| l & !c != 0) || !has(&cur_bits, imp.rhs[k]) {
+                continue;
+            }
+            let det = gained(&group_closure[g], &cur_bits, lhs_bits);
+            if det > 0 && fd.lhs.len() + det < cur.len() {
+                violation = Some((fd.lhs.clone(), determined(&fd.lhs, &cur)));
+                break;
             }
         }
         if violation.is_none() {
             let max = (cur.len() - 1).min(3);
+            let ids: Vec<Option<u32>> = cur.iter().map(|a| index.get(a.as_str()).copied()).collect();
             'outer: for size in 1..=max {
-                for subset in subsets(&cur, size) {
-                    let det: Vec<String> = closure(&subset, &valid)
-                        .into_iter()
-                        .filter(|a| cur.contains(a) && !subset.contains(a))
-                        .collect();
-                    if !det.is_empty() && subset.len() + det.len() < cur.len() {
+                let mut combos = Combinations::new(cur.len(), size);
+                loop {
+                    let batch = combos.next_batch(1 << 15);
+                    if batch.is_empty() {
+                        break;
+                    }
+                    let per = batch.len().div_ceil(crate::engine_threads() * 4).max(256);
+                    let starts: Vec<usize> = (0..batch.len()).step_by(per).collect();
+                    let first = crate::par_map(&starts, |&lo| {
+                        let mut s = imp.scratch();
+                        let mut own = vec![0u64; w];
+                        (lo..(lo + per).min(batch.len())).find(|&j| {
+                            let members: Vec<u32> = batch[j].iter().filter_map(|&i| ids[i]).collect();
+                            own.iter_mut().for_each(|x| *x = 0);
+                            for &i in &members {
+                                own[i as usize / 64] |= 1 << (i % 64);
+                            }
+                            imp.close(&mut s, &members);
+                            let det = gained(&s.closure, &cur_bits, &own);
+                            det > 0 && size + det < cur.len()
+                        })
+                    })
+                    .into_iter()
+                    .flatten()
+                    .min();
+                    if let Some(j) = first {
+                        let subset: Vec<String> = batch[j].iter().map(|&i| cur[i].clone()).collect();
+                        let det = determined(&subset, &cur);
                         violation = Some((subset, det));
                         break 'outer;
                     }
@@ -1327,26 +1791,21 @@ pub fn decompose_bcnf_detailed(attributes: &[String], rows: &Table, base_name: &
     }
     let mut fin = prune_redundant(done);
     establish_foreign_keys(&mut fin);
-    let is_lossless = chase(&fin, fds).is_lossless;
-    let preservation = dependency_preservation(&fin, fds);
-    BcnfResult {
-        relations: fin,
-        is_lossless,
-        preservation,
-        steps,
-    }
+    (fin, steps)
 }
 
 pub fn apply_bcnf(relations: &[Relation], fds: &[Fd]) -> Vec<Relation> {
     if relations.is_empty() {
         return vec![];
     }
+    // The BCNF tests are independent (in parallel); decompositions run in order, as they number new relations.
+    let ok: Vec<bool> = crate::par_map(relations, |rel| is_bcnf_ok(&rel.attributes, fds));
     let mut out = Vec::new();
-    for rel in relations {
-        if is_bcnf_ok(&rel.attributes, fds) {
+    for (rel, ok) in relations.iter().zip(ok) {
+        if ok {
             out.push(rel.clone());
         } else {
-            out.extend(decompose_bcnf_detailed(&rel.attributes, &rel.rows, &rel.name, fds).relations);
+            out.extend(bcnf_split(&rel.attributes, &rel.rows, &rel.name, fds).0);
         }
     }
     let mut uniq = prune_redundant(out);
@@ -1432,7 +1891,7 @@ pub fn chase(relations: &[Relation], fds: &[Fd]) -> ChaseResult {
             steps: vec![],
         };
     }
-    let mut t = initialize_tableau(relations, &all);
+    let t = initialize_tableau(relations, &all);
     let fdr = fully_distinguished(&t, all.len());
     if fdr != -1 {
         return ChaseResult {
@@ -1458,7 +1917,33 @@ pub fn chase(relations: &[Relation], fds: &[Fd]) -> ChaseResult {
             }
         }
     }
-    let pos = |a: &str| all.iter().position(|x| x == a);
+    // The tableau on interned symbols ("a_j", "b_i_j"): the same steps, without comparing and copying strings.
+    let mut names: Vec<String> = Vec::new();
+    let mut ids: HashMap<String, u32> = HashMap::new();
+    let mut intern = |x: &str, names: &mut Vec<String>| -> u32 {
+        if let Some(&i) = ids.get(x) {
+            return i;
+        }
+        names.push(x.to_string());
+        ids.insert(x.to_string(), (names.len() - 1) as u32);
+        (names.len() - 1) as u32
+    };
+    let dist: Vec<u32> = (0..all.len()).map(|j| intern(&format!("a_{j}"), &mut names)).collect();
+    let mut tt: Vec<Vec<u32>> = t
+        .iter()
+        .map(|row| row.iter().map(|x| intern(x, &mut names)).collect())
+        .collect();
+    let column: HashMap<&str, usize> = all.iter().enumerate().map(|(i, a)| (a.as_str(), i)).collect();
+    let distinguished_row = |tt: &[Vec<u32>]| -> i64 {
+        tt.iter()
+            .position(|row| row.iter().zip(&dist).all(|(x, d)| x == d))
+            .map_or(-1, |i| i as i64)
+    };
+    let to_strings = |tt: &[Vec<u32>]| -> Vec<Vec<String>> {
+        tt.iter()
+            .map(|row| row.iter().map(|&x| names[x as usize].clone()).collect())
+            .collect()
+    };
     let max_iter = (valid.len() * all.len() * relations.len()).max(100);
     let mut changed = true;
     let mut iterations = 0;
@@ -1467,39 +1952,51 @@ pub fn chase(relations: &[Relation], fds: &[Fd]) -> ChaseResult {
         changed = false;
         iterations += 1;
         for fd in &valid {
-            let lhs_idx: Vec<usize> = fd.lhs.iter().filter_map(|a| pos(a)).collect();
-            let Some(rhs_idx) = pos(&fd.rhs) else {
+            let lhs_idx: Vec<usize> = fd.lhs.iter().filter_map(|a| column.get(a.as_str()).copied()).collect();
+            let Some(&rhs_idx) = column.get(fd.rhs.as_str()) else {
                 continue;
             };
-            let mut groups: IndexMap<String, Vec<usize>> = IndexMap::new();
-            for (i, row) in t.iter().enumerate() {
-                let key = lhs_idx.iter().map(|&c| row[c].as_str()).collect::<Vec<_>>().join("||");
-                groups.entry(key).or_default().push(i);
+            // Rows grouped by their left-side symbols, groups in order of first appearance.
+            let mut group_of: HashMap<Vec<u32>, usize> = HashMap::new();
+            let mut groups: Vec<Vec<usize>> = Vec::new();
+            for (i, row) in tt.iter().enumerate() {
+                let key: Vec<u32> = lhs_idx.iter().map(|&c| row[c]).collect();
+                let g = *group_of.entry(key).or_insert_with(|| {
+                    groups.push(Vec::new());
+                    groups.len() - 1
+                });
+                groups[g].push(i);
             }
-            for rows in groups.values() {
+            for rows in &groups {
                 if rows.len() <= 1 {
                     continue;
                 }
-                let symbols: IndexSet<String> = rows.iter().map(|&r| t[r][rhs_idx].clone()).collect();
+                let mut symbols: Vec<u32> = Vec::new();
+                for &r in rows {
+                    let x = tt[r][rhs_idx];
+                    if !symbols.contains(&x) {
+                        symbols.push(x);
+                    }
+                }
                 if symbols.len() <= 1 {
                     continue;
                 }
-                let dist = format!("a_{rhs_idx}");
-                let target = if symbols.contains(&dist) {
-                    dist
+                let target = if symbols.contains(&dist[rhs_idx]) {
+                    dist[rhs_idx]
                 } else {
-                    let mut s: Vec<String> = symbols.iter().cloned().collect();
-                    js::sort_strings(&mut s);
-                    s[0].clone()
+                    *symbols
+                        .iter()
+                        .min_by(|a, b| js::code_unit_cmp(&names[**a as usize], &names[**b as usize]))
+                        .expect("two symbols or more")
                 };
-                for old in &symbols {
-                    if *old == target {
+                for &old in &symbols {
+                    if old == target {
                         continue;
                     }
                     let mut affected = Vec::new();
-                    for (r, row) in t.iter_mut().enumerate() {
-                        if row[rhs_idx] == *old {
-                            row[rhs_idx] = target.clone();
+                    for (r, row) in tt.iter_mut().enumerate() {
+                        if row[rhs_idx] == old {
+                            row[rhs_idx] = target;
                             affected.push(r);
                             changed = true;
                         }
@@ -1507,16 +2004,16 @@ pub fn chase(relations: &[Relation], fds: &[Fd]) -> ChaseResult {
                     steps.push(ChaseStep {
                         iteration: iterations,
                         fd: json!({"lhs": fd.lhs, "rhs": fd.rhs}),
-                        equated_symbol: target.clone(),
-                        replaced_symbol: old.clone(),
+                        equated_symbol: names[target as usize].clone(),
+                        replaced_symbol: names[old as usize].clone(),
                         affected_rows: affected,
                     });
                 }
-                let fdr = fully_distinguished(&t, all.len());
+                let fdr = distinguished_row(&tt);
                 if fdr != -1 {
                     return ChaseResult {
                         is_lossless: true,
-                        tableau: t,
+                        tableau: to_strings(&tt),
                         attributes: all,
                         iterations,
                         fully_distinguished_row_index: fdr,
@@ -1526,10 +2023,10 @@ pub fn chase(relations: &[Relation], fds: &[Fd]) -> ChaseResult {
             }
         }
     }
-    let fdr = fully_distinguished(&t, all.len());
+    let fdr = distinguished_row(&tt);
     ChaseResult {
         is_lossless: fdr != -1,
-        tableau: t,
+        tableau: to_strings(&tt),
         attributes: all,
         iterations,
         fully_distinguished_row_index: fdr,
@@ -1537,41 +2034,205 @@ pub fn chase(relations: &[Relation], fds: &[Fd]) -> ChaseResult {
     }
 }
 
+/// Projected closure of `x`: attributes reachable through the projections of `all_fds` onto `relations`.
 pub fn projected_closure(x: &[String], relations: &[Relation], all_fds: &[Fd]) -> IndexSet<String> {
-    let mut result: IndexSet<String> = x.iter().cloned().collect();
-    let normalized: Vec<SFd> = {
-        let mut v = Vec::new();
-        for fd in all_fds {
-            if fd.lhs.is_empty() {
-                continue;
+    let ix = PreservationIndex::new(relations, all_fds, x);
+    let lhs: Vec<usize> = x.iter().map(|a| ix.id(a)).collect();
+    ix.projected_closure(&lhs)
+        .into_iter()
+        .map(|i| ix.names[i].clone())
+        .collect()
+}
+
+/// A dense attribute set (one bit per interned attribute).
+#[derive(Clone, PartialEq, Eq)]
+struct Bits(Vec<u64>);
+
+impl Bits {
+    fn new(n: usize) -> Self {
+        Bits(vec![0; n.div_ceil(64).max(1)])
+    }
+    #[inline]
+    fn has(&self, i: usize) -> bool {
+        self.0[i >> 6] & (1 << (i & 63)) != 0
+    }
+    #[inline]
+    fn set(&mut self, i: usize) -> bool {
+        let (w, m) = (i >> 6, 1u64 << (i & 63));
+        let fresh = self.0[w] & m == 0;
+        self.0[w] |= m;
+        fresh
+    }
+    fn is_subset(&self, of: &Bits) -> bool {
+        self.0.iter().zip(&of.0).all(|(a, b)| a & !b == 0)
+    }
+    fn and(&self, other: &Bits) -> Bits {
+        Bits(self.0.iter().zip(&other.0).map(|(a, b)| a & b).collect())
+    }
+    fn is_empty(&self) -> bool {
+        self.0.iter().all(|w| *w == 0)
+    }
+    fn ones(&self) -> impl Iterator<Item = usize> + '_ {
+        self.0.iter().enumerate().flat_map(|(w, &word)| {
+            let mut word = word;
+            std::iter::from_fn(move || {
+                (word != 0).then(|| {
+                    let b = word.trailing_zeros() as usize;
+                    word &= word - 1;
+                    w * 64 + b
+                })
+            })
+        })
+    }
+}
+
+/// Relations and dependencies with every attribute interned to a dense id, built once per preservation check.
+/// Closures run on integers and bitsets (linear-time closure with per-dependency counters) instead of hashing
+/// and cloning strings, and every projected closure reuses the same flattened dependencies.
+struct PreservationIndex {
+    names: Vec<String>,
+    ids: HashMap<String, usize>,
+    /// Each relation's attributes, in order, and as a bitset.
+    rel_attrs: Vec<Vec<usize>>,
+    rel_masks: Vec<Bits>,
+    /// Singleton dependencies with a non-empty left side: distinct lhs size and rhs.
+    need: Vec<u32>,
+    rhs: Vec<usize>,
+    /// For each attribute, the dependencies whose left side contains it.
+    uses: Vec<Vec<u32>>,
+}
+
+impl PreservationIndex {
+    /// `extra`: attributes to intern besides those of the relations and dependencies.
+    fn new(relations: &[Relation], fds: &[Fd], extra: &[String]) -> Self {
+        let mut names: Vec<String> = Vec::new();
+        let mut ids: HashMap<String, usize> = HashMap::new();
+        let mut intern = |a: &str| -> usize {
+            if let Some(&i) = ids.get(a) {
+                return i;
             }
+            names.push(a.to_string());
+            ids.insert(a.to_string(), names.len() - 1);
+            names.len() - 1
+        };
+        let rel_attrs: Vec<Vec<usize>> = relations
+            .iter()
+            .map(|r| r.attributes.iter().map(|a| intern(a)).collect())
+            .collect();
+        let mut sfds: Vec<(Vec<usize>, usize)> = Vec::new();
+        for fd in fds {
+            let mut lhs: Vec<usize> = fd.lhs.iter().map(|a| intern(a)).collect();
+            lhs.sort_unstable();
+            lhs.dedup();
             for r in fd.rhs.list() {
-                v.push(SFd {
-                    lhs: fd.lhs.clone(),
-                    rhs: r,
-                });
-            }
-        }
-        v
-    };
-    let mut changed = true;
-    while changed {
-        changed = false;
-        for rel in relations {
-            let common: Vec<String> = rel.attributes.iter().filter(|a| result.contains(*a)).cloned().collect();
-            if common.is_empty() {
-                continue;
-            }
-            let cc = closure(&common, &normalized);
-            for a in &rel.attributes {
-                if cc.contains(a) && !result.contains(a) {
-                    result.insert(a.clone());
-                    changed = true;
+                let rid = intern(&r);
+                // As in `closure`: no empty left side, no empty right-hand attribute.
+                if !fd.lhs.is_empty() && !r.is_empty() {
+                    sfds.push((lhs.clone(), rid));
                 }
             }
         }
+        extra.iter().for_each(|a| {
+            intern(a);
+        });
+        let n = names.len();
+        let rel_masks = rel_attrs
+            .iter()
+            .map(|attrs| {
+                let mut b = Bits::new(n);
+                attrs.iter().for_each(|&a| {
+                    b.set(a);
+                });
+                b
+            })
+            .collect();
+        let mut uses: Vec<Vec<u32>> = vec![Vec::new(); n];
+        let mut need = Vec::with_capacity(sfds.len());
+        let mut rhs = Vec::with_capacity(sfds.len());
+        for (i, (lhs, r)) in sfds.into_iter().enumerate() {
+            for &a in &lhs {
+                uses[a].push(i as u32);
+            }
+            need.push(lhs.len() as u32);
+            rhs.push(r);
+        }
+        PreservationIndex {
+            names,
+            ids,
+            rel_attrs,
+            rel_masks,
+            need,
+            rhs,
+            uses,
+        }
     }
-    result
+
+    fn id(&self, a: &str) -> usize {
+        // Every attribute of the relations and dependencies is interned; anything else matches nothing.
+        self.ids.get(a).copied().unwrap_or(usize::MAX)
+    }
+
+    fn bits(&self) -> Bits {
+        Bits::new(self.names.len())
+    }
+
+    /// Attribute closure of `start` under every dependency (Beeri–Bernstein, linear in the dependencies' size).
+    fn closure(&self, start: &Bits, missing: &mut Vec<u32>, queue: &mut Vec<usize>) -> Bits {
+        let mut c = start.clone();
+        missing.clear();
+        missing.extend_from_slice(&self.need);
+        queue.clear();
+        queue.extend(start.ones());
+        while let Some(a) = queue.pop() {
+            for &f in &self.uses[a] {
+                let m = &mut missing[f as usize];
+                *m -= 1;
+                if *m == 0 {
+                    let r = self.rhs[f as usize];
+                    if c.set(r) {
+                        queue.push(r);
+                    }
+                }
+            }
+        }
+        c
+    }
+
+    /// Projected closure of `x` (ids, in order; unknown ids are ignored), as ids in the order they were added.
+    fn projected_closure(&self, x: &[usize]) -> Vec<usize> {
+        let mut result = self.bits();
+        let mut order = Vec::new();
+        for &a in x {
+            if a != usize::MAX && result.set(a) {
+                order.push(a);
+            }
+        }
+        let (mut missing, mut queue) = (Vec::new(), Vec::new());
+        // The part of `result` each relation was last closed from: closing the same part again adds nothing.
+        let mut last: Vec<Option<Bits>> = vec![None; self.rel_masks.len()];
+        let mut changed = true;
+        while changed {
+            changed = false;
+            for (i, mask) in self.rel_masks.iter().enumerate() {
+                if mask.is_subset(&result) {
+                    continue;
+                }
+                let common = mask.and(&result);
+                if common.is_empty() || last[i].as_ref() == Some(&common) {
+                    continue;
+                }
+                let cc = self.closure(&common, &mut missing, &mut queue);
+                last[i] = Some(common);
+                for &a in &self.rel_attrs[i] {
+                    if cc.has(a) && result.set(a) {
+                        order.push(a);
+                        changed = true;
+                    }
+                }
+            }
+        }
+        order
+    }
 }
 
 #[derive(Serialize, Clone, Debug, Default)]
@@ -1595,20 +2256,77 @@ pub struct Preservation {
 }
 
 pub fn dependency_preservation(relations: &[Relation], fds: &[Fd]) -> Preservation {
+    dependency_preservation_checked(relations, fds, &|| false).unwrap_or_default()
+}
+
+/// Dependency preservation, stopping with an error as soon as `cancelled` returns true.
+///
+/// Attributes are interned and the dependencies flattened once; a projected closure is computed once per distinct
+/// left side that no single relation covers, and those closures run in parallel (sequentially in WebAssembly),
+/// in batches so a cancel request is honoured between them. The result is the same, in the same order, as checking
+/// every dependency one by one.
+pub fn dependency_preservation_checked(
+    relations: &[Relation],
+    fds: &[Fd],
+    cancelled: &dyn Fn() -> bool,
+) -> Result<Preservation, String> {
     if fds.is_empty() {
-        return Preservation {
+        return Ok(Preservation {
             is_preserved: true,
             preservation_ratio: 1.0,
             ..Default::default()
-        };
+        });
     }
+    let ix = PreservationIndex::new(relations, fds, &[]);
+    let rhs_lists: Vec<Vec<String>> = fds.iter().map(|fd| fd.rhs.list()).collect();
+    // The first relation-independent check: does one relation hold the whole dependency?
+    let mut single = Vec::with_capacity(fds.len());
+    // Distinct left sides (as ordered ids) that need a projected closure, and the dependency each one serves.
+    let mut groups: IndexMap<Vec<usize>, ()> = IndexMap::new();
+    let mut group_of = vec![usize::MAX; fds.len()];
+    for (k, fd) in fds.iter().enumerate() {
+        let mut all = ix.bits();
+        let mut known = true;
+        for a in fd.lhs.iter().chain(&rhs_lists[k]) {
+            match ix.id(a) {
+                usize::MAX => known = false,
+                i => {
+                    all.set(i);
+                }
+            }
+        }
+        let in_one = known && ix.rel_masks.iter().any(|m| all.is_subset(m));
+        single.push(in_one);
+        if !in_one {
+            let lhs: Vec<usize> = fd.lhs.iter().map(|a| ix.id(a)).collect();
+            let (g, _) = groups.insert_full(lhs, ());
+            group_of[k] = g;
+        }
+    }
+    let keys: Vec<&Vec<usize>> = groups.keys().collect();
+    let batch = (crate::engine_threads() * 4).max(1);
+    let mut closures: Vec<Vec<usize>> = Vec::with_capacity(keys.len());
+    for chunk in keys.chunks(batch) {
+        if cancelled() {
+            return Err("Processing was cancelled.".into());
+        }
+        closures.extend(crate::par_map(chunk, |lhs| ix.projected_closure(lhs)));
+    }
+    let closure_bits: Vec<Bits> = closures
+        .iter()
+        .map(|c| {
+            let mut b = ix.bits();
+            c.iter().for_each(|&a| {
+                b.set(a);
+            });
+            b
+        })
+        .collect();
+
     let mut p = Preservation::default();
-    for fd in fds {
-        let rhs = fd.rhs.list();
-        let single = relations
-            .iter()
-            .any(|r| fd.lhs.iter().all(|a| r.attributes.contains(a)) && rhs.iter().all(|a| r.attributes.contains(a)));
-        if single {
+    for (k, fd) in fds.iter().enumerate() {
+        let rhs = &rhs_lists[k];
+        if single[k] {
             p.preserved.push(fd.clone());
             p.details.push(PreservationDetail {
                 fd: fd.clone(),
@@ -1618,13 +2336,17 @@ pub fn dependency_preservation(relations: &[Relation], fds: &[Fd]) -> Preservati
             });
             continue;
         }
-        let pc = projected_closure(&fd.lhs, relations, fds);
-        let ok = rhs.iter().all(|r| pc.contains(r));
+        let g = group_of[k];
+        let pc = &closure_bits[g];
+        let ok = rhs.iter().all(|r| match ix.id(r) {
+            usize::MAX => false,
+            i => pc.has(i),
+        });
         let detail = PreservationDetail {
             fd: fd.clone(),
             is_preserved: ok,
             reason: if ok { "projected_closure" } else { "not_preserved" }.into(),
-            derived_closure: pc.into_iter().collect(),
+            derived_closure: closures[g].iter().map(|&i| ix.names[i].clone()).collect(),
         };
         if ok {
             p.preserved.push(fd.clone());
@@ -1636,7 +2358,7 @@ pub fn dependency_preservation(relations: &[Relation], fds: &[Fd]) -> Preservati
     p.total_dependencies = fds.len();
     p.preservation_ratio = p.preserved.len() as f64 / fds.len() as f64;
     p.is_preserved = p.lost.is_empty();
-    p
+    Ok(p)
 }
 
 // ---------------------------------------------------------------------------
@@ -1748,4 +2470,771 @@ pub fn mine_fds_detailed(data: &Table, max_lhs: usize, opts: MineOptions) -> Min
         ..opts
     };
     fd_miner::mine_sampled(data, &opts)
+}
+
+#[cfg(test)]
+mod equivalence_tests {
+    use super::*;
+
+    // The originals of the functions below, kept as references the fast versions must match exactly.
+
+    fn reference_find_candidate_keys(attributes: &[String], fds: &[Fd]) -> Vec<Vec<String>> {
+        let all = sorted(dedup(attributes.iter().cloned()));
+        if all.is_empty() {
+            return vec![];
+        }
+        if all.len() == 1 {
+            return vec![vec![all[0].clone()]];
+        }
+        let valid = valid_within(fds, Some(&all), true);
+        let mut lhs_attrs = HashSet::new();
+        let mut rhs_attrs = HashSet::new();
+        for fd in &valid {
+            for a in &fd.lhs {
+                lhs_attrs.insert(a.clone());
+            }
+            rhs_attrs.insert(fd.rhs.clone());
+        }
+        let l: Vec<String> = all
+            .iter()
+            .filter(|a| lhs_attrs.contains(*a) && !rhs_attrs.contains(*a))
+            .cloned()
+            .collect();
+        let n: Vec<String> = all
+            .iter()
+            .filter(|a| !lhs_attrs.contains(*a) && !rhs_attrs.contains(*a))
+            .cloned()
+            .collect();
+        let core = sorted(dedup(l.into_iter().chain(n)));
+        if closure(&core, &valid).len() == all.len() {
+            return vec![if core.is_empty() { all.clone() } else { core }];
+        }
+        // Lucchesi–Osborn: every candidate key is reached from another one by swapping in the left side of
+        // a dependency, so all keys are found with work polynomial in the number of keys (the former
+        // lattice search over every subset ran out of memory on wide tables).
+        let reduce = |set: Vec<String>| -> Vec<String> {
+            let mut cur = sorted(set);
+            let mut i = 0;
+            while i < cur.len() {
+                let mut without = cur.clone();
+                without.remove(i);
+                if closure(&without, &valid).len() == all.len() {
+                    cur = without;
+                } else {
+                    i += 1;
+                }
+            }
+            cur
+        };
+        let mut keys: Vec<Vec<String>> = vec![reduce(all.clone())];
+        let mut i = 0;
+        while i < keys.len() && keys.len() < MAX_CANDIDATE_KEYS {
+            let key = keys[i].clone();
+            for fd in &valid {
+                if !key.contains(&fd.rhs) {
+                    continue;
+                }
+                let cand = sorted(dedup(
+                    fd.lhs
+                        .iter()
+                        .cloned()
+                        .chain(key.iter().filter(|a| **a != fd.rhs).cloned()),
+                ));
+                if keys.iter().any(|k| k.iter().all(|x| cand.contains(x))) {
+                    continue;
+                }
+                keys.push(reduce(cand));
+                if keys.len() >= MAX_CANDIDATE_KEYS {
+                    break;
+                }
+            }
+            i += 1;
+        }
+        if keys.is_empty() {
+            keys.push(all.clone());
+        }
+        keys.sort_by(|a, b| {
+            a.len()
+                .cmp(&b.len())
+                .then_with(|| js::locale_compare(&a.join(","), &b.join(",")))
+        });
+        keys
+    }
+
+    fn reference_is_bcnf_ok(attributes: &[String], fds: &[Fd]) -> bool {
+        let valid = valid_within(fds, Some(attributes), true);
+        valid
+            .iter()
+            .all(|fd| closure(&fd.lhs, &valid).len() == attributes.len())
+    }
+
+    fn reference_decompose_bcnf_detailed(
+        attributes: &[String],
+        rows: &Table,
+        base_name: &str,
+        fds: &[Fd],
+    ) -> BcnfResult {
+        let valid: Vec<SFd> = {
+            let mut v = Vec::new();
+            for fd in fds {
+                if fd.lhs.is_empty() {
+                    continue;
+                }
+                for r in fd.rhs.list() {
+                    if !r.is_empty() && !fd.lhs.contains(&r) {
+                        v.push(SFd {
+                            lhs: fd.lhs.clone(),
+                            rhs: r,
+                        });
+                    }
+                }
+            }
+            v
+        };
+        let valid_fds: Vec<Fd> = valid
+            .iter()
+            .map(|s| Fd {
+                lhs: s.lhs.clone(),
+                rhs: Rhs::One(s.rhs.clone()),
+                ..Default::default()
+            })
+            .collect();
+        let mut queue: std::collections::VecDeque<(String, Vec<String>, Table)> = std::collections::VecDeque::new();
+        queue.push_back((
+            base_name.to_string(),
+            sorted(dedup(attributes.iter().cloned())),
+            rows.clone(),
+        ));
+        let mut done = Vec::new();
+        let mut steps = Vec::new();
+        while let Some((name, cur, crow)) = queue.pop_front() {
+            if cur.len() <= 2 {
+                done.push(build_bcnf_relation(name, &cur, &valid_fds, &crow));
+                continue;
+            }
+            let mut violation: Option<(Vec<String>, Vec<String>)> = None;
+            for fd in &valid {
+                if fd.lhs.iter().all(|a| cur.contains(a)) && cur.contains(&fd.rhs) {
+                    let det: Vec<String> = closure(&fd.lhs, &valid)
+                        .into_iter()
+                        .filter(|a| cur.contains(a) && !fd.lhs.contains(a))
+                        .collect();
+                    if !det.is_empty() && fd.lhs.len() + det.len() < cur.len() {
+                        violation = Some((fd.lhs.clone(), det));
+                        break;
+                    }
+                }
+            }
+            if violation.is_none() {
+                let max = (cur.len() - 1).min(3);
+                'outer: for size in 1..=max {
+                    for subset in subsets(&cur, size) {
+                        let det: Vec<String> = closure(&subset, &valid)
+                            .into_iter()
+                            .filter(|a| cur.contains(a) && !subset.contains(a))
+                            .collect();
+                        if !det.is_empty() && subset.len() + det.len() < cur.len() {
+                            violation = Some((subset, det));
+                            break 'outer;
+                        }
+                    }
+                }
+            }
+            match violation {
+                None => done.push(build_bcnf_relation(name, &cur, &valid_fds, &crow)),
+                Some((x, y)) => {
+                    let r1 = sorted(dedup(x.iter().cloned().chain(y.iter().cloned())));
+                    let r2 = sorted(cur.iter().filter(|a| !y.contains(a)).cloned().collect());
+                    let (n1, n2) = (new_relation_id(), new_relation_id());
+                    steps.push(BcnfStep {
+                        source_relation: name.clone(),
+                        violating_fd: GroupedFd { lhs: x, rhs: y },
+                        decomposed_relations: (n1.clone(), n2.clone()),
+                    });
+                    let rows1 = extract_relation_data(&crow, &r1);
+                    let rows2 = extract_relation_data(&crow, &r2);
+                    queue.push_back((n1, r1, rows1));
+                    queue.push_back((n2, r2, rows2));
+                }
+            }
+        }
+        let mut fin = prune_redundant(done);
+        establish_foreign_keys(&mut fin);
+        let is_lossless = reference_chase(&fin, fds).is_lossless;
+        let preservation = dependency_preservation(&fin, fds);
+        BcnfResult {
+            relations: fin,
+            is_lossless,
+            preservation,
+            steps,
+        }
+    }
+
+    fn reference_apply_bcnf(relations: &[Relation], fds: &[Fd]) -> Vec<Relation> {
+        if relations.is_empty() {
+            return vec![];
+        }
+        let mut out = Vec::new();
+        for rel in relations {
+            if reference_is_bcnf_ok(&rel.attributes, fds) {
+                out.push(rel.clone());
+            } else {
+                out.extend(reference_decompose_bcnf_detailed(&rel.attributes, &rel.rows, &rel.name, fds).relations);
+            }
+        }
+        let mut uniq = prune_redundant(out);
+        establish_foreign_keys(&mut uniq);
+        uniq
+    }
+
+    fn reference_chase(relations: &[Relation], fds: &[Fd]) -> ChaseResult {
+        if relations.is_empty() {
+            return ChaseResult {
+                is_lossless: false,
+                tableau: vec![],
+                attributes: vec![],
+                iterations: 0,
+                fully_distinguished_row_index: -1,
+                steps: vec![],
+            };
+        }
+        let all = sorted(dedup(relations.iter().flat_map(|r| r.attributes.iter().cloned())));
+        if relations.len() == 1 {
+            return ChaseResult {
+                is_lossless: true,
+                tableau: vec![(0..all.len()).map(|j| format!("a_{j}")).collect()],
+                attributes: all,
+                iterations: 0,
+                fully_distinguished_row_index: 0,
+                steps: vec![],
+            };
+        }
+        let mut t = initialize_tableau(relations, &all);
+        let fdr = fully_distinguished(&t, all.len());
+        if fdr != -1 {
+            return ChaseResult {
+                is_lossless: true,
+                tableau: t,
+                attributes: all,
+                iterations: 0,
+                fully_distinguished_row_index: fdr,
+                steps: vec![],
+            };
+        }
+        let mut valid = Vec::new();
+        for fd in fds {
+            if fd.lhs.is_empty() || !fd.lhs.iter().all(|a| all.contains(a)) {
+                continue;
+            }
+            for r in fd.rhs.list() {
+                if !r.is_empty() && all.contains(&r) && !fd.lhs.contains(&r) {
+                    valid.push(SFd {
+                        lhs: fd.lhs.clone(),
+                        rhs: r,
+                    });
+                }
+            }
+        }
+        let pos = |a: &str| all.iter().position(|x| x == a);
+        let max_iter = (valid.len() * all.len() * relations.len()).max(100);
+        let mut changed = true;
+        let mut iterations = 0;
+        let mut steps = Vec::new();
+        while changed && iterations < max_iter {
+            changed = false;
+            iterations += 1;
+            for fd in &valid {
+                let lhs_idx: Vec<usize> = fd.lhs.iter().filter_map(|a| pos(a)).collect();
+                let Some(rhs_idx) = pos(&fd.rhs) else {
+                    continue;
+                };
+                let mut groups: IndexMap<String, Vec<usize>> = IndexMap::new();
+                for (i, row) in t.iter().enumerate() {
+                    let key = lhs_idx.iter().map(|&c| row[c].as_str()).collect::<Vec<_>>().join("||");
+                    groups.entry(key).or_default().push(i);
+                }
+                for rows in groups.values() {
+                    if rows.len() <= 1 {
+                        continue;
+                    }
+                    let symbols: IndexSet<String> = rows.iter().map(|&r| t[r][rhs_idx].clone()).collect();
+                    if symbols.len() <= 1 {
+                        continue;
+                    }
+                    let dist = format!("a_{rhs_idx}");
+                    let target = if symbols.contains(&dist) {
+                        dist
+                    } else {
+                        let mut s: Vec<String> = symbols.iter().cloned().collect();
+                        js::sort_strings(&mut s);
+                        s[0].clone()
+                    };
+                    for old in &symbols {
+                        if *old == target {
+                            continue;
+                        }
+                        let mut affected = Vec::new();
+                        for (r, row) in t.iter_mut().enumerate() {
+                            if row[rhs_idx] == *old {
+                                row[rhs_idx] = target.clone();
+                                affected.push(r);
+                                changed = true;
+                            }
+                        }
+                        steps.push(ChaseStep {
+                            iteration: iterations,
+                            fd: json!({"lhs": fd.lhs, "rhs": fd.rhs}),
+                            equated_symbol: target.clone(),
+                            replaced_symbol: old.clone(),
+                            affected_rows: affected,
+                        });
+                    }
+                    let fdr = fully_distinguished(&t, all.len());
+                    if fdr != -1 {
+                        return ChaseResult {
+                            is_lossless: true,
+                            tableau: t,
+                            attributes: all,
+                            iterations,
+                            fully_distinguished_row_index: fdr,
+                            steps,
+                        };
+                    }
+                }
+            }
+        }
+        let fdr = fully_distinguished(&t, all.len());
+        ChaseResult {
+            is_lossless: fdr != -1,
+            tableau: t,
+            attributes: all,
+            iterations,
+            fully_distinguished_row_index: fdr,
+            steps,
+        }
+    }
+
+    /// The original canonical cover, the reference for the fast one.
+    fn reference_canonical_cover(fds: &[Fd]) -> CanonicalCover {
+        if fds.is_empty() {
+            return CanonicalCover {
+                singleton_cover: vec![],
+                grouped_cover: vec![],
+                original_count: 0,
+                canonical_count: 0,
+                extraneous_attributes_removed: 0,
+                redundant_fds_removed: 0,
+            };
+        }
+        let mut extraneous = 0;
+        let mut redundant = 0;
+        let mut working: Vec<SFd> = Vec::new();
+        for fd in fds {
+            let lhs = sorted(dedup(fd.lhs.iter().cloned()));
+            for r in fd.rhs.list() {
+                if !r.is_empty() && !lhs.contains(&r) && !lhs.is_empty() {
+                    working.push(SFd {
+                        lhs: lhs.clone(),
+                        rhs: r,
+                    });
+                }
+            }
+        }
+        let mut seen = HashSet::new();
+        working.retain(|f| seen.insert(format!("{}|{}", f.lhs.join(","), f.rhs)));
+        working.sort_by(|a, b| {
+            js::locale_compare(&lc_join(&a.lhs), &lc_join(&b.lhs)).then_with(|| js::locale_compare(&a.rhs, &b.rhs))
+        });
+
+        for i in 0..working.len() {
+            if working[i].lhs.len() <= 1 {
+                continue;
+            }
+            let mut reduced = true;
+            while reduced && working[i].lhs.len() > 1 {
+                reduced = false;
+                let lhs = working[i].lhs.clone();
+                for attr in &lhs {
+                    let test: Vec<String> = working[i].lhs.iter().filter(|a| *a != attr).cloned().collect();
+                    if closure(&test, &working).contains(&working[i].rhs) {
+                        working[i].lhs = test;
+                        extraneous += 1;
+                        reduced = true;
+                        break;
+                    }
+                }
+            }
+        }
+        let mut seen = HashSet::new();
+        working.retain(|f| {
+            if f.lhs.contains(&f.rhs) {
+                return false;
+            }
+            seen.insert(format!("{}|{}", sorted(f.lhs.clone()).join(","), f.rhs))
+        });
+        let mut i = 0;
+        while i < working.len() {
+            let without: Vec<SFd> = working
+                .iter()
+                .enumerate()
+                .filter(|(j, _)| *j != i)
+                .map(|(_, f)| f.clone())
+                .collect();
+            if closure(&working[i].lhs, &without).contains(&working[i].rhs) {
+                working.remove(i);
+                redundant += 1;
+            } else {
+                i += 1;
+            }
+        }
+        let mut singleton: Vec<Fd> = working
+            .iter()
+            .map(|f| Fd::new(sorted(f.lhs.clone()), f.rhs.clone(), 1.0, 1.0, 0.0, 1.0))
+            .collect();
+        singleton.sort_by(|a, b| {
+            js::locale_compare(&lc_join(&a.lhs), &lc_join(&b.lhs))
+                .then_with(|| js::locale_compare(&a.rhs_name(), &b.rhs_name()))
+        });
+        let mut grouped: IndexMap<String, (Vec<String>, IndexSet<String>)> = IndexMap::new();
+        for f in &working {
+            let lhs = sorted(f.lhs.clone());
+            let key = lhs.join(",");
+            grouped
+                .entry(key)
+                .or_insert_with(|| (lhs, IndexSet::new()))
+                .1
+                .insert(f.rhs.clone());
+        }
+        let mut grouped_cover: Vec<GroupedFd> = grouped
+            .into_values()
+            .map(|(lhs, rhs)| GroupedFd {
+                lhs,
+                rhs: sorted(rhs.into_iter().collect()),
+            })
+            .collect();
+        grouped_cover.sort_by(|a, b| js::locale_compare(&lc_join(&a.lhs), &lc_join(&b.lhs)));
+        CanonicalCover {
+            canonical_count: singleton.len(),
+            singleton_cover: singleton,
+            grouped_cover,
+            original_count: fds.len(),
+            extraneous_attributes_removed: extraneous,
+            redundant_fds_removed: redundant,
+        }
+    }
+
+    /// The original string-based implementation, kept as the reference the fast one must match exactly.
+    fn reference_projected_closure(x: &[String], relations: &[Relation], all_fds: &[Fd]) -> IndexSet<String> {
+        let mut result: IndexSet<String> = x.iter().cloned().collect();
+        let normalized: Vec<SFd> = all_fds
+            .iter()
+            .filter(|fd| !fd.lhs.is_empty())
+            .flat_map(|fd| {
+                fd.rhs.list().into_iter().map(|r| SFd {
+                    lhs: fd.lhs.clone(),
+                    rhs: r,
+                })
+            })
+            .collect();
+        let mut changed = true;
+        while changed {
+            changed = false;
+            for rel in relations {
+                let common: Vec<String> = rel.attributes.iter().filter(|a| result.contains(*a)).cloned().collect();
+                if common.is_empty() {
+                    continue;
+                }
+                let cc = closure(&common, &normalized);
+                for a in &rel.attributes {
+                    if cc.contains(a) && !result.contains(a) {
+                        result.insert(a.clone());
+                        changed = true;
+                    }
+                }
+            }
+        }
+        result
+    }
+
+    fn reference_preservation(relations: &[Relation], fds: &[Fd]) -> Preservation {
+        if fds.is_empty() {
+            return Preservation {
+                is_preserved: true,
+                preservation_ratio: 1.0,
+                ..Default::default()
+            };
+        }
+        let mut p = Preservation::default();
+        for fd in fds {
+            let rhs = fd.rhs.list();
+            let single = relations.iter().any(|r| {
+                fd.lhs.iter().all(|a| r.attributes.contains(a)) && rhs.iter().all(|a| r.attributes.contains(a))
+            });
+            if single {
+                p.preserved.push(fd.clone());
+                p.details.push(PreservationDetail {
+                    fd: fd.clone(),
+                    is_preserved: true,
+                    reason: "single_relation".into(),
+                    derived_closure: dedup(fd.lhs.iter().cloned().chain(rhs.iter().cloned())),
+                });
+                continue;
+            }
+            let pc = reference_projected_closure(&fd.lhs, relations, fds);
+            let ok = rhs.iter().all(|r| pc.contains(r));
+            p.details.push(PreservationDetail {
+                fd: fd.clone(),
+                is_preserved: ok,
+                reason: if ok { "projected_closure" } else { "not_preserved" }.into(),
+                derived_closure: pc.into_iter().collect(),
+            });
+            if ok {
+                p.preserved.push(fd.clone());
+            } else {
+                p.lost.push(fd.clone());
+            }
+        }
+        p.total_dependencies = fds.len();
+        p.preservation_ratio = p.preserved.len() as f64 / fds.len() as f64;
+        p.is_preserved = p.lost.is_empty();
+        p
+    }
+
+    struct Lcg(u64);
+    impl Lcg {
+        fn next(&mut self, n: usize) -> usize {
+            self.0 = self
+                .0
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            ((self.0 >> 33) as usize) % n.max(1)
+        }
+    }
+
+    fn attr(i: usize) -> String {
+        format!("a{i}")
+    }
+
+    #[test]
+    fn matches_reference_on_random_schemas() {
+        let mut rng = Lcg(0x5eed);
+        for case in 0..400 {
+            // Some cases exceed 64 attributes, so the bitsets span several words.
+            let n_attrs = 2 + rng.next(if case % 5 == 0 { 140 } else { 12 });
+            let relations: Vec<Relation> = (0..1 + rng.next(7))
+                .map(|_| Relation {
+                    attributes: dedup((0..1 + rng.next(5)).map(|_| attr(rng.next(n_attrs)))),
+                    ..Default::default()
+                })
+                .collect();
+            let fds: Vec<Fd> = (0..rng.next(30))
+                .map(|_| {
+                    // Unordered and repeated left sides, empty ones, comma lists and attributes no relation has.
+                    let lhs: Vec<String> = (0..rng.next(4)).map(|_| attr(rng.next(n_attrs + 2))).collect();
+                    let rhs = match rng.next(3) {
+                        0 => Rhs::One(attr(rng.next(n_attrs + 2))),
+                        1 => Rhs::One(format!("{}, {}", attr(rng.next(n_attrs)), attr(rng.next(n_attrs)))),
+                        _ => Rhs::Many((0..rng.next(3)).map(|_| attr(rng.next(n_attrs))).collect()),
+                    };
+                    Fd {
+                        lhs,
+                        rhs,
+                        ..Default::default()
+                    }
+                })
+                .collect();
+            let fast = serde_json::to_value(dependency_preservation(&relations, &fds)).unwrap();
+            let slow = serde_json::to_value(reference_preservation(&relations, &fds)).unwrap();
+            assert_eq!(fast, slow, "case {case}");
+            for fd in &fds {
+                assert_eq!(
+                    projected_closure(&fd.lhs, &relations, &fds),
+                    reference_projected_closure(&fd.lhs, &relations, &fds),
+                    "case {case}"
+                );
+            }
+            let unknown = vec![attr(9999), attr(0)];
+            assert_eq!(
+                projected_closure(&unknown, &relations, &fds),
+                reference_projected_closure(&unknown, &relations, &fds)
+            );
+        }
+    }
+
+    #[test]
+    fn canonical_cover_matches_reference() {
+        let mut rng = Lcg(0xc0ffee);
+        let (mut with_extraneous, mut with_redundant) = (0, 0);
+        for case in 0..600 {
+            // Some cases exceed 64 attributes, so the bitsets span several words.
+            let n_attrs = 2 + rng.next(match case % 7 {
+                0 => 150,
+                1 | 2 => 30,
+                _ => 9,
+            });
+            let fds: Vec<Fd> = (0..rng.next(if case % 10 == 0 { 400 } else { 40 }))
+                .map(|_| {
+                    // Unsorted, repeated and empty left sides; right sides inside the left side; comma lists.
+                    let lhs: Vec<String> = (0..rng.next(5)).map(|_| attr(rng.next(n_attrs))).collect();
+                    let rhs = match rng.next(3) {
+                        0 => Rhs::One(attr(rng.next(n_attrs))),
+                        1 => Rhs::One(format!("{}, {}", attr(rng.next(n_attrs)), attr(rng.next(n_attrs)))),
+                        _ => Rhs::Many((0..rng.next(3)).map(|_| attr(rng.next(n_attrs))).collect()),
+                    };
+                    Fd {
+                        lhs,
+                        rhs,
+                        ..Default::default()
+                    }
+                })
+                .collect();
+            let cc = canonical_cover(&fds);
+            with_extraneous += usize::from(cc.extraneous_attributes_removed > 0);
+            with_redundant += usize::from(cc.redundant_fds_removed > 0);
+            let fast = serde_json::to_value(cc).unwrap();
+            let slow = serde_json::to_value(reference_canonical_cover(&fds)).unwrap();
+            assert_eq!(fast, slow, "case {case}");
+            let block = [1, 2, 7, 64][case % 4];
+            let blocked = serde_json::to_value(canonical_cover_in_blocks(&fds, block)).unwrap();
+            assert_eq!(blocked, slow, "case {case}, block {block}");
+        }
+        assert!(
+            with_extraneous > 50 && with_redundant > 50,
+            "{with_extraneous} {with_redundant}"
+        );
+    }
+
+    fn random_case(rng: &mut Lcg, case: usize) -> (Vec<String>, Vec<Fd>) {
+        // Some cases exceed 64 attributes, so the bitsets span several words.
+        let n_attrs = 2 + rng.next(if case % 10 == 0 { 70 } else { 9 });
+        let attrs: Vec<String> = (0..n_attrs).map(attr).collect();
+        let fds: Vec<Fd> = (0..rng.next(if case % 10 == 0 { 25 } else { 14 }))
+            .map(|_| {
+                // Repeated and empty left sides, right sides inside the left side, comma lists, unknown attributes.
+                let lhs: Vec<String> = (0..rng.next(4)).map(|_| attr(rng.next(n_attrs + 1))).collect();
+                let rhs = match rng.next(3) {
+                    0 => Rhs::One(attr(rng.next(n_attrs + 1))),
+                    1 => Rhs::One(format!("{}, {}", attr(rng.next(n_attrs)), attr(rng.next(n_attrs)))),
+                    _ => Rhs::Many((0..rng.next(3)).map(|_| attr(rng.next(n_attrs))).collect()),
+                };
+                Fd {
+                    lhs,
+                    rhs,
+                    ..Default::default()
+                }
+            })
+            .collect();
+        (attrs, fds)
+    }
+
+    fn json<T: Serialize>(x: T) -> Value {
+        serde_json::to_value(x).unwrap()
+    }
+
+    #[test]
+    fn keys_bcnf_and_chase_match_reference() {
+        let mut rng = Lcg(0xbc0f);
+        let mut decomposed = 0;
+        for case in 0..500 {
+            let (attrs, fds) = random_case(&mut rng, case);
+            let sub: Vec<String> = attrs.iter().filter(|_| rng.next(3) > 0).cloned().collect();
+            for a in [&attrs, &sub] {
+                assert_eq!(
+                    find_candidate_keys(a, &fds),
+                    reference_find_candidate_keys(a, &fds),
+                    "case {case}"
+                );
+                assert_eq!(is_bcnf_ok(a, &fds), reference_is_bcnf_ok(a, &fds), "case {case}");
+            }
+            crate::naming::reset_relation_ids();
+            let fast = decompose_bcnf_detailed(&attrs, &Table::default(), "r", &fds);
+            crate::naming::reset_relation_ids();
+            let slow = reference_decompose_bcnf_detailed(&attrs, &Table::default(), "r", &fds);
+            decomposed += usize::from(!fast.steps.is_empty());
+            assert_eq!(json(&fast.relations), json(&slow.relations), "case {case}");
+            assert_eq!(json(&fast.steps), json(&slow.steps), "case {case}");
+            assert_eq!(fast.is_lossless, slow.is_lossless, "case {case}");
+            assert_eq!(json(&fast.preservation), json(&slow.preservation), "case {case}");
+            // The chase and BCNF over several relations.
+            let relations: Vec<Relation> = (0..1 + rng.next(4))
+                .map(|k| Relation {
+                    name: format!("s{k}"),
+                    attributes: dedup((0..1 + rng.next(6)).map(|_| attr(rng.next(attrs.len())))),
+                    ..Default::default()
+                })
+                .collect();
+            assert_eq!(
+                json(chase(&relations, &fds)),
+                json(reference_chase(&relations, &fds)),
+                "case {case}"
+            );
+            assert_eq!(
+                json(chase(&fast.relations, &fds)),
+                json(reference_chase(&fast.relations, &fds)),
+                "case {case}"
+            );
+            crate::naming::reset_relation_ids();
+            let fast = apply_bcnf(&relations, &fds);
+            crate::naming::reset_relation_ids();
+            let slow = reference_apply_bcnf(&relations, &fds);
+            assert_eq!(json(fast), json(slow), "case {case}");
+        }
+        assert!(decomposed > 50, "{decomposed}");
+    }
+
+    #[test]
+    fn cancellation_stops_the_check() {
+        let relations = vec![
+            Relation {
+                attributes: vec!["a".into(), "b".into()],
+                ..Default::default()
+            },
+            Relation {
+                attributes: vec!["b".into(), "c".into()],
+                ..Default::default()
+            },
+        ];
+        let fd = |l: &str, r: &str| Fd {
+            lhs: vec![l.into()],
+            rhs: Rhs::One(r.into()),
+            ..Default::default()
+        };
+        let fds = vec![fd("a", "b"), fd("b", "c"), fd("a", "c")];
+        assert!(dependency_preservation_checked(&relations, &fds, &|| true).is_err());
+        let p = dependency_preservation_checked(&relations, &fds, &|| false).unwrap();
+        assert!(p.is_preserved);
+        assert_eq!(p.details[2].reason, "projected_closure");
+    }
+
+    /// `cargo test --release --lib preservation_speed -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn preservation_speed() {
+        let mut rng = Lcg(42);
+        let n_attrs = 160;
+        let relations: Vec<Relation> = (0..60)
+            .map(|_| Relation {
+                attributes: dedup((0..2 + rng.next(6)).map(|_| attr(rng.next(n_attrs)))),
+                ..Default::default()
+            })
+            .collect();
+        let fds: Vec<Fd> = (0..1500)
+            .map(|_| Fd {
+                lhs: (0..1 + rng.next(3)).map(|_| attr(rng.next(n_attrs))).collect(),
+                rhs: Rhs::One(attr(rng.next(n_attrs))),
+                ..Default::default()
+            })
+            .collect();
+        let t = std::time::Instant::now();
+        let fast = serde_json::to_value(dependency_preservation(&relations, &fds)).unwrap();
+        let fast_t = t.elapsed();
+        let t = std::time::Instant::now();
+        let slow = serde_json::to_value(reference_preservation(&relations, &fds)).unwrap();
+        let slow_t = t.elapsed();
+        assert_eq!(fast, slow);
+        println!(
+            "new: {fast_t:?}  original: {slow_t:?}  ({:.0}x)",
+            slow_t.as_secs_f64() / fast_t.as_secs_f64()
+        );
+    }
 }

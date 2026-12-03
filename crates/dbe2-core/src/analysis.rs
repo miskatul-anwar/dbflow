@@ -633,7 +633,7 @@ pub fn analyze_rows(
             85.0,
             format!("{table_name}: checking dependency preservation…"),
         );
-        let d = nf::dependency_preservation(&final_rel, &a.used_fds);
+        let d = nf::dependency_preservation_checked(&final_rel, &a.used_fds, ctx.cancelled)?;
         let mut dp_val = json!({
             "isPreserved": d.is_preserved,
             "preserved": d.preserved,

@@ -40,6 +40,9 @@ candle-nn = "0.11"
 candle-transformers = "0.11"
 tokenizers = { version = "0.21", default-features = false, features = ["fancy-regex"] }
 memmap2 = "0.9"
+# Batch export: rayon serializes the files across cores, tokio (Tauri's async runtime) writes them concurrently.
+rayon = "1"
+tokio = { version = "1", features = ["fs", "rt"] }
 
 # Desktop only: remember the window's size, position and maximized state between launches.
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
