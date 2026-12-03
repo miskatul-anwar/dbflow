@@ -91,26 +91,47 @@ fn decode_base64(text: &str) -> Option<Vec<u8>> {
 /// The uploaded file's bytes. The desktop webviews send them as a binary body. Android's WebView cannot pass a
 /// request body to the app, so Tauri sends the call as JSON there: the app sends base64 text (a byte array is
 /// accepted too).
-fn upload_bytes(body: &InvokeBody) -> Result<Vec<u8>, String> {
-    match body {
-        InvokeBody::Raw(bytes) => Ok(bytes.clone()),
-        InvokeBody::Json(Value::String(text)) => {
-            decode_base64(text).ok_or_else(|| "the file bytes are not valid base64".to_string())
+enum UploadPayload {
+    Raw(Vec<u8>),
+    Base64(String),
+    ByteArray(Vec<Value>),
+}
+
+impl UploadPayload {
+    fn from_body(body: &InvokeBody) -> Result<Self, String> {
+        match body {
+            InvokeBody::Raw(bytes) => Ok(Self::Raw(bytes.clone())),
+            InvokeBody::Json(Value::String(text)) => Ok(Self::Base64(text.clone())),
+            InvokeBody::Json(Value::Array(items)) => Ok(Self::ByteArray(items.clone())),
+            InvokeBody::Json(_) => Err("expected the file bytes as the request body".into()),
         }
-        InvokeBody::Json(Value::Array(items)) => items
-            .iter()
-            .map(|v| v.as_u64().and_then(|n| u8::try_from(n).ok()))
-            .collect::<Option<Vec<u8>>>()
-            .ok_or_else(|| "the file bytes are not a byte array".to_string()),
-        _ => Err("expected the file bytes as the request body".into()),
     }
+
+    fn into_bytes(self) -> Result<Vec<u8>, String> {
+        match self {
+            Self::Raw(bytes) => Ok(bytes),
+            Self::Base64(text) => {
+                decode_base64(&text).ok_or_else(|| "the file bytes are not valid base64".to_string())
+            }
+            Self::ByteArray(items) => items
+                .iter()
+                .map(|v| v.as_u64().and_then(|n| u8::try_from(n).ok()))
+                .collect::<Option<Vec<u8>>>()
+                .ok_or_else(|| "the file bytes are not a byte array".to_string()),
+        }
+    }
+}
+
+#[cfg(test)]
+fn upload_bytes(body: &InvokeBody) -> Result<Vec<u8>, String> {
+    UploadPayload::from_body(body)?.into_bytes()
 }
 
 /// Async so the copy of a large file never runs on the main thread (Tauri runs plain commands there, and the
 /// window cannot repaint or take input while one is busy).
 #[tauri::command]
 async fn engine_upload(request: Request<'_>, engine: State<'_, Engine>) -> Result<u64, String> {
-    let bytes = upload_bytes(request.body())?;
+    let payload = UploadPayload::from_body(request.body())?;
     let name = request
         .headers()
         .get("x-file-name")
@@ -123,6 +144,12 @@ async fn engine_upload(request: Request<'_>, engine: State<'_, Engine>) -> Resul
         .and_then(|v| v.to_str().ok())
         .unwrap_or_default()
         .to_string();
+    let bytes = match payload {
+        UploadPayload::Raw(bytes) => bytes,
+        json_payload => tauri::async_runtime::spawn_blocking(move || json_payload.into_bytes())
+            .await
+            .map_err(|e| e.to_string())??,
+    };
     let id = engine.next_upload.fetch_add(1, Ordering::Relaxed) + 1;
     engine
         .uploads
@@ -136,16 +163,19 @@ async fn engine_upload(request: Request<'_>, engine: State<'_, Engine>) -> Resul
 /// workbook expands, so a compression bomb or a renamed file never reaches that reader. Name in `x-file-name`.
 #[tauri::command]
 async fn engine_check_workbook(request: Request<'_>) -> Result<(), String> {
-    let bytes = upload_bytes(request.body())?;
+    let payload = UploadPayload::from_body(request.body())?;
     let name = request
         .headers()
         .get("x-file-name")
         .and_then(|v| v.to_str().ok())
         .map(decode_name)
         .unwrap_or_else(|| "workbook".into());
-    tauri::async_runtime::spawn_blocking(move || dbe2_core::spreadsheet::check_workbook(&name, &bytes))
-        .await
-        .map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || {
+        let bytes = payload.into_bytes()?;
+        dbe2_core::spreadsheet::check_workbook(&name, &bytes)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Zero-copy desktop upload: reads an OS-granted path directly from disk on a blocking thread

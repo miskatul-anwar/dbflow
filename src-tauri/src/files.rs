@@ -129,13 +129,16 @@ impl OpenedPaths {
             .unwrap_or_default()
     }
 
-    /// Take queued paths as lightweight metadata so data files stay zero-copy (no bytes sent to WebView).
-    pub fn take_entries(&self) -> Vec<OpenedFileEntry> {
-        let paths = self
-            .pending
+    /// Drain queued paths without touching the filesystem (so callers can stat off the main thread).
+    pub fn take_pending_paths(&self) -> Vec<PathBuf> {
+        self.pending
             .lock()
             .map(|mut p| std::mem::take(&mut *p))
-            .unwrap_or_default();
+            .unwrap_or_default()
+    }
+
+    /// Turn queued paths into lightweight metadata so data files stay zero-copy (no bytes sent to WebView).
+    pub fn stat_entries(paths: Vec<PathBuf>) -> Vec<OpenedFileEntry> {
         paths
             .into_iter()
             .filter_map(|p| {
@@ -149,6 +152,12 @@ impl OpenedPaths {
                 })
             })
             .collect()
+    }
+
+    /// Take queued paths as lightweight metadata so data files stay zero-copy (no bytes sent to WebView).
+    #[cfg(test)]
+    pub fn take_entries(&self) -> Vec<OpenedFileEntry> {
+        Self::stat_entries(self.take_pending_paths())
     }
 
     /// The path, if the OS handed it over and it has not been read yet (it can be read once).
@@ -186,7 +195,7 @@ pub async fn pick_data_files(
 ) -> Result<Vec<NativeFileMeta>, String> {
     use tauri_plugin_dialog::DialogExt;
     let data_exts: Vec<&str> = OPENABLE.iter().copied().filter(|e| *e != "json").collect();
-    let (tx, rx) = std::sync::mpsc::channel::<Vec<PathBuf>>();
+    let (tx, rx) = tokio::sync::oneshot::channel::<Vec<PathBuf>>();
     let dialog = app.dialog().file().add_filter("Data files", &data_exts);
     if multiple {
         dialog.pick_files(move |files| {
@@ -208,11 +217,17 @@ pub async fn pick_data_files(
             let _ = tx.send(paths);
         });
     }
-    let paths = tauri::async_runtime::spawn_blocking(move || rx.recv().unwrap_or_default())
-        .await
-        .map_err(|e| e.to_string())?;
+    let paths = rx.await.unwrap_or_default();
+    if paths.is_empty() {
+        return Ok(vec![]);
+    }
     engine.allow_paths(&paths);
-    Ok(paths.iter().filter_map(|p| stat_native_file(p)).collect())
+    let metas = tauri::async_runtime::spawn_blocking(move || {
+        paths.iter().filter_map(|p| stat_native_file(p)).collect()
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    Ok(metas)
 }
 
 #[cfg(not(desktop))]
@@ -229,8 +244,14 @@ pub fn take_opened_paths(opened: State<'_, OpenedPaths>) -> Vec<String> {
 
 /// Zero-copy metadata for files opened/dropped from the OS (each entry is handed out once).
 #[tauri::command]
-pub fn take_opened_files(opened: State<'_, OpenedPaths>) -> Vec<OpenedFileEntry> {
-    opened.take_entries()
+pub async fn take_opened_files(opened: State<'_, OpenedPaths>) -> Result<Vec<OpenedFileEntry>, String> {
+    let paths = opened.take_pending_paths();
+    if paths.is_empty() {
+        return Ok(vec![]);
+    }
+    tauri::async_runtime::spawn_blocking(move || OpenedPaths::stat_entries(paths))
+        .await
+        .map_err(|e| e.to_string())
 }
 
 /// The bytes of a file the OS opened with the app (used for small `.json` workflow snapshots). Refuses any other path.

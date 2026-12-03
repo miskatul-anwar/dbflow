@@ -150,13 +150,12 @@ pub fn find_violating_mvd(name: &str, attrs: &[String], rows: &Table, deadline: 
         return None;
     }
     // A left side containing a column that is unique on its own is a key: skip it without grouping.
-    let unique: Vec<bool> = (0..k)
-        .map(|c| {
-            let mut seen = HashSet::with_capacity(tuples.len());
-            tuples.iter().all(|t| seen.insert(t[c]))
-        })
-        .collect();
-    let all: Vec<usize> = (0..k).collect();
+    let cols: Vec<usize> = (0..k).collect();
+    let unique: Vec<bool> = crate::par_map(&cols, |&c| {
+        let mut seen = HashSet::with_capacity(tuples.len());
+        tuples.iter().all(|t| seen.insert(t[c]))
+    });
+    let all: Vec<usize> = cols;
     let mut by_x: HashMap<u64, Vec<u32>> = HashMap::new();
     for lsize in 1..=MAX_LHS.min(k - 2) {
         for x in combinations(&all, lsize) {
@@ -178,25 +177,39 @@ pub fn find_violating_mvd(name: &str, attrs: &[String], rows: &Table, deadline: 
             let groups: Vec<Vec<u32>> = by_x.drain().map(|(_, g)| g).filter(|g| g.len() > 1).collect();
             let rest: Vec<usize> = all.iter().copied().filter(|c| !x.contains(c)).collect();
             for rsize in 1..=MAX_RHS.min(rest.len() / 2) {
-                for y in combinations(&rest, rsize) {
+                let ys: Vec<(usize, Vec<usize>)> = combinations(&rest, rsize)
+                    .into_iter()
                     // X ->> Y and X ->> Z are the same split; with equal sizes, test it once.
-                    if rsize * 2 == rest.len() && y[0] != rest[0] {
-                        continue;
+                    .filter(|y| !(rsize * 2 == rest.len() && y[0] != rest[0]))
+                    .enumerate()
+                    .collect();
+                let best = std::sync::atomic::AtomicUsize::new(usize::MAX);
+                let found = crate::par_map(&ys, |(idx, y)| {
+                    if *idx >= best.load(std::sync::atomic::Ordering::Relaxed) || js::now_ms() > deadline {
+                        return None;
                     }
                     let z: Vec<usize> = rest.iter().copied().filter(|c| !y.contains(c)).collect();
-                    if let Some((wg, wr)) =
-                        test_mvd(&groups, &tuples, &y, &z).filter(|_| exact_test(&groups, &tuples, &y, &z))
-                    {
-                        let names = |cs: &[usize]| cs.iter().map(|&c| attrs[c].clone()).collect::<Vec<_>>();
-                        return Some(Mvd {
-                            lhs: names(&x),
-                            rhs: names(&y),
-                            rest: names(&z),
-                            relation: name.to_string(),
-                            witness_groups: wg,
-                            witness_rows: wr,
-                        });
+                    let hit = test_mvd(&groups, &tuples, y, &z)
+                        .filter(|_| exact_test(&groups, &tuples, y, &z))
+                        .map(|(wg, wr)| (y.clone(), z, wg, wr));
+                    if hit.is_some() {
+                        best.fetch_min(*idx, std::sync::atomic::Ordering::Relaxed);
                     }
+                    hit
+                });
+                if let Some((y, z, wg, wr)) = found.into_iter().flatten().next() {
+                    let names = |cs: &[usize]| cs.iter().map(|&c| attrs[c].clone()).collect::<Vec<_>>();
+                    return Some(Mvd {
+                        lhs: names(&x),
+                        rhs: names(&y),
+                        rest: names(&z),
+                        relation: name.to_string(),
+                        witness_groups: wg,
+                        witness_rows: wr,
+                    });
+                }
+                if js::now_ms() > deadline {
+                    return None;
                 }
             }
         }

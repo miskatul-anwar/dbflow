@@ -88,8 +88,14 @@ pub async fn write_export_items(dir: PathBuf, items: Vec<ExportItem>) -> Result<
             order.push(target);
         }
     }
+    const MAX_CONCURRENT_WRITES: usize = 16;
     let mut writes = tokio::task::JoinSet::new();
     for target in order {
+        while writes.len() >= MAX_CONCURRENT_WRITES {
+            if let Some(done) = writes.join_next().await {
+                done.map_err(|e| e.to_string())??;
+            }
+        }
         let bytes = by_path.remove(&target).unwrap_or_default();
         writes.spawn(async move {
             tokio::fs::write(&target, bytes)
@@ -133,22 +139,16 @@ pub async fn copy_allowed_file(
         dialog = dialog.add_filter(format!("{} file", e.to_uppercase()), &[e.as_str()]);
     }
 
-    let (tx, rx) = std::sync::mpsc::channel::<Option<PathBuf>>();
+    let (tx, rx) = tokio::sync::oneshot::channel::<Option<PathBuf>>();
     dialog.save_file(move |picked| {
         let _ = tx.send(picked.and_then(|f| f.as_path().map(Path::to_path_buf)));
     });
-    let Some(dest) = tauri::async_runtime::spawn_blocking(move || rx.recv().ok().flatten())
-        .await
-        .map_err(|e| e.to_string())?
-    else {
+    let Some(dest) = rx.await.ok().flatten() else {
         return Ok(None);
     };
 
     let dest_str = dest.to_string_lossy().into_owned();
-    tauri::async_runtime::spawn_blocking(move || std::fs::copy(&src, &dest))
-        .await
-        .map_err(|e| e.to_string())?
-        .map_err(|e| e.to_string())?;
+    tokio::fs::copy(&src, &dest).await.map_err(|e| e.to_string())?;
     Ok(Some(dest_str))
 }
 
@@ -178,14 +178,11 @@ pub async fn export_files_to_folder(
     if let Ok(dl) = app.path().download_dir() {
         dialog = dialog.set_directory(dl);
     }
-    let (tx, rx) = std::sync::mpsc::channel::<Option<PathBuf>>();
+    let (tx, rx) = tokio::sync::oneshot::channel::<Option<PathBuf>>();
     dialog.pick_folder(move |picked| {
         let _ = tx.send(picked.and_then(|f| f.as_path().map(Path::to_path_buf)));
     });
-    let Some(dir) = tauri::async_runtime::spawn_blocking(move || rx.recv().ok().flatten())
-        .await
-        .map_err(|e| e.to_string())?
-    else {
+    let Some(dir) = rx.await.ok().flatten() else {
         return Ok(None);
     };
 
