@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Dependency preservation no longer stalls on wide tables. On the Retail ×3 benchmark (9 files, 1.3 million rows) the
+  check for `orders` ran for more than 5 h 41 min on one core before the run was killed; it now takes under a second
+  and the whole run finishes in about 21 minutes. Attributes are interned to bitsets once, each distinct left side is
+  closed once, the closures run on all cores, and a cancelled run stops during the check.
+
+### Changed
+
+- Normalization runs its dependency logic on interned bitsets, with dependencies sharing a left side grouped, and in
+  parallel where the order of the result allows. Every result is unchanged, as tests against the former
+  implementations check.
+  - Canonical cover (3NF synthesis): redundant dependencies and extraneous left-side attributes are tested in
+    parallel blocks; only the dependencies those tests leave open are re-tested in order. On the 69,110 dependencies
+    of the benchmark's `orders` table it takes about 1 s instead of most of the 15 minutes 3NF took.
+  - The cover is sorted on keys computed once per dependency (`js::locale_key`), not by comparing strings again on
+    every comparison.
+  - BCNF: each relation's BCNF test runs in parallel, each distinct left side is closed once, and the search for a
+    violating attribute subset tests its candidates in parallel. `apply_bcnf` no longer runs a chase and a
+    preservation check on each split, which it discarded.
+  - Candidate keys and the chase (lossless join) compute closures and compare tableau symbols on interned ids.
+- Desktop: exporting several files to a folder converts them in parallel (rayon) and writes them concurrently (tokio).
+
 ## [8.1.1] - 2026-12-01
 
 ### Fixed

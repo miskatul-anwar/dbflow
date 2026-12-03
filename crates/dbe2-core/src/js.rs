@@ -382,6 +382,18 @@ fn primary(c: char) -> (u32, u32) {
     (5, c as u32)
 }
 
+/// A sort key whose order is exactly `locale_compare`'s (compute it once per string to sort many strings).
+pub type LocaleKey = (Vec<(u32, u32)>, Vec<bool>, Vec<bool>, String);
+
+pub fn locale_key(s: &str) -> LocaleKey {
+    (
+        s.chars().map(primary).collect(),
+        s.chars().map(|c| base_char(c) != c).collect(),
+        s.chars().map(|c| c.is_uppercase()).collect(),
+        s.to_string(),
+    )
+}
+
 /// `a.localeCompare(b)`.
 pub fn locale_compare(a: &str, b: &str) -> Ordering {
     let pa: Vec<(u32, u32)> = a.chars().map(primary).collect();
@@ -620,6 +632,24 @@ pub fn date_parse_valid(s: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn locale_key_orders_like_locale_compare() {
+        let words: Vec<&str> =
+            "a A b B á Á ab aB Ab a,b a_b a1 a10 a2 é e E z _ 1 Z zz Zz ß ss ñ n a,b,c a,c customer_id customer_Id"
+                .split(' ')
+                .chain(["", "a b"])
+                .collect();
+        for a in &words {
+            for b in &words {
+                assert_eq!(
+                    locale_key(a).cmp(&locale_key(b)),
+                    locale_compare(a, b),
+                    "{a:?} vs {b:?}"
+                );
+            }
+        }
+    }
 
     #[test]
     fn numbers() {
