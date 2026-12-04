@@ -371,6 +371,64 @@ code {
   color: transparent;
 }
 
+.e2-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 2px 0 16px;
+}
+
+.e2-formula {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--nf-text);
+  letter-spacing: -0.01em;
+}
+
+.e2-formula sub {
+  font-size: 0.72em;
+  vertical-align: -0.18em;
+  margin-left: 1px;
+  background: var(--prism-line);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.e2-eq,
+.e2-amp {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--nf-text-3);
+}
+
+.e2-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--nf-border);
+  background: var(--nf-surface);
+  color: var(--nf-text);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.2;
+  box-shadow: var(--nf-shadow-sm);
+}
+
+.e2-pill--eng svg {
+  color: var(--nf-accent);
+}
+
+.e2-pill--edu svg {
+  color: #6366f1;
+}
+
 .lead {
   font-size: 1.03125rem;
   line-height: 1.6;
