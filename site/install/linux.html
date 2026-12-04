@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#fafafa" />
+    <meta name="description" content="How to install DBE₂ on Linux, step by step." />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; font-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self' https://api.github.com; base-uri 'none'; form-action 'none'" />
+    <title>Install DBE₂ on Linux</title>
+    <link rel="icon" href="../assets/favicon.png" type="image/png" />
+    <script src="../theme.js"></script>
+    <link rel="stylesheet" href="../style.css" />
+    <script type="module" src="../app.js"></script>
+  </head>
+  <body>
+    <div class="bg-canvas" aria-hidden="true">
+      <div class="bg-aurora"></div>
+      <div class="bg-dots"></div>
+    </div>
+
+    <div class="shell">
+      <header class="topbar">
+        <a class="brand" href="../index.html" aria-label="DBE₂ home">
+          <img src="../assets/icon.webp" width="26" height="26" alt="" />
+          <span class="brand-name">DBE<sub>2</sub></span>
+        </a>
+        <nav class="topbar-nav" aria-label="Site">
+          <a class="nav-link" href="../index.html">Home</a>
+          <a class="nav-link" href="../download.html">Download</a>
+          <a class="nav-link" href="../install/index.html" aria-current="page">Install</a>
+        </nav>
+        <div class="topbar-actions">
+          <a class="topbar-link" href="https://github.com/monks-lab/dbe2">Source</a>
+          <a class="topbar-icon-link" href="mailto:miskatul.anwar.csecu@gmail.com" aria-label="Email" title="Email">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="2" y="4" width="20" height="16" rx="2" />
+              <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
+            </svg>
+          </a>
+          <a class="topbar-icon-link" href="https://github.com/monks-lab" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
+              <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z" />
+            </svg>
+          </a>
+          <button
+            id="theme-toggle"
+            class="theme-toggle"
+            type="button"
+            aria-pressed="false"
+            aria-label="Switch to dark mode"
+            title="Switch to dark mode"
+          >
+            <svg class="icon-moon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+            </svg>
+            <svg class="icon-sun" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 2v2" /><path d="M12 20v2" />
+              <path d="m4.93 4.93 1.41 1.41" /><path d="m17.66 17.66 1.41 1.41" />
+              <path d="M2 12h2" /><path d="M20 12h2" />
+              <path d="m6.34 17.66-1.41 1.41" /><path d="m19.07 4.93-1.41 1.41" />
+            </svg>
+            <span class="theme-toggle-label">Dark</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="page" id="top">
+        <div class="doc-layout">
+          <nav class="os-nav" aria-label="Install guides">
+            <a class="os-nav-title" href="index.html">Install guides</a>
+            <a href="windows.html"><img class="system-logo" src="../assets/os/windows.png" width="16" height="16" alt="" />Windows</a>
+            <a href="macos.html"><img class="system-logo" src="../assets/os/macos.png" width="16" height="16" alt="" />macOS</a>
+            <a href="linux.html" aria-current="page"><img class="system-logo" src="../assets/os/linux.png" width="16" height="16" alt="" />Linux</a>
+            <a href="android.html"><img class="system-logo" src="../assets/os/android.png" width="16" height="16" alt="" />Android</a>
+          </nav>
+          <article class="guide-article install-guide">
+            <h1 class="install-heading"><img class="system-logo" src="../assets/os/linux.png" width="22" height="22" alt="" />Install on Linux</h1>
+            <p class="install-req">64-bit x86 (x86_64) Linux. Choose the package that matches your distribution.</p>
+                        <dl class="install-pkgs">
+                          <dt>.deb</dt>
+                          <dd><b>Debian, Ubuntu, Linux Mint, Pop!_OS</b><span class="install-cmd"><code>sudo apt install ./DBE2_*_amd64.deb</code></span></dd>
+                          <dt>.rpm</dt>
+                          <dd><b>Fedora, RHEL, openSUSE</b><span class="install-cmd"><code>sudo dnf install ./DBE2-*.x86_64.rpm</code></span>
+                            On openSUSE use <code>sudo zypper install</code> with the same file.</dd>
+                          <dt>.pkg.tar.zst</dt>
+                          <dd><b>Arch Linux, Manjaro, EndeavourOS</b><span class="install-cmd"><code>sudo pacman -U dbe2-*.pkg.tar.zst</code></span></dd>
+                          <dt>.AppImage</dt>
+                          <dd><b>Any other distribution</b>Nothing to install: make it executable and run it.
+                            <span class="install-cmd"><code>chmod +x DBE2_*_amd64.AppImage &amp;&amp; ./DBE2_*_amd64.AppImage</code></span></dd>
+                        </dl>
+                        <p class="install-note">Run the commands from the folder you downloaded to (usually <code>cd ~/Downloads</code>). Packages add DBE<sub>2</sub> to your app menu and pull in the libraries it needs.</p>
+                        <details class="install-more">
+                          <summary>Having trouble?</summary>
+                          <ul>
+                            <li><strong>AppImage says it needs FUSE:</strong> install it with <code>sudo apt install libfuse2</code> (on Ubuntu 24.04 and newer: <code>libfuse2t64</code>).</li>
+                            <li><strong>Blank or flickering window:</strong> try starting it with <code>WEBKIT_DISABLE_DMABUF_RENDERER=1</code> in front of the command; this works around some graphics drivers.</li>
+                            <li><strong>Update:</strong> install the newer package the same way. <strong>Uninstall:</strong> remove the DBE2 package with the same package manager; for the AppImage, just delete the file.</li>
+                          </ul>
+                        </details>
+          </article>
+          <section class="release-panel os-files" aria-labelledby="release-version" aria-live="polite">
+  
+            <div class="release-header">
+              <div class="release-title-row">
+                <h2 id="release-version">Latest version</h2>
+                <span class="release-tag" id="release-tag" hidden>latest</span>
+              </div>
+              <p class="release-date-line"><span id="release-date">One moment…</span></p>
+            </div>
+            <p id="loading-state" class="loading-state" role="status">Looking up available installers…</p>
+            <div id="release-content" hidden>
+              <div id="os-installers" data-system="linux"></div>
+            </div>
+            <noscript><p class="loading-state">JavaScript is needed to list installers here. Use the GitHub release link below.</p></noscript>
+            <div class="release-footer">
+              <a href="../download.html#checksums">All files and checksums</a>
+              <a id="release-link" href="https://github.com/monks-lab/dbe2/releases/latest">Release on GitHub</a>
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
+  </body>
+</html>

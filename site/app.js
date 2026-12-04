@@ -1,3 +1,5 @@
+// One script for every page. Each page carries only the containers it needs;
+// the renderers below fill whichever of them are present.
 import {
   RELEASE_API_URL,
   RELEASES_URL,
@@ -12,14 +14,17 @@ const $ = (id) => document.getElementById(id);
 const THEME_KEY = "dbe2.theme";
 const RELEASE_CACHE_KEY = "dbe2.latestRelease";
 const RELEASE_CACHE_TTL_MS = 10 * 60 * 1000;
-const STATIC_RELEASE_URL = "./release.json";
+// Resolved against this script, so pages in subfolders (install/) find it too.
+const SITE_ROOT = new URL("./", import.meta.url);
+const STATIC_RELEASE_URL = new URL("release.json", SITE_ROOT);
 const detected = detectSystem(navigator);
-const state = {
-  installers: [],
-  system: SYSTEMS.some((item) => item.id === detected.id)
-    ? detected.id
-    : "windows",
-};
+const preferredSystem = SYSTEMS.some((item) => item.id === detected.id)
+  ? detected.id
+  : "windows";
+const state = { installers: [] };
+
+const siteUrl = (path) => new URL(path, SITE_ROOT).href;
+const systemName = (id) => SYSTEMS.find((item) => item.id === id)?.name || id;
 
 function readStoredTheme() {
   try {
@@ -99,7 +104,7 @@ function node(tag, className, content) {
 function systemLogo(systemId) {
   const img = document.createElement("img");
   img.className = "system-logo";
-  img.src = `assets/os/${systemId}.png`;
+  img.src = siteUrl(`assets/os/${systemId}.png`);
   img.width = 16;
   img.height = 16;
   img.alt = "";
@@ -107,57 +112,58 @@ function systemLogo(systemId) {
   return img;
 }
 
-function syncInstallHelp() {
-  const name = SYSTEMS.find((item) => item.id === state.system)?.name || "";
-  const heading = $("install-system");
-  if (heading) heading.textContent = name;
-  const logo = $("install-logo");
-  if (logo) logo.src = `assets/os/${state.system}.png`;
-  document.querySelectorAll("[data-install]").forEach((element) => {
-    element.hidden = element.dataset.install !== state.system;
-  });
-}
+const DOWNLOAD_ICON =
+  '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12"/><path d="m6 11 6 6 6-6"/><path d="M5 20h14"/></svg>';
 
-function renderTabs() {
-  const tabs = $("system-tabs");
-  tabs.replaceChildren();
-  for (const system of SYSTEMS) {
-    const button = node("button", "system-tab");
-    button.type = "button";
-    button.append(systemLogo(system.id), node("span", "", system.name));
-    button.setAttribute("aria-pressed", String(state.system === system.id));
-    button.addEventListener("click", () => {
-      state.system = system.id;
-      renderTabs();
-      renderChoices();
-    });
-    tabs.append(button);
-  }
-}
-
-function renderChoices() {
-  const target = $("installer-list");
-  target.replaceChildren();
-  syncInstallHelp();
-  const current = state.installers.filter(
-    (item) => item.system === state.system,
+function installerRow(installer, primary) {
+  const card = node("article", `installer-card${primary ? " is-primary" : ""}`);
+  const info = node("div", "installer-info");
+  if (primary) info.append(node("span", "installer-pick", "Recommended"));
+  const headingRow = node("div", "installer-heading");
+  headingRow.append(node("h3", "", installer.kind));
+  const ext = installer.name.match(
+    /\.(pkg\.tar\.zst|AppImage|deb|rpm|exe|msi|dmg|apk)$/i,
   );
+  if (ext) headingRow.append(node("span", "installer-ext", ext[0]));
+  info.append(headingRow, node("p", "installer-meta", installer.detail));
+  const specs = node("span", "installer-specs");
+  specs.append(
+    node("span", "", installer.arch === "arm64" ? "arm64" : "x64"),
+    node("span", "", formatSize(installer.bytes)),
+  );
+  const action = node("a", `download-button${primary ? "" : " secondary"}`);
+  action.href = installer.url;
+  action.setAttribute(
+    "aria-label",
+    `Download ${installer.kind} for ${systemName(installer.system)}`,
+  );
+  action.innerHTML = DOWNLOAD_ICON;
+  if (primary) action.append(node("span", "", "Download"));
+  card.append(info, specs, action);
+  return card;
+}
+
+// Rows for one system. The first is recommended, unless this visitor's device
+// is ARM and the system only has x64 builds.
+function installerList(system, { recommend = true } = {}) {
+  const fragment = document.createDocumentFragment();
+  const current = state.installers.filter((item) => item.system === system);
   if (!current.length) {
-    target.append(
+    fragment.append(
       node(
         "p",
         "empty-state",
         "No installer for this system is available in this release. Check the GitHub release for updates.",
       ),
     );
-    return;
+    return fragment;
   }
-  const needsArchitectureCheck =
-    detected.id === state.system &&
+  const armMismatch =
+    detected.id === system &&
     detected.arch === "arm64" &&
     !current.some((item) => item.arch === "arm64");
-  if (needsArchitectureCheck) {
-    target.append(
+  if (armMismatch) {
+    fragment.append(
       node(
         "p",
         "compatibility-note",
@@ -165,42 +171,69 @@ function renderChoices() {
       ),
     );
   }
-  if (state.system === "macos") {
-    target.append(
-      node(
-        "p",
-        "choice-note",
-        "Check Apple menu → About This Mac if you are unsure which processor you have.",
-      ),
-    );
-  }
   const list = node("div", "installer-grid");
-  for (const [index, installer] of current.entries()) {
-    const primary = index === 0 && !needsArchitectureCheck;
-    const card = node("article", `installer-card${primary ? " is-primary" : ""}`);
-    const info = node("div", "installer-info");
-    if (primary) info.append(node("span", "installer-pick", "Recommended"));
-    const headingRow = node("div", "installer-heading");
-    const ext = installer.name.match(/\.(pkg\.tar\.zst|AppImage|deb|rpm|exe|msi|dmg|apk)$/i);
-    headingRow.append(node("h3", "", installer.kind));
-    if (ext) headingRow.append(node("span", "installer-ext", ext[0]));
-    const metaRow = node("p", "installer-meta", installer.detail);
-    info.append(headingRow, metaRow);
-    const specs = node("span", "installer-specs");
-    specs.append(
-      node("span", "", installer.arch === "arm64" ? "arm64" : "x64"),
-      node("span", "", formatSize(installer.bytes)),
-    );
-    const action = node("a", `download-button${primary ? "" : " secondary"}`);
-    action.href = installer.url;
-    action.setAttribute("aria-label", `Download ${installer.kind} for ${state.system}`);
-    action.innerHTML =
-      '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12"/><path d="m6 11 6 6 6-6"/><path d="M5 20h14"/></svg>';
-    if (primary) action.append(node("span", "", "Download"));
-    card.append(info, specs, action);
-    list.append(card);
+  current.forEach((installer, index) => {
+    list.append(installerRow(installer, recommend && index === 0 && !armMismatch));
+  });
+  fragment.append(list);
+  return fragment;
+}
+
+function link(className, text, href) {
+  const anchor = node("a", className, text);
+  anchor.href = href;
+  return anchor;
+}
+
+// Home: the recommended installer for this visitor, with ways onward.
+function renderQuick(target) {
+  const header = node("div", "quick-system");
+  header.append(
+    systemLogo(preferredSystem),
+    node("span", "", `For ${systemName(preferredSystem)}`),
+  );
+  const first = state.installers.find((item) => item.system === preferredSystem);
+  const body = node("div", "quick-body");
+  if (first) {
+    const list = node("div", "installer-grid");
+    list.append(installerRow(first, true));
+    body.append(list);
+  } else {
+    body.append(installerList(preferredSystem));
   }
-  target.append(list);
+  const onward = node("div", "quick-links");
+  onward.append(
+    link("arrow-link", `All ${systemName(preferredSystem)} installers`, siteUrl(`download.html#${preferredSystem}`)),
+    link("arrow-link", "Install guide", siteUrl(`install/${preferredSystem}.html`)),
+  );
+  const others = node("p", "quick-others");
+  others.append("Other systems: ");
+  SYSTEMS.filter((item) => item.id !== preferredSystem).forEach((item, i, rest) => {
+    others.append(link("", item.name, siteUrl(`download.html#${item.id}`)));
+    if (i < rest.length - 1) others.append(" · ");
+  });
+  target.replaceChildren(header, body, onward, others);
+}
+
+// Download page: every system, the visitor's first.
+function renderGroups(target) {
+  target.replaceChildren();
+  const order = [
+    ...SYSTEMS.filter((item) => item.id === preferredSystem),
+    ...SYSTEMS.filter((item) => item.id !== preferredSystem),
+  ];
+  for (const system of order) {
+    const group = node("section", "os-group");
+    group.id = system.id;
+    const head = node("header", "os-group-head");
+    const title = node("h2", "");
+    title.append(systemLogo(system.id), node("span", "", system.name));
+    head.append(title);
+    if (system.id === preferredSystem) head.append(node("span", "os-mine", "your system"));
+    head.append(link("arrow-link", "Install guide", siteUrl(`install/${system.id}.html`)));
+    group.append(head, installerList(system.id, { recommend: system.id === preferredSystem }));
+    target.append(group);
+  }
 }
 
 const FILE_COLUMNS = ["System", "Format", "File", "Size", "SHA-256"];
@@ -264,43 +297,65 @@ function renderRelease(release) {
   if (!state.installers.length)
     throw new Error("No installers in latest release");
   const version = String(release.tag_name || "latest").replace(/^v/, "");
-  $("release-version").textContent = version;
-  $("release-version").classList.add("is-version");
-  $("release-tag").hidden = false;
+  const versionEl = $("release-version");
+  if (versionEl) {
+    versionEl.textContent = version;
+    versionEl.classList.add("is-version");
+  }
+  if ($("release-tag")) $("release-tag").hidden = false;
   const date = release.published_at ? new Date(release.published_at) : null;
-  $("release-date").textContent =
-    date && !Number.isNaN(date.valueOf())
-      ? `Published ${new Intl.DateTimeFormat("en", { dateStyle: "medium" }).format(date)}`
-      : "Published on GitHub";
-  $("release-link").href = release.html_url?.startsWith(`${RELEASES_URL}/tag/`)
-    ? release.html_url
-    : `${RELEASES_URL}/latest`;
-  $("release-content").hidden = false;
-  $("loading-state").hidden = true;
-  renderTabs();
-  renderChoices();
-  renderAllFiles();
+  if ($("release-date"))
+    $("release-date").textContent =
+      date && !Number.isNaN(date.valueOf())
+        ? `Published ${new Intl.DateTimeFormat("en", { dateStyle: "medium" }).format(date)}`
+        : "Published on GitHub";
+  if ($("release-link"))
+    $("release-link").href = release.html_url?.startsWith(`${RELEASES_URL}/tag/`)
+      ? release.html_url
+      : `${RELEASES_URL}/latest`;
+  if ($("release-content")) $("release-content").hidden = false;
+  if ($("loading-state")) $("loading-state").hidden = true;
+
+  if ($("quick-download")) renderQuick($("quick-download"));
+  if ($("download-groups")) {
+    renderGroups($("download-groups"));
+    // The groups did not exist when the browser first tried the #fragment.
+    const target = location.hash && document.getElementById(location.hash.slice(1));
+    target?.scrollIntoView?.();
+  }
+  const osTarget = $("os-installers");
+  if (osTarget) osTarget.replaceChildren(installerList(osTarget.dataset.system));
+  if ($("all-files")) renderAllFiles();
 }
 
 function renderFailure(error) {
-  $("release-version").textContent = "Download on GitHub";
-  $("release-version").classList.remove("is-version");
-  $("release-tag").hidden = true;
-  $("release-date").textContent = "";
-  $("all-files").replaceChildren(node("tr"));
-  const cell = node(
-    "td",
-    "",
-    "Could not load release files. Use the GitHub release link above.",
-  );
-  cell.colSpan = 5;
-  $("all-files").firstChild.append(cell);
-  $("loading-state").hidden = false;
-  $("release-content").hidden = true;
-  $("loading-state").textContent =
-    error?.message === "403"
-      ? "GitHub is limiting release lookups right now. Open the latest release on GitHub to download."
-      : "The latest release could not be loaded. Open it on GitHub to download.";
+  const versionEl = $("release-version");
+  if (versionEl) {
+    versionEl.textContent = "Download on GitHub";
+    versionEl.classList.remove("is-version");
+  }
+  if ($("release-tag")) $("release-tag").hidden = true;
+  if ($("release-date")) $("release-date").textContent = "";
+  const files = $("all-files");
+  if (files) {
+    files.replaceChildren(node("tr"));
+    const cell = node(
+      "td",
+      "",
+      "Could not load release files. Use the GitHub release link above.",
+    );
+    cell.colSpan = 5;
+    files.firstChild.append(cell);
+  }
+  if ($("release-content")) $("release-content").hidden = true;
+  const loading = $("loading-state");
+  if (loading) {
+    loading.hidden = false;
+    loading.textContent =
+      error?.message === "403"
+        ? "GitHub is limiting release lookups right now. Open the latest release on GitHub to download."
+        : "The latest release could not be loaded. Open it on GitHub to download.";
+  }
 }
 
 function readCachedRelease() {
@@ -361,7 +416,7 @@ async function loadRelease(forceRefresh = false) {
 
   // Fallback to same-origin static snapshot generated by pages.yml (immune to GitHub IP rate limits).
   try {
-    const snapshot = await fetchJson(STATIC_RELEASE_URL, {}, controller.signal);
+    const snapshot = await fetchJson(STATIC_RELEASE_URL.href, {}, controller.signal);
     writeCachedRelease(snapshot);
     renderRelease(snapshot);
     return;
@@ -407,9 +462,8 @@ function initCommandCopy() {
 }
 
 initTheme();
-syncInstallHelp();
 initCommandCopy();
-$("refresh-release").addEventListener("click", async () => {
+$("refresh-release")?.addEventListener("click", async () => {
   const button = $("refresh-release");
   button.classList.add("is-loading");
   button.disabled = true;
@@ -420,4 +474,4 @@ $("refresh-release").addEventListener("click", async () => {
     button.disabled = false;
   }
 });
-loadRelease();
+if ($("loading-state")) loadRelease();

@@ -255,6 +255,44 @@ code {
   vertical-align: -0.18em;
 }
 
+/* Site nav: plain text links; the current page carries a short rule under it. */
+.topbar-nav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-right: auto;
+  margin-left: 18px;
+}
+.nav-link {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 10px;
+  color: var(--nf-text-2);
+  font-size: 0.84rem;
+  font-weight: 500;
+  text-decoration: none;
+  transition: color 150ms ease;
+}
+.nav-link:hover {
+  color: var(--nf-text);
+}
+.nav-link[aria-current="page"] {
+  color: var(--nf-text);
+  font-weight: 600;
+}
+.nav-link[aria-current="page"]::after {
+  content: "";
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: -9px;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--nf-accent);
+}
+
 .topbar-actions {
   display: flex;
   align-items: center;
@@ -501,36 +539,35 @@ code {
   color: var(--nf-text-3);
 }
 
-/* ========== INSTALL GUIDANCE ==========
-   Reads as a document, not another card: a hairline, a heading, prose.
-   Commands are the only "objects", drawn as a terminal. */
-.install-help {
-  padding: 22px 0 0;
-  border-top: 1px solid var(--nf-border);
+/* ========== INSTALL GUIDES ==========
+   Read as a document, not another card. Commands are the only
+   "objects", drawn as a terminal. */
+.guide-article {
+  min-width: 0;
 }
 
-.install-help h2 {
-  font-size: 1rem;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  line-height: 1.3;
-  margin-bottom: 4px;
+.guide-article h1 {
+  font-size: clamp(1.6rem, 3vw, 2rem);
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  line-height: 1.15;
+  margin-bottom: 6px;
   color: var(--nf-text);
 }
 
-.install-help p {
+.guide-article p {
   color: var(--nf-text-2);
   font-size: 0.875rem;
   line-height: 1.6;
   margin: 0;
 }
 
-.install-help strong {
+.guide-article strong {
   color: var(--nf-text);
   font-weight: 600;
 }
 
-.install-help .install-req {
+.guide-article .install-req {
   font-size: 0.8125rem;
   color: var(--nf-text-3);
   margin-bottom: 16px;
@@ -675,7 +712,7 @@ code {
   overflow-wrap: anywhere;
 }
 
-.install-help .install-note {
+.guide-article .install-note {
   font-size: 0.8125rem;
   color: var(--nf-text-3);
   margin-top: 14px;
@@ -835,7 +872,7 @@ code {
 }
 
 #release-content {
-  padding: 18px 22px 22px;
+  padding: 6px 22px 0;
 }
 
 .loading-state {
@@ -843,67 +880,6 @@ code {
   font-size: 0.875rem;
   margin: 0;
   padding: 18px 22px 22px;
-}
-
-/* OS selector: a tab strip running edge to edge on a hairline */
-#release-content {
-  padding-top: 14px;
-  padding-bottom: 0;
-}
-.system-tabs {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  margin: 0 -22px;
-  padding: 0 14px;
-  border-bottom: 1px solid var(--nf-border);
-}
-
-.system-tab {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  min-height: 42px;
-  padding: 8px 6px;
-  border: 0;
-  background: transparent;
-  color: var(--nf-text-3);
-  font-size: 0.8125rem;
-  font-weight: 500;
-  cursor: pointer;
-  transition: color 150ms ease;
-}
-.system-tab::after {
-  content: "";
-  position: absolute;
-  left: 10px;
-  right: 10px;
-  bottom: -1px;
-  height: 2px;
-  border-radius: 2px 2px 0 0;
-  background: transparent;
-  transition: background-color 150ms ease;
-}
-.system-tab .system-logo {
-  opacity: 0.55;
-  filter: grayscale(1);
-  transition: opacity 150ms ease, filter 150ms ease;
-}
-.system-tab:hover {
-  color: var(--nf-text);
-}
-.system-tab[aria-pressed="true"] {
-  color: var(--nf-text);
-  font-weight: 600;
-}
-.system-tab[aria-pressed="true"]::after {
-  background: var(--nf-text);
-}
-.system-tab[aria-pressed="true"] .system-logo,
-.system-tab:hover .system-logo {
-  opacity: 1;
-  filter: none;
 }
 
 .system-logo {
@@ -915,34 +891,16 @@ code {
   vertical-align: middle;
 }
 
-.install-heading {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
 .table-system {
   display: inline-flex;
   align-items: center;
   gap: 7px;
 }
 
-.system-icon {
-  width: 16px;
-  height: 16px;
-  flex: none;
-  color: var(--nf-text-3);
-  transition: color 150ms ease;
-}
-
-.choice-note,
 .compatibility-note {
   font-size: 0.8125rem;
   line-height: 1.5;
-  margin-bottom: 12px;
-}
-.choice-note {
-  color: var(--nf-text-2);
+  margin: 0 0 12px;
 }
 .compatibility-note {
   background: var(--nf-warn-bg);
@@ -1116,47 +1074,18 @@ code {
   font-weight: 500;
 }
 
-/* ========== ALL FILES & CHECKSUMS DRAWER ========== */
-.all-files {
+/* ========== FILES & CHECKSUMS ========== */
+.files-card {
   background: var(--nf-surface);
   border: 1px solid var(--nf-border);
   border-radius: 12px;
   box-shadow: var(--nf-shadow-sm);
   overflow: hidden;
 }
-
-.all-files summary {
-  list-style: none;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 14px 18px;
-  cursor: pointer;
-  font-size: 0.875rem;
-  font-weight: 600;
-  color: var(--nf-text);
-  transition: background-color 150ms ease;
-}
-.all-files summary::-webkit-details-marker {
-  display: none;
-}
-.all-files summary:hover {
-  background: var(--nf-hover);
-}
-
-.summary-chevron {
-  color: var(--nf-text-3);
-  transition: transform 180ms ease;
-  flex: none;
-}
-.all-files[open] .summary-chevron {
-  transform: rotate(180deg);
-}
-
-.all-files-body {
-  padding: 0 18px 18px;
-  border-top: 1px solid var(--nf-border);
+.files-card .table-scroll {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
 }
 
 .table-scroll {
@@ -1196,6 +1125,10 @@ td {
   font-variant-numeric: tabular-nums;
 }
 
+td[data-label="Size"] {
+  white-space: nowrap;
+}
+
 td a {
   overflow-wrap: anywhere;
   font-weight: 500;
@@ -1229,7 +1162,8 @@ td a {
 .checksum-help {
   color: var(--nf-text-2);
   font-size: 0.8rem;
-  margin: 12px 0 0;
+  margin: 14px 0 0;
+  max-width: 72ch;
   line-height: 1.6;
 }
 
@@ -1254,6 +1188,296 @@ td a {
   text-decoration: none;
 }
 
+/* ========== PAGES ========== */
+.page-head {
+  max-width: 62ch;
+}
+.page-head h1 {
+  font-size: clamp(1.9rem, 4vw, 2.6rem);
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  line-height: 1.1;
+  margin-bottom: 10px;
+  color: var(--nf-text);
+}
+.page-head p {
+  color: var(--nf-text-2);
+  font-size: 1rem;
+  line-height: 1.6;
+}
+
+.section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.section-head h2 {
+  font-size: 1.125rem;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  color: var(--nf-text);
+}
+
+/* A link that says where it goes: text, then an arrow that moves on hover. */
+.arrow-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--nf-accent);
+  text-decoration: none;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.arrow-link::after {
+  content: "→";
+  transition: transform 150ms ease;
+}
+.arrow-link:hover::after {
+  transform: translateX(3px);
+}
+
+/* Home: highlights as a numbered two-column index, not a card grid. */
+.highlights {
+  padding-top: 26px;
+  border-top: 1px solid var(--nf-border);
+}
+.highlight-list {
+  list-style: none;
+  counter-reset: hl;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 40px;
+  margin: 0;
+  padding: 0;
+}
+.highlight-list li {
+  counter-increment: hl;
+  display: grid;
+  align-content: start;
+  grid-template-columns: 34px minmax(0, 1fr);
+  padding: 14px 0;
+  border-bottom: 1px solid var(--nf-border);
+}
+.highlight-list li::before {
+  content: counter(hl, decimal-leading-zero);
+  grid-row: span 2;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1.75;
+  color: var(--nf-accent);
+}
+.highlight-list h3 {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--nf-text);
+  margin-bottom: 3px;
+}
+.highlight-list p {
+  font-size: 0.875rem;
+  line-height: 1.55;
+  color: var(--nf-text-2);
+}
+
+/* Home: quick download panel */
+.quick-system {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0 4px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--nf-text-3);
+}
+.quick-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+  padding: 14px 0 4px;
+  border-top: 1px solid var(--nf-border);
+}
+.quick-others {
+  padding: 6px 0 18px;
+  font-size: 0.8125rem;
+  color: var(--nf-text-3);
+}
+.quick-others a {
+  color: var(--nf-text-2);
+}
+
+/* Download page: one panel, a group per system */
+.release-panel--wide #release-content {
+  padding-top: 0;
+}
+.os-group {
+  scroll-margin-top: 16px;
+  padding: 4px 0 8px;
+}
+.os-group + .os-group {
+  border-top: 1px solid var(--nf-border-strong);
+}
+.os-group-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 18px 0 4px;
+}
+.os-group-head h2 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--nf-text);
+}
+.os-group-head .arrow-link {
+  margin-left: auto;
+}
+.os-mine {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  color: var(--nf-accent);
+}
+.os-group .installer-grid {
+  margin-bottom: 0;
+}
+.os-group .installer-card:last-child {
+  border-bottom: 0;
+}
+.os-group .empty-state {
+  padding: 8px 0 14px;
+}
+
+/* Install guides index */
+.os-index {
+  display: grid;
+  border-top: 1px solid var(--nf-border);
+  max-width: 760px;
+}
+.os-index-row {
+  display: grid;
+  grid-template-columns: 20px 110px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  padding: 18px 4px;
+  border-bottom: 1px solid var(--nf-border);
+  color: var(--nf-text);
+  text-decoration: none;
+  transition: background-color 150ms ease;
+}
+.os-index-row:hover {
+  background: var(--nf-hover);
+}
+.os-index-row .system-logo {
+  width: 20px;
+  height: 20px;
+}
+.os-index-name {
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+.os-index-sum {
+  color: var(--nf-text-2);
+  font-size: 0.875rem;
+}
+.os-index-go {
+  color: var(--nf-text-3);
+  transition: transform 150ms ease, color 150ms ease;
+}
+.os-index-row:hover .os-index-go {
+  color: var(--nf-accent);
+  transform: translateX(3px);
+}
+
+/* Install guide page: OS rail | article | installers */
+.doc-layout {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr) 300px;
+  gap: 40px;
+  align-items: start;
+}
+.os-nav {
+  position: sticky;
+  top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.os-nav a {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  color: var(--nf-text-2);
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-decoration: none;
+}
+.os-nav a:hover {
+  color: var(--nf-text);
+  background: var(--nf-hover);
+}
+.os-nav a[aria-current="page"] {
+  color: var(--nf-text);
+  font-weight: 600;
+  background: var(--nf-hover-solid);
+}
+.os-nav .os-nav-title {
+  padding: 0 10px 8px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--nf-text-3);
+  background: none;
+}
+.os-nav .os-nav-title:hover {
+  background: none;
+}
+.install-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.install-heading .system-logo {
+  width: 26px;
+  height: 26px;
+}
+.os-files {
+  position: sticky;
+  top: 16px;
+}
+.os-files .release-header h2.is-version {
+  font-size: 1.125rem;
+}
+.os-files .installer-card {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  padding: 12px 18px;
+}
+.os-files .installer-specs {
+  grid-row: 2;
+  grid-column: 1;
+  display: flex;
+  gap: 8px;
+  justify-items: start;
+}
+.os-files .download-button {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+}
+.os-files .installer-grid {
+  margin: 0 -22px;
+}
+.os-files .release-footer {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
 /* ========== RESPONSIVE ========== */
 @media (max-width: 900px) {
   .workbench {
@@ -1264,35 +1488,61 @@ td a {
     gap: 20px;
     padding-top: 0;
   }
-  /* On narrow screens, put install guidance below the release panel via order */
-  .workbench {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
+  .workbench > * {
     min-width: 0;
   }
-  .intro,
-  .release-panel,
-  .install-help {
-    min-width: 0;
+  .doc-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
   }
-  .hero-col {
-    display: contents;
+  .os-nav {
+    position: static;
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 4px;
   }
-  .intro {
-    order: 1;
-  }
-  .release-panel {
-    order: 2;
-  }
-  .install-help {
-    order: 3;
+  .os-nav-title {
+    width: 100%;
   }
 }
 
 @media (max-width: 640px) {
   .page {
     padding-top: 28px;
+  }
+  .topbar {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  .topbar-nav {
+    order: 3;
+    width: 100%;
+    margin: 0 -4px;
+    padding-top: 4px;
+    border-top: 1px solid var(--nf-border);
+  }
+  .nav-link {
+    padding: 0 8px;
+  }
+  .nav-link[aria-current="page"]::after {
+    left: 8px;
+    right: 8px;
+    bottom: -8px;
+  }
+  .highlight-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .os-index-row {
+    grid-template-columns: 20px minmax(0, 1fr) auto;
+    row-gap: 2px;
+  }
+  .os-index-sum {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  .os-index-go {
+    grid-column: 3;
+    grid-row: 1 / span 2;
   }
   .table-scroll {
     overflow-x: visible;
@@ -1369,12 +1619,6 @@ td a {
   }
   .flow-edge {
     width: 16px;
-  }
-  .system-tab {
-    flex-direction: column;
-    gap: 3px;
-    font-size: 0.75rem;
-    min-height: 52px;
   }
   .installer-card {
     gap: 12px;
