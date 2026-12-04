@@ -27,6 +27,7 @@ import {
   FileJson,
   Globe,
   Info,
+  ListTree,
   Map as MapIcon,
   Maximize2,
   Printer,
@@ -36,6 +37,7 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { Button, IconButton } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -505,13 +507,13 @@ function ErdCanvasInner({ relations }: Props) {
           {model && model.entities.length > 1 && (
             <div className="relative flex items-center">
               <Search className="pointer-events-none absolute left-2.5 size-3.5 text-gray-500" aria-hidden />
-              <input
+              <Input
                 type="search"
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
                 placeholder="Filter entities…"
                 aria-label="Filter entities or attributes"
-                className="h-8 w-40 rounded-lg border border-gray-200 bg-white pl-8 pr-2.5 text-xs text-gray-900 placeholder:text-gray-500 focus:border-gray-400 focus:outline-none"
+                className="w-40 pl-8"
               />
             </div>
           )}
@@ -562,15 +564,18 @@ function ErdCanvasInner({ relations }: Props) {
             />
           </div>
 
-          <label className="flex cursor-pointer items-center gap-1.5 px-1 text-xs font-medium text-gray-700">
-            <input
-              type="checkbox"
-              checked={showAttributes}
-              onChange={e => setShowAttributes(e.target.checked)}
-              className="rounded border-gray-300"
-            />
-            Show attributes
-          </label>
+          {/* A toggle button like the minimap switch: pressed shows a tinted icon and fill. */}
+          <Button
+            size="sm"
+            variant="secondary"
+            aria-pressed={showAttributes}
+            title={showAttributes ? 'Hide attributes (entity overview)' : 'Show attributes'}
+            onClick={() => setShowAttributes(v => !v)}
+            className={showAttributes ? 'bg-gray-100' : undefined}
+          >
+            <ListTree className={showAttributes ? 'text-teal-700' : 'text-gray-500'} aria-hidden />
+            Attributes
+          </Button>
 
           {/* Unified Download Dropdown */}
           <DropdownMenu>
