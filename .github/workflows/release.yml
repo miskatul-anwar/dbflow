@@ -318,7 +318,7 @@ jobs:
           missing=0
           for pattern in '_x64-setup\.exe$' '_x64_en-US\.msi$' '_aarch64\.dmg$' '_x64\.dmg$' \
                          '_amd64\.AppImage$' '_amd64\.deb$' '\.x86_64\.rpm$' '-x86_64\.pkg\.tar\.zst$' '_android_arm64\.apk$'; do
-            if ! grep -Eq "$pattern" "$RUNNER_TEMP/assets.txt"; then
+            if ! grep -Eq -- "$pattern" "$RUNNER_TEMP/assets.txt"; then
               echo "::error::No file matching $pattern in release $TAG."
               missing=1
             fi
