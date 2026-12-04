@@ -88,6 +88,7 @@ struct MineOpts {
     near_key_min_rows: Option<usize>,
     min_rows_for_non_key_determinants: Option<usize>,
     time_budget_ms: Option<f64>,
+    max_combinations: Option<u64>,
     sample_size: Option<usize>,
     max_rounds: Option<usize>,
     seed: Option<u32>,
@@ -105,11 +106,13 @@ impl MineOpts {
             min_rows_for_non_key_determinants: self.min_rows_for_non_key_determinants,
             aborted: None,
             time_budget_ms: self.time_budget_ms,
+            max_combinations: self.max_combinations,
             sample_size: self.sample_size,
             max_rounds: self.max_rounds,
             seed: self.seed,
             full_distinct_ratio: None,
             full_key_check: None,
+            full_eval: None,
         }
     }
 }
@@ -237,6 +240,7 @@ pub fn call(method: &str, args: Value) -> Result<Value, String> {
                 max_rows: Option<usize>,
                 preserve_index_columns: Option<bool>,
                 file_name: Option<String>,
+                skip_preamble_rows: Option<bool>,
             }
             let o: O = a.opt(1).unwrap_or_default();
             let opts = csv::CsvOptions {
@@ -244,6 +248,7 @@ pub fn call(method: &str, args: Value) -> Result<Value, String> {
                 max_rows: o.max_rows,
                 preserve_index_columns: o.preserve_index_columns,
                 file_name: o.file_name,
+                skip_preamble_rows: o.skip_preamble_rows,
             };
             to(csv::parse(&a.str(0), &opts)?)
         }
@@ -711,7 +716,8 @@ pub fn call(method: &str, args: Value) -> Result<Value, String> {
                 .map(|x| json!({"final": x.final_set, "others": x.others}))
                 .collect::<Vec<_>>())
         }
-        // ---- ERD (Graphviz) -------------------------------------------------------
+        // ---- ERD (Structured Model & Graphviz DOT source) -------------------------
+        "erd.model" => to(erd_dot::build_erd_model(&a.rels(0))),
         "erd.chenDot" => {
             let o = a.raw(1);
             to(erd_dot::build_chen_dot(

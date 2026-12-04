@@ -6,6 +6,8 @@ import { ChevronsLeft, PanelLeftOpen, RotateCcw } from 'lucide-react';
 import Heading from './components/heading';
 import { OutputSkeleton } from './components/output/OutputSkeleton';
 const OutputPage = lazy(() => import('./components/OutputPage'));
+const SettingsPage = lazy(() => import('./components/SettingsPage'));
+import { useAppSettings } from './hooks/useAppSettings';
 import { OperationPalette } from './components/workflow/OperationPalette';
 import { FilesPanel } from './components/workflow/FilesPanel';
 import { FlowCanvas } from './components/workflow/FlowCanvas';
@@ -456,9 +458,38 @@ function Workspace({ tabId, active, onStatus, onSuggestTitle }: WorkspaceProps) 
  */
 function AppShell() {
   const location = useLocation();
+  const navigate = useNavigate();
   const onOutput = location.pathname === '/output';
+  const onSettings = location.pathname === '/settings';
+  const { settings } = useAppSettings();
   const tabsApi = useWorkspaceTabs();
   const { tabs, activeId, status, addTab, closeTab, cycleTab } = tabsApi;
+
+  // Remember the route before entering Settings so Back or toggling the gear returns there cleanly.
+  const returnPathRef = useRef<{ pathname: string; state: unknown }>({ pathname: '/', state: null });
+  useEffect(() => {
+    if (location.pathname !== '/settings') {
+      returnPathRef.current = { pathname: location.pathname, state: location.state };
+    }
+  }, [location.pathname, location.state]);
+
+  const closeSettings = useCallback(() => {
+    const prev = returnPathRef.current;
+    navigate(prev.pathname || '/', { state: prev.state });
+  }, [navigate]);
+
+  const toggleSettings = useCallback(() => {
+    if (onSettings) closeSettings();
+    else navigate('/settings');
+  }, [closeSettings, navigate, onSettings]);
+
+  const selectTabFromBar = useCallback(
+    (id: string) => {
+      tabsApi.selectTab(id);
+      if (onSettings) navigate('/');
+    },
+    [navigate, onSettings, tabsApi],
+  );
 
   // One dialog at a time: naming the first workspace (on launch), naming a new one (+), confirming that a
   // workspace with work in it is closed, or naming the workspace that replaces the last one when it is closed.
@@ -514,10 +545,10 @@ function AppShell() {
       if (!tabs.some(t => t.id === id)) return;
       const { running = false, operations = 0 } = status[id] ?? {};
       if (tabs.length === 1) setDialog({ kind: 'replace-last', id });
-      else if (running || operations > 0) setDialog({ kind: 'confirm-close', id });
+      else if (settings.confirmCloseWorkspace && (running || operations > 0)) setDialog({ kind: 'confirm-close', id });
       else finishClose(id);
     },
-    [finishClose, status, tabs],
+    [finishClose, settings.confirmCloseWorkspace, status, tabs],
   );
 
   /** What closing workspace `id` discards, for the dialogs; empty when nothing is lost. */
@@ -535,6 +566,12 @@ function AppShell() {
     const onKey = (e: KeyboardEvent) => {
       if (dialog) return; // a dialog is open: it owns the keyboard
       const mod = e.ctrlKey || e.metaKey;
+      // Settings shortcut (Ctrl+, / Cmd+,) works on all platforms including macOS where the menu owns ⌘T/⌘W.
+      if (mod && !e.shiftKey && !e.altKey && e.key === ',') {
+        e.preventDefault();
+        toggleSettings();
+        return;
+      }
       // In the macOS app the menu bar owns ⌘T and ⌘W (it sends them as menu items), so they are not handled twice.
       if (e.metaKey && menuOwnsShortcuts()) return;
       if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 't') {
@@ -550,7 +587,7 @@ function AppShell() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [activeId, askForNewWorkspace, cycleTab, dialog, requestClose]);
+  }, [activeId, askForNewWorkspace, cycleTab, dialog, requestClose, toggleSettings]);
 
   // The macOS menu bar (desktop app): its items reach the page as `menu` events.
   const onMenu = useRef<(id: string) => void>(() => {});
@@ -574,26 +611,28 @@ function AppShell() {
       // The header takes the active tab's surface colour so the two read as one piece, on both pages.
       style={{ ['--nf-chrome-bg' as string]: activeSurface(tabs.find(t => t.id === activeId)?.color ?? null) }}
     >
-      {/* One tab strip above both pages: the tab you pick decides whose pipeline or results you see. */}
+      {/* One tab strip above all pages: top-left Settings gear works from any workspace or output page. */}
       <WorkspaceTabBar
         tabs={tabs}
         activeId={activeId}
         status={status}
-        onSelect={tabsApi.selectTab}
+        onSelect={selectTabFromBar}
         onAdd={askForNewWorkspace}
         onClose={requestClose}
         onRename={tabsApi.renameTab}
         onColor={tabsApi.setTabColor}
+        onOpenSettings={toggleSettings}
+        settingsOpen={onSettings}
       />
-      {/* Workspaces stay mounted (hidden) while the Output page is open, so graphs, files and running jobs survive. */}
-      <div className="nf-workspaces" hidden={onOutput}>
+      {/* Workspaces stay mounted (hidden) while Output or Settings is open, so graphs, files and running jobs survive. */}
+      <div className="nf-workspaces" hidden={onOutput || onSettings}>
         {tabs.map(tab => (
           <div key={tab.id} className="nf-tab-pane" hidden={tab.id !== activeId}>
             <ErrorBoundary componentName={`Workspace ${tab.title}`}>
               <ReactFlowProvider>
                 <Workspace
                   tabId={tab.id}
-                  active={!onOutput && tab.id === activeId}
+                  active={!onOutput && !onSettings && tab.id === activeId}
                   onStatus={tabsApi.setStatus}
                   onSuggestTitle={tabsApi.suggestTitle}
                 />
@@ -612,6 +651,14 @@ function AppShell() {
             // meanwhile (a small eager module, so the placeholders appear on the click).
             <Suspense fallback={<OutputSkeleton />}>
               <OutputPage key={activeId} tabId={activeId} tabs={tabs} />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/settings"
+          element={
+            <Suspense fallback={<OutputSkeleton />}>
+              <SettingsPage onBack={closeSettings} />
             </Suspense>
           }
         />

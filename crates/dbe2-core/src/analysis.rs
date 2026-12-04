@@ -24,6 +24,32 @@ pub struct Options {
     pub complete_determinants_only: Option<bool>,
     pub min_rows_for_non_key_determinants: Option<f64>,
     pub timeout: Option<f64>,
+    /// Minimum confidence for reporting approximate FDs (default 0.85).
+    pub min_fd_confidence: Option<f64>,
+    /// NULL comparison semantics during FD mining: `"equal"` (default) or `"distinct"`.
+    pub fd_null_semantics: Option<String>,
+    /// Optional deterministic cap on FD evaluations (avoids wall-clock jitter across runs).
+    pub max_fd_combinations: Option<f64>,
+    /// Maximum relation width searched for 4NF MVDs (default 24).
+    pub mvd_max_attributes: Option<f64>,
+    /// Time budget for 4NF MVD search per table in ms (default 15_000; 0 = unlimited).
+    pub mvd_timeout_ms: Option<f64>,
+    /// Maximum join rows for non-functional instance lossless verification fallback (default 2_000_000).
+    pub lossless_verify_max_rows: Option<f64>,
+    /// Skip sparse spreadsheet title/banner preamble rows before CSV headers (default true).
+    pub skip_preamble_rows: Option<bool>,
+    /// Minimum inclusion containment for cross-table foreign keys (default 0.95).
+    pub fk_min_containment: Option<f64>,
+    /// Minimum combined confidence score for cross-table foreign keys (default 0.70).
+    pub fk_min_score: Option<f64>,
+    /// Emit `DROP TABLE IF EXISTS` statements before `CREATE TABLE` in generated SQL DDL.
+    pub sql_include_drop_table: Option<bool>,
+    /// Emit `CREATE INDEX` statements for foreign-key columns in generated SQL DDL.
+    pub sql_include_fk_indexes: Option<bool>,
+    /// Emit header comments in generated SQL DDL (default true).
+    pub sql_include_comments: Option<bool>,
+    /// Prefer lower memory footprint over maximum file-level parallelism (for laptops / huge inputs).
+    pub low_memory_mode: Option<bool>,
     pub enable_parallel_processing: Option<bool>,
     pub adaptive_thresholds: Option<bool>,
     #[serde(rename = "acceptApproximateFDs")]
@@ -256,7 +282,7 @@ pub fn analyze_rows(
     if has(ops, "Data Cleaner") {
         ctx.check()?;
         report("PREP", "data-cleaner", 15.0, format!("{table_name}: cleaning data…"));
-        data = data_processor::clean(&data);
+        data_processor::clean_in_place(&mut data);
         a.log
             .push(("SUCCESS", format!("Data cleaned: {} rows remaining", data.len())));
     }
@@ -363,13 +389,25 @@ pub fn analyze_rows(
             format!("{table_name}: mining functional dependencies…"),
         );
         let max_lhs = options.max_lhs_size.filter(|v| *v != 0.0 && !v.is_nan()).unwrap_or(4.0) as usize;
+        let null_semantics = match options.fd_null_semantics.as_deref() {
+            Some("distinct") => crate::fd_miner::NullSemantics::Distinct,
+            _ => crate::fd_miner::NullSemantics::Equal,
+        };
+        let timeout_ms = match options.timeout {
+            Some(v) if v <= 0.0 => None,
+            Some(v) => Some(v),
+            None => Some(30_000.0),
+        };
         let mined = nf::mine_fds_detailed(
             &data,
             max_lhs,
             MineOptions {
                 aborted: Some(ctx.cancelled),
-                time_budget_ms: Some(options.timeout.unwrap_or(30_000.0)),
-                sample_size: Some(options.fd_sample_size.unwrap_or(10_000.0) as usize),
+                time_budget_ms: timeout_ms,
+                max_combinations: options.max_fd_combinations.filter(|&v| v > 0.0).map(|v| v as u64),
+                min_confidence: options.min_fd_confidence.filter(|&v| v > 0.0 && v <= 1.0),
+                null_semantics,
+                sample_size: Some(options.fd_sample_size.unwrap_or(10_000.0).max(0.0) as usize),
                 near_key_ratio: Some(options.near_key_ratio.unwrap_or(0.9)),
                 complete_determinants_only: options.complete_determinants_only.unwrap_or(true),
                 min_rows_for_non_key_determinants: Some(
@@ -473,6 +511,14 @@ pub fn analyze_rows(
         );
         a.cardinality = nf::analyze_cardinalities(&data);
     }
+    let compact_threshold = if options.low_memory_mode.unwrap_or(false) {
+        crate::pipeline::COMPACT_RESULT_CELLS / 4
+    } else {
+        crate::pipeline::COMPACT_RESULT_CELLS
+    };
+    a.compact = data.len() * attributes.len().max(1) > compact_threshold;
+    let release_early = a.compact && !options.keep_intermediate_rows.unwrap_or(false);
+
     if has(ops, "2NF") {
         ctx.check()?;
         report(
@@ -483,6 +529,12 @@ pub fn analyze_rows(
         );
         let preferred = a.key_choice.as_ref().map(|k| k.primary_key.clone());
         a.relations_2nf = nf::apply_2nf_preferring(&data, &a.used_fds, preferred.as_deref());
+        // If 3NF runs next on a large input, release 2NF's full row copies BEFORE 3NF allocates.
+        if release_early && has(ops, "3NF") {
+            for r in &mut a.relations_2nf {
+                r.release_rows();
+            }
+        }
     }
     if has(ops, "3NF") {
         ctx.check()?;
@@ -502,13 +554,19 @@ pub fn analyze_rows(
     if has(ops, "BCNF") {
         ctx.check()?;
         report("NORMAL", "bcnf", 78.0, format!("{table_name}: decomposing to BCNF…"));
-        // The input set is borrowed, not copied (it holds every row of the table).
-        let mut fallback: Vec<Relation> = Vec::new();
-        if a.relations_3nf.is_empty() && a.relations_2nf.is_empty() {
+        let bcnf = if !a.relations_3nf.is_empty() && release_early {
+            // Take ownership of 3NF relations directly so already-BCNF relations clone ZERO rows.
+            let taken = std::mem::take(&mut a.relations_3nf);
+            nf::apply_bcnf_owned(taken, &a.used_fds)
+        } else if !a.relations_3nf.is_empty() {
+            nf::apply_bcnf(&a.relations_3nf, &a.used_fds)
+        } else if !a.relations_2nf.is_empty() {
+            nf::apply_bcnf(&a.relations_2nf, &a.used_fds)
+        } else {
             if a.key_choice.is_none() {
                 run_keys(&mut a, &mut attributes, &mut data);
             }
-            fallback = vec![Relation {
+            let fallback = vec![Relation {
                 name: new_relation_id(),
                 attributes: attributes.clone(),
                 primary_key: a.key_choice.as_ref().map(|k| k.primary_key.clone()).unwrap_or_default(),
@@ -519,18 +577,9 @@ pub fn analyze_rows(
                 },
                 ..Default::default()
             }];
-        }
-        let source: &[Relation] = if !a.relations_3nf.is_empty() {
-            &a.relations_3nf
-        } else if !a.relations_2nf.is_empty() {
-            &a.relations_2nf
-        } else {
-            &fallback
+            nf::apply_bcnf_owned(fallback, &a.used_fds)
         };
-        let bcnf = nf::apply_bcnf(source, &a.used_fds);
-        drop(fallback);
         // Large tables keep the rows once: in the final (3NF slot) set; the BCNF set is a row-less copy.
-        a.compact = data.len() * data.keys().len().max(1) > crate::pipeline::COMPACT_RESULT_CELLS;
         if a.compact {
             a.relations_bcnf = bcnf.iter().map(Relation::shadow).collect();
             a.relations_3nf = bcnf;
@@ -559,7 +608,13 @@ pub fn analyze_rows(
             };
             a.bcnf_is_final = false;
         }
-        let four = crate::mvd::apply_4nf(source, &a.used_fds, table_name);
+        let mvd_max = options
+            .mvd_max_attributes
+            .filter(|&v| v >= 3.0)
+            .map(|v| v as usize)
+            .unwrap_or(crate::mvd::MAX_MVD_ATTRIBUTES);
+        let mvd_budget = options.mvd_timeout_ms.unwrap_or(crate::mvd::DEFAULT_MVD_BUDGET_MS);
+        let four = crate::mvd::apply_4nf_with(source, &a.used_fds, table_name, mvd_max, mvd_budget);
         for m in &four.mvds {
             a.log.push((
                 "INFO",
@@ -606,7 +661,12 @@ pub fn analyze_rows(
             crate::mvd::chase_lossless(&final_rel, &a.used_fds, &a.mvds)
         };
         let attrs: Vec<Vec<String>> = final_rel.iter().map(|r| r.attributes.clone()).collect();
-        let inst = verify_lossless_on_data(&data, &attrs, 250_000);
+        let max_join = options
+            .lossless_verify_max_rows
+            .filter(|&v| v > 0.0)
+            .map(|v| v as usize)
+            .unwrap_or(2_000_000);
+        let inst = verify_lossless_on_data(&data, &attrs, max_join);
         a.lossless_check = json!({
             "isLossless": chase && inst.lossless != Some(false),
             "chaseLossless": chase,

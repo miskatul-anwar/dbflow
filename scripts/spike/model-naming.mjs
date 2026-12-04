@@ -1,4 +1,4 @@
-// Spike for docs/notes/model-naming-spike.md: can a small bundled text-to-text model name a relation?
+// Historical naming spike: can a small bundled text-to-text model name a relation?
 //
 //   node scripts/spike/model-naming.mjs <model-dir-name> <prompt> <dir-of-csvs...>
 //

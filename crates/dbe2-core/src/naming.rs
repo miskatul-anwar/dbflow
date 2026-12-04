@@ -301,6 +301,44 @@ const ID_WORDS: &[&str] = &[
     "id", "ids", "code", "no", "num", "nr", "number", "key", "ref", "pk", "fk",
 ];
 
+/// Glued identifier suffixes commonly seen in enterprise/benchmark schemas (e.g. TPC-H `custkey`, `partkey`).
+const GLUED_ID_SUFFIXES: &[&str] = &["key", "id", "no", "num", "code"];
+
+/// Common database abbreviations expanded to readable singular nouns when standing alone as a stem.
+fn expand_abbrev(w: &str) -> &str {
+    match w {
+        "cust" => "customer",
+        "supp" => "supplier",
+        "prod" => "product",
+        "emp" => "employee",
+        "dept" => "department",
+        "cat" => "category",
+        "mkt" => "market",
+        "qty" => "quantity",
+        "avail" => "available",
+        "acct" => "account",
+        "bal" => "balance",
+        "ord" => "order",
+        "inv" => "invoice",
+        "pkg" => "package",
+        "org" => "organization",
+        "addr" => "address",
+        "desc" => "description",
+        "stat" => "status",
+        "prio" => "priority",
+        "ship" => "shipment",
+        _ => w,
+    }
+}
+
+/// Glued second words commonly fused onto a stem without underscores (e.g. `orderstatus`, `shipmode`, `mktsegment`).
+const COMPOUND_TAILS: &[&str] = &[
+    "priority", "instruct", "discount", "quantity", "category", "location", "extended", "segment", "comment",
+    "address", "balance", "status", "number", "method", "region", "nation", "amount", "margin", "rating", "period",
+    "price", "phone", "email", "state", "count", "total", "level", "class", "group", "stage", "title", "mode", "type",
+    "date", "time", "name", "flag", "cost", "rate", "size", "line", "bal", "qty",
+];
+
 fn words(column: &str) -> Vec<String> {
     let spaced = re!(r"([a-z0-9])([A-Z])").replace_all(column, "$1 $2");
     re!(r"[^A-Za-z0-9]+")
@@ -310,23 +348,131 @@ fn words(column: &str) -> Vec<String> {
         .collect()
 }
 
-/// A name built from a relation's columns without a model: the words of its key columns, with
-/// identifier words (`id`, `code`, `no`, …) removed, title-cased and joined (`region_code` → "Region",
-/// `order_id, line_no` → "Order Line"). Falls back to the other columns when the key gives no words.
+/// Detect a shared short table prefix across columns (e.g. TPC-H `o_`, `l_`, `ps_`, `c_`, `s_`, `p_`).
+fn common_short_prefix(columns: &[String]) -> Option<String> {
+    if columns.is_empty() {
+        return None;
+    }
+    let mut counts: HashMap<String, usize> = HashMap::new();
+    for c in columns {
+        let ws = words(c);
+        if ws.len() >= 2 && ws[0].len() <= 3 && ws[0].chars().all(|ch| ch.is_ascii_alphabetic()) {
+            *counts.entry(ws[0].clone()).or_insert(0) += 1;
+        }
+    }
+    let (prefix, count) = counts.into_iter().max_by_key(|(_, n)| *n)?;
+    // Strip the prefix if it appears on at least 2 columns (or the single column has a 1-2 char alias like `o_orderstatus`).
+    if (columns.len() >= 2 && count * 2 >= columns.len()) || (columns.len() == 1 && prefix.len() <= 2) {
+        Some(prefix)
+    } else {
+        None
+    }
+}
+
+/// Split a fused lowercase token into clean domain words (`orderstatus` -> `["order", "status"]`,
+/// `custkey` -> `["customer"]`, `mktsegment` -> `["market", "segment"]`).
+fn refine_token(tok: &str, strip_id_suffix: bool) -> Vec<String> {
+    let mut base = tok;
+    if strip_id_suffix {
+        for suf in GLUED_ID_SUFFIXES {
+            if base.len() > suf.len() + 2 && base.ends_with(suf) {
+                let stem = &base[..base.len() - suf.len()];
+                // Avoid corrupting ordinary words like "monkey", "valid", "solid", "piano", "barcode"
+                if !matches!(
+                    base,
+                    "monkey"
+                        | "donkey"
+                        | "turkey"
+                        | "valley"
+                        | "valid"
+                        | "solid"
+                        | "fluid"
+                        | "rapid"
+                        | "acid"
+                        | "grid"
+                        | "void"
+                        | "piano"
+                        | "casino"
+                        | "albino"
+                        | "barcode"
+                        | "unicode"
+                        | "decode"
+                        | "encode"
+                ) {
+                    base = stem;
+                    break;
+                }
+            }
+        }
+    }
+    // Check if `base` ends with a well-known compound word tail (`orderstatus` -> `order` + `status`).
+    for tail in COMPOUND_TAILS {
+        if base.len() >= tail.len() + 3 && base.ends_with(tail) {
+            let head = &base[..base.len() - tail.len()];
+            // Do not split real single words like "discount" or "format" or "update".
+            if !matches!(
+                base,
+                "discount"
+                    | "account"
+                    | "country"
+                    | "update"
+                    | "validate"
+                    | "candidate"
+                    | "estimate"
+                    | "platform"
+                    | "format"
+                    | "username"
+                    | "filename"
+                    | "hostname"
+                    | "database"
+                    | "timeline"
+                    | "pipeline"
+                    | "headline"
+                    | "baseline"
+                    | "outline"
+                    | "guideline"
+                    | "forecast"
+                    | "broadcast"
+                    | "metadata"
+                    | "software"
+                    | "hardware"
+                    | "warehouse"
+            ) {
+                let h = expand_abbrev(head);
+                let t = expand_abbrev(tail);
+                return vec![h.to_string(), t.to_string()];
+            }
+        }
+    }
+    vec![expand_abbrev(base).to_string()]
+}
+
+/// A name built from a relation's columns without a model: strips shared table prefixes (e.g. TPC-H `o_`, `ps_`),
+/// drops identifier words (`id`, `code`, `no`, `key`, …), expands common abbreviations and fused compound words,
+/// then title-cases and joins (`region_code` → "Region", `o_orderstatus` → "Order Status", `ps_partkey, ps_suppkey` → "Part Supplier").
 pub fn rule_name(columns: &[String], key: &[String]) -> String {
+    let prefix = common_short_prefix(columns).or_else(|| common_short_prefix(key));
     let collect = |cols: &[String]| -> Vec<String> {
         let mut out: Vec<String> = Vec::new();
         for c in cols {
             let mut ws = words(c);
+            if let Some(ref p) = prefix {
+                if ws.len() >= 2 && &ws[0] == p {
+                    ws.remove(0);
+                }
+            }
             while ws.len() > 1 && ws.last().is_some_and(|w| ID_WORDS.contains(&w.as_str())) {
                 ws.pop();
             }
             if ws.len() == 1 && ID_WORDS.contains(&ws[0].as_str()) {
                 continue;
             }
-            for w in ws {
-                if !out.contains(&w) {
-                    out.push(w);
+            let last_idx = ws.len().saturating_sub(1);
+            for (idx, w) in ws.into_iter().enumerate() {
+                for part in refine_token(&w, idx == last_idx) {
+                    if !part.is_empty() && !ID_WORDS.contains(&part.as_str()) && !out.contains(&part) {
+                        out.push(part);
+                    }
                 }
             }
         }
@@ -425,5 +571,29 @@ mod tests {
         assert_eq!(chosen["t|a,b|a"].text, "Typed");
         let c = &chosen["t|carrier_code,carrier_name|carrier_code"];
         assert_eq!((c.text.as_str(), c.source.as_str()), ("Carrier", "rule"));
+    }
+
+    #[test]
+    fn rule_names_strip_table_prefixes_and_split_compound_columns() {
+        // TPC-H prefixed columns that previously produced "O Orderstatus" or "Ps Partkey Ps Suppkey"
+        assert_eq!(
+            rule_name(&s(&["o_orderstatus", "o_orderpriority"]), &s(&["o_orderstatus"])),
+            "Order Status"
+        );
+        assert_eq!(
+            rule_name(
+                &s(&["ps_partkey", "ps_suppkey", "ps_availqty"]),
+                &s(&["ps_partkey", "ps_suppkey"])
+            ),
+            "Part Supplier"
+        );
+        assert_eq!(
+            rule_name(&s(&["c_custkey", "c_mktsegment"]), &s(&["c_custkey"])),
+            "Customer"
+        );
+        assert_eq!(
+            rule_name(&s(&["l_shipmode", "l_shipinstruct"]), &s(&["l_shipmode"])),
+            "Shipment Mode"
+        );
     }
 }

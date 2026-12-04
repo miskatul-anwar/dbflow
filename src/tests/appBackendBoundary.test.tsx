@@ -180,7 +180,7 @@ describe('the app reaches the engine only through the backend', () => {
         await new Promise(r => setTimeout(r, 30));
       });
     }
-    for (const m of ['erd.chenDot', 'erd.barkerDot', 'erd.crowDot', 'erd.umlDot']) expect(calls).toContain(m);
+    expect(calls).toContain('erd.model');
     // Renaming a relation: the backend computes the signature the name is remembered by.
     await open(/^Normal Forms/);
     await act(async () => {

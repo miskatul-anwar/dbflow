@@ -42,6 +42,11 @@ impl MinedFd {
 /// Whether a set of columns is unique on the full data.
 pub type KeyCheck<'a> = dyn Fn(&[String]) -> bool + Sync + 'a;
 
+/// Evaluate candidate RHS columns for a determinant that happened to be unique in the sample
+/// (but is not a superkey on the full data), returning `(rhs_index, confidence, violations, unique_groups, coverage)`
+/// for every RHS meeting `min_confidence`.
+pub type FullEvalFn<'a> = dyn Fn(&[usize], &[usize], f64) -> Vec<(usize, f64, f64, f64, f64)> + Sync + 'a;
+
 #[derive(Clone, Default)]
 pub struct MineOptions<'a> {
     pub max_lhs_size: Option<usize>,
@@ -53,15 +58,19 @@ pub struct MineOptions<'a> {
     pub min_rows_for_non_key_determinants: Option<usize>,
     pub aborted: Option<&'a dyn Fn() -> bool>,
     pub time_budget_ms: Option<f64>,
+    /// Deterministic cap on candidate LHS->RHS combinations evaluated (avoids wall-clock jitter).
+    pub max_combinations: Option<u64>,
     pub sample_size: Option<usize>,
     pub max_rounds: Option<usize>,
     pub seed: Option<u32>,
     /// Distinct-value ratio of each column on the full data, when `mine` runs on a sample. A column that
     /// looks nearly unique in a sample (e.g. an order id with three lines per order) may not be.
     pub full_distinct_ratio: Option<std::sync::Arc<HashMap<String, f64>>>,
-    /// When `mine` runs on a sample: whether a set of columns is unique on the full data. A set that is
-    /// unique only in the sample yields no dependencies (they would all be refuted by validation).
+    /// When `mine` runs on a sample: whether a set of columns is unique on the full data.
     pub full_key_check: Option<&'a KeyCheck<'a>>,
+    /// When `mine` runs on a sample and a determinant is unique in the sample but not on the full data:
+    /// checks the candidate RHS columns directly against the full encoded data so valid FDs are never missed.
+    pub full_eval: Option<&'a FullEvalFn<'a>>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -294,10 +303,12 @@ pub fn mine(data: &Table, options: &MineOptions) -> MineResult {
     }
     let prune_near = near_key_ratio < 1.0 && rows >= options.near_key_min_rows.unwrap_or(200);
     let min_rows_nonkey = options.min_rows_for_non_key_determinants.unwrap_or(0);
-    let out_of_budget = || {
+    let out_of_budget = |evaluated: u64| {
         options.aborted.map(|f| f()).unwrap_or(false)
+            || options.max_combinations.map(|cap| evaluated >= cap).unwrap_or(false)
             || options
                 .time_budget_ms
+                .filter(|&b| b != 0.0)
                 .map(|b| js::now_ms() - started > b)
                 .unwrap_or(false)
     };
@@ -343,7 +354,7 @@ pub fn mine(data: &Table, options: &MineOptions) -> MineResult {
             .into_iter()
             .map(|c| c.into_iter().map(|i| alive[i]).collect::<Vec<usize>>())
         {
-            if out_of_budget() {
+            if out_of_budget(evaluated) {
                 truncated = true;
                 break 'search;
             }
@@ -389,16 +400,23 @@ pub fn mine(data: &Table, options: &MineOptions) -> MineResult {
                     .unwrap_or(true);
             // A single column's uniqueness is judged on the full data when this is a sample: an id with
             // ten rows per value looks nearly unique in a sample of a million-row table, but is not.
-            let full_ratio = if level == 1 {
-                options
+            // For multi-column determinants on narrow tables (<= 24 cols), defer near-key pruning to
+            // the full-data evaluator so sampled FDs (e.g. UCI `adult`) are never dropped early; on
+            // wide tables (> 24 cols), keep sample near-key pruning to avoid O(C^2) accidental pairs.
+            let on_sample = options.full_distinct_ratio.is_some();
+            let near_key = if level == 1 {
+                let ratio = options
                     .full_distinct_ratio
                     .as_ref()
                     .and_then(|m| m.get(&attributes[combo[0]]))
                     .copied()
+                    .unwrap_or(base_count as f64 / rows as f64);
+                ratio > near_key_ratio
+            } else if on_sample && attributes.len() <= 24 {
+                false
             } else {
-                None
+                (base_count as f64 / rows as f64) > near_key_ratio
             };
-            let near_key = full_ratio.unwrap_or(base_count as f64 / rows as f64) > near_key_ratio;
             if prune_near && !is_superkey && near_key {
                 // A nearly unique single column is not used, and neither are its supersets: on large tables
                 // they are keys by accident (two unrelated measures together).
@@ -408,7 +426,58 @@ pub fn mine(data: &Table, options: &MineOptions) -> MineResult {
                 continue;
             }
             if unique_in_data && !is_superkey {
-                // Unique in this sample only: every dependency from it would be refuted on the full data.
+                // Unique in this sample only, not a superkey on the full table. Some RHS columns may
+                // still be functionally determined on every colliding group of the full table (e.g.
+                // `adult`'s multi-column FDs); verify candidate RHSs directly against the full data.
+                if let Some(full_eval) = options.full_eval {
+                    if !(!is_superkey && rows < min_rows_nonkey) {
+                        let rhs_candidates: Vec<usize> = (0..attributes.len())
+                            .filter(|rhs| {
+                                !combo.contains(rhs)
+                                    && !mined_by_rhs
+                                        .get(rhs)
+                                        .map(|l| {
+                                            l.iter()
+                                                .any(|(c, conf)| *conf == 1.0 && c.iter().all(|a| combo.contains(a)))
+                                        })
+                                        .unwrap_or(false)
+                            })
+                            .collect();
+                        if !rhs_candidates.is_empty() {
+                            evaluated += rhs_candidates.len() as u64;
+                            let names: Vec<String> = combo.iter().map(|&i| attributes[i].clone()).collect();
+                            for (rhs, confidence, violations, unique_groups, coverage) in
+                                full_eval(&combo, &rhs_candidates, min_conf)
+                            {
+                                let holds = confidence >= 1.0;
+                                let existing = mined_by_rhs.get(&rhs);
+                                if !holds
+                                    && existing
+                                        .map(|l| {
+                                            l.iter().any(|(c, conf)| {
+                                                *conf >= confidence && c.iter().all(|a| combo.contains(a))
+                                            })
+                                        })
+                                        .unwrap_or(false)
+                                {
+                                    continue;
+                                }
+                                if holds {
+                                    exact += 1;
+                                }
+                                results.push(MinedFd {
+                                    lhs: names.clone(),
+                                    rhs: attributes[rhs].clone(),
+                                    confidence: if holds { 1.0 } else { confidence },
+                                    coverage,
+                                    violations: if holds { 0.0 } else { violations },
+                                    unique_groups,
+                                });
+                                mined_by_rhs.entry(rhs).or_default().push((combo.clone(), confidence));
+                            }
+                        }
+                    }
+                }
                 continue;
             }
             if !is_superkey && rows < min_rows_nonkey {
@@ -524,6 +593,7 @@ pub struct Validation {
 }
 
 /// Group id of every row for one determinant (rows agreeing on all `cols` share an id).
+/// Uses stack-allocated packed keys for 1–4 columns to avoid per-row heap allocations on million-row tables.
 fn group_ids(cols: &[&Vec<u32>], rows: usize) -> (Vec<u32>, usize) {
     match cols.len() {
         0 => (vec![0; rows], usize::from(rows > 0)),
@@ -536,6 +606,39 @@ fn group_ids(cols: &[&Vec<u32>], rows: usize) -> (Vec<u32>, usize) {
                     *map.entry(c).or_insert(n)
                 })
                 .collect();
+            (ids, map.len())
+        }
+        2 => {
+            let (c0, c1) = (cols[0], cols[1]);
+            let mut map: HashMap<u64, u32> = HashMap::new();
+            let mut ids = Vec::with_capacity(rows);
+            for r in 0..rows {
+                let k = ((c0[r] as u64) << 32) | (c1[r] as u64);
+                let n = map.len() as u32;
+                ids.push(*map.entry(k).or_insert(n));
+            }
+            (ids, map.len())
+        }
+        3 => {
+            let (c0, c1, c2) = (cols[0], cols[1], cols[2]);
+            let mut map: HashMap<[u32; 3], u32> = HashMap::new();
+            let mut ids = Vec::with_capacity(rows);
+            for r in 0..rows {
+                let k = [c0[r], c1[r], c2[r]];
+                let n = map.len() as u32;
+                ids.push(*map.entry(k).or_insert(n));
+            }
+            (ids, map.len())
+        }
+        4 => {
+            let (c0, c1, c2, c3) = (cols[0], cols[1], cols[2], cols[3]);
+            let mut map: HashMap<[u32; 4], u32> = HashMap::new();
+            let mut ids = Vec::with_capacity(rows);
+            for r in 0..rows {
+                let k = [c0[r], c1[r], c2[r], c3[r]];
+                let n = map.len() as u32;
+                ids.push(*map.entry(k).or_insert(n));
+            }
             (ids, map.len())
         }
         _ => {
@@ -559,6 +662,151 @@ fn group_ids(cols: &[&Vec<u32>], rows: usize) -> (Vec<u32>, usize) {
     }
 }
 
+/// Fast uniqueness test on encoded columns using packed stack keys with early exit on first duplicate.
+fn encoded_is_unique(cols: &[&Vec<u32>], rows: usize) -> bool {
+    match cols.len() {
+        0 => rows <= 1,
+        1 => {
+            let mut seen: HashSet<u32> = HashSet::with_capacity(rows);
+            cols[0].iter().all(|&c| seen.insert(c))
+        }
+        2 => {
+            let (c0, c1) = (cols[0], cols[1]);
+            let mut seen: HashSet<u64> = HashSet::with_capacity(rows);
+            (0..rows).all(|r| seen.insert(((c0[r] as u64) << 32) | (c1[r] as u64)))
+        }
+        3 => {
+            let (c0, c1, c2) = (cols[0], cols[1], cols[2]);
+            let mut seen: HashSet<[u32; 3]> = HashSet::with_capacity(rows);
+            (0..rows).all(|r| seen.insert([c0[r], c1[r], c2[r]]))
+        }
+        4 => {
+            let (c0, c1, c2, c3) = (cols[0], cols[1], cols[2], cols[3]);
+            let mut seen: HashSet<[u32; 4]> = HashSet::with_capacity(rows);
+            (0..rows).all(|r| seen.insert([c0[r], c1[r], c2[r], c3[r]]))
+        }
+        _ => {
+            let mut seen: HashSet<Vec<u32>> = HashSet::with_capacity(rows);
+            (0..rows).all(|r| seen.insert(cols.iter().map(|c| c[r]).collect()))
+        }
+    }
+}
+
+/// Validate a batch of FDs sharing pre-encoded column codes, parallelized across distinct determinants.
+fn validate_encoded(by_name: &HashMap<&str, &Vec<u32>>, rows: usize, fds: &[MinedFd]) -> Vec<Validation> {
+    if fds.is_empty() || rows == 0 {
+        return vec![];
+    }
+    // Group FDs by determinant so each unique LHS is grouped once (in parallel across determinants).
+    let mut by_lhs: indexmap::IndexMap<Vec<String>, Vec<usize>> = indexmap::IndexMap::new();
+    for (i, fd) in fds.iter().enumerate() {
+        by_lhs.entry(fd.lhs.clone()).or_default().push(i);
+    }
+    let lhs_jobs: Vec<(Vec<String>, Vec<usize>)> = by_lhs.into_iter().collect();
+    let results_per_lhs: Vec<Vec<(usize, Validation)>> = crate::par_map(&lhs_jobs, |(lhs_names, indices)| {
+        let lhs_cols: Option<Vec<&Vec<u32>>> = lhs_names.iter().map(|a| by_name.get(a.as_str()).copied()).collect();
+        let Some(lhs_cols) = lhs_cols else {
+            return indices
+                .iter()
+                .map(|&idx| {
+                    (
+                        idx,
+                        Validation {
+                            fd: fds[idx].clone(),
+                            witness: vec![],
+                        },
+                    )
+                })
+                .collect();
+        };
+        let (ids, n_groups) = group_ids(&lhs_cols, rows);
+        let g = n_groups as f64;
+        let mut first: Vec<u32> = vec![u32::MAX; n_groups];
+        let mut out = Vec::with_capacity(indices.len());
+        for &idx in indices {
+            let fd = &fds[idx];
+            let Some(&rhs) = by_name.get(fd.rhs.as_str()) else {
+                out.push((
+                    idx,
+                    Validation {
+                        fd: fd.clone(),
+                        witness: vec![],
+                    },
+                ));
+                continue;
+            };
+            first.fill(u32::MAX);
+            let mut conflict: Vec<usize> = vec![];
+            for r in 0..rows {
+                let gid = ids[r] as usize;
+                let p = first[gid];
+                if p == u32::MAX {
+                    first[gid] = r as u32;
+                } else if rhs[p as usize] != rhs[r] && conflict.is_empty() {
+                    conflict = vec![p as usize, r];
+                }
+            }
+            if conflict.is_empty() {
+                out.push((
+                    idx,
+                    Validation {
+                        fd: MinedFd {
+                            confidence: 1.0,
+                            violations: 0.0,
+                            unique_groups: g,
+                            coverage: g / rows as f64,
+                            ..fd.clone()
+                        },
+                        witness: vec![],
+                    },
+                ));
+                continue;
+            }
+            let mut counts: HashMap<(u32, u32), usize> = HashMap::new();
+            for r in 0..rows {
+                *counts.entry((ids[r], rhs[r])).or_insert(0) += 1;
+            }
+            let mut total = vec![0usize; n_groups];
+            let mut max = vec![0usize; n_groups];
+            for (&(gid, _), &n) in &counts {
+                total[gid as usize] += n;
+                max[gid as usize] = max[gid as usize].max(n);
+            }
+            let violations: usize = (0..n_groups).map(|i| total[i] - max[i]).sum();
+            out.push((
+                idx,
+                Validation {
+                    fd: MinedFd {
+                        confidence: 1.0 - violations as f64 / rows as f64,
+                        violations: violations as f64,
+                        unique_groups: g,
+                        coverage: g / rows as f64,
+                        ..fd.clone()
+                    },
+                    witness: conflict,
+                },
+            ));
+        }
+        out
+    });
+    let mut ordered: Vec<Option<Validation>> = (0..fds.len()).map(|_| None).collect();
+    for batch in results_per_lhs {
+        for (idx, val) in batch {
+            ordered[idx] = Some(val);
+        }
+    }
+    ordered
+        .into_iter()
+        .enumerate()
+        .map(|(i, v)| {
+            v.unwrap_or_else(|| Validation {
+                fd: fds[i].clone(),
+                witness: vec![],
+            })
+        })
+        .collect()
+}
+
 /// Check dependencies against every row.
 pub fn validate(data: &Table, fds: &[MinedFd], ns: NullSemantics) -> Vec<Validation> {
     if fds.is_empty() || data.is_empty() {
@@ -576,75 +824,14 @@ pub fn validate(data: &Table, fds: &[MinedFd], ns: NullSemantics) -> Vec<Validat
         .map(|s| s.as_str())
         .zip(enc.iter().map(|(c, _)| c))
         .collect();
-    let rows = data.len();
-    // Many dependencies share a determinant: group the rows once per determinant.
-    let mut groups: HashMap<Vec<String>, (Vec<u32>, usize)> = HashMap::new();
-    fds.iter()
-        .map(|fd| {
-            let rhs = by_name.get(fd.rhs.as_str());
-            let lhs: Option<Vec<&Vec<u32>>> = fd.lhs.iter().map(|a| by_name.get(a.as_str()).copied()).collect();
-            let (Some(rhs), Some(lhs)) = (rhs, lhs) else {
-                return Validation {
-                    fd: fd.clone(),
-                    witness: vec![],
-                };
-            };
-            let (ids, n_groups) = groups.entry(fd.lhs.clone()).or_insert_with(|| group_ids(&lhs, rows));
-            // Fast pass: first row and RHS code per group; remember the first conflicting pair.
-            let mut first: Vec<u32> = vec![u32::MAX; *n_groups];
-            let mut conflict: Vec<usize> = vec![];
-            for r in 0..rows {
-                let g = ids[r] as usize;
-                let p = first[g];
-                if p == u32::MAX {
-                    first[g] = r as u32;
-                } else if rhs[p as usize] != rhs[r] && conflict.is_empty() {
-                    conflict = vec![p as usize, r];
-                }
-            }
-            let g = *n_groups as f64;
-            if conflict.is_empty() {
-                return Validation {
-                    fd: MinedFd {
-                        confidence: 1.0,
-                        violations: 0.0,
-                        unique_groups: g,
-                        coverage: g / rows as f64,
-                        ..fd.clone()
-                    },
-                    witness: vec![],
-                };
-            }
-            // Slow pass: rows outside the majority RHS value of each group.
-            let mut counts: HashMap<(u32, u32), usize> = HashMap::new();
-            for r in 0..rows {
-                *counts.entry((ids[r], rhs[r])).or_insert(0) += 1;
-            }
-            let mut total = vec![0usize; *n_groups];
-            let mut max = vec![0usize; *n_groups];
-            for (&(gid, _), &n) in &counts {
-                total[gid as usize] += n;
-                max[gid as usize] = max[gid as usize].max(n);
-            }
-            let violations: usize = (0..*n_groups).map(|i| total[i] - max[i]).sum();
-            Validation {
-                fd: MinedFd {
-                    confidence: 1.0 - violations as f64 / rows as f64,
-                    violations: violations as f64,
-                    unique_groups: g,
-                    coverage: g / rows as f64,
-                    ..fd.clone()
-                },
-                witness: conflict,
-            }
-        })
-        .collect()
+    validate_encoded(&by_name, data.len(), fds)
 }
 
 /// Mine on a reservoir sample, then validate every reported dependency on all rows.
+/// Pass `sample_size: Some(0)` to mine directly on all rows without sampling.
 pub fn mine_sampled(data: &Table, options: &MineOptions) -> MineResult {
     let sample_size = options.sample_size.unwrap_or(10_000);
-    if data.len() <= sample_size {
+    if sample_size == 0 || data.len() <= sample_size {
         return mine(data, options);
     }
     let started = js::now_ms();
@@ -657,38 +844,137 @@ pub fn mine_sampled(data: &Table, options: &MineOptions) -> MineResult {
     let (mut rows_added, mut refuted, mut rounds) = (0usize, 0usize, 0usize);
     let mut result = MineResult::default();
     let mut totals = CacheStats::default();
-    // Column codes on the full data: distinct ratios, and uniqueness checks for keys found in the sample.
+    // Encode every column on the full data ONCE: shared by distinct ratios, superkey checks,
+    // sample-unique exact evaluation, and multi-round validation (never re-encoded).
     let full_attrs = data.keys();
+    let full_rows = data.len();
     let full_codes = encode_columns(data, &full_attrs, options.null_semantics);
     let full_ratio: HashMap<String, f64> = full_attrs
         .iter()
         .zip(&full_codes)
-        .map(|(a, (_, distinct))| (a.clone(), *distinct as f64 / data.len() as f64))
+        .map(|(a, (_, distinct))| (a.clone(), *distinct as f64 / full_rows as f64))
         .collect();
     let column_of: HashMap<&str, usize> = full_attrs.iter().enumerate().map(|(i, a)| (a.as_str(), i)).collect();
+    let by_name: HashMap<&str, &Vec<u32>> = full_attrs
+        .iter()
+        .map(|s| s.as_str())
+        .zip(full_codes.iter().map(|(c, _)| c))
+        .collect();
     let checked: std::sync::Mutex<HashMap<Vec<String>, bool>> = Default::default();
     let full_key = |cols: &[String]| -> bool {
         if let Some(&known) = checked.lock().ok().and_then(|m| m.get(cols).copied()).as_ref() {
             return known;
         }
-        let idx: Vec<usize> = cols.iter().filter_map(|c| column_of.get(c.as_str()).copied()).collect();
-        let unique = idx.len() == cols.len() && {
-            let mut seen: HashSet<Vec<u32>> = HashSet::with_capacity(data.len());
-            (0..data.len()).all(|r| seen.insert(idx.iter().map(|&c| full_codes[c].0[r]).collect()))
-        };
+        let col_refs: Vec<&Vec<u32>> = cols
+            .iter()
+            .filter_map(|c| column_of.get(c.as_str()).map(|&i| &full_codes[i].0))
+            .collect();
+        let unique = col_refs.len() == cols.len() && encoded_is_unique(&col_refs, full_rows);
         if let Ok(mut m) = checked.lock() {
             m.insert(cols.to_vec(), unique);
         }
         unique
     };
+    // Exact full-data evaluator for determinants that happen to be unique in the sample
+    // (not a superkey on the full table): builds non-singleton colliding groups once (shared via Arc)
+    // and checks all candidate RHS columns on those colliding groups only.
+    type CollidingGroups = std::sync::Arc<(usize, Vec<Vec<u32>>)>;
+    let near_key_ratio_full = options.near_key_ratio.unwrap_or(1.0);
+    let prune_near_full = near_key_ratio_full < 1.0 && full_rows >= options.near_key_min_rows.unwrap_or(200);
+    let full_eval_cache: std::sync::Mutex<HashMap<Vec<usize>, CollidingGroups>> = Default::default();
+    let full_eval = |lhs_idx: &[usize], rhs_candidates: &[usize], min_c: f64| -> Vec<(usize, f64, f64, f64, f64)> {
+        let cached = full_eval_cache.lock().ok().and_then(|m| m.get(lhs_idx).cloned());
+        let entry = match cached {
+            Some(c) => c,
+            None => {
+                let col_refs: Vec<&Vec<u32>> = lhs_idx.iter().map(|&i| &full_codes[i].0).collect();
+                let (ids, ng) = group_ids(&col_refs, full_rows);
+                let groups = if prune_near_full && (ng as f64 / full_rows as f64) > near_key_ratio_full {
+                    Vec::new()
+                } else {
+                    let mut counts = vec![0u32; ng];
+                    for &gid in &ids {
+                        counts[gid as usize] += 1;
+                    }
+                    let mut group_slot = vec![u32::MAX; ng];
+                    let mut groups: Vec<Vec<u32>> = Vec::new();
+                    for (gid, &cnt) in counts.iter().enumerate() {
+                        if cnt >= 2 {
+                            group_slot[gid] = groups.len() as u32;
+                            groups.push(Vec::with_capacity(cnt as usize));
+                        }
+                    }
+                    for (r, &gid) in ids.iter().enumerate() {
+                        let slot = group_slot[gid as usize];
+                        if slot != u32::MAX {
+                            groups[slot as usize].push(r as u32);
+                        }
+                    }
+                    groups
+                };
+                let entry = std::sync::Arc::new((ng, groups));
+                if let Ok(mut m) = full_eval_cache.lock() {
+                    if m.len() < 4096 {
+                        m.insert(lhs_idx.to_vec(), std::sync::Arc::clone(&entry));
+                    }
+                }
+                entry
+            }
+        };
+        let (n_groups, ref colliding_groups) = *entry;
+        let unique_groups = n_groups as f64;
+        let coverage = unique_groups / full_rows as f64;
+        if prune_near_full && coverage > near_key_ratio_full {
+            return Vec::new();
+        }
+        let mut out = Vec::new();
+        for &rhs in rhs_candidates {
+            let rhs_codes = &full_codes[rhs].0;
+            let mut violations = 0usize;
+            let mut exact = true;
+            for grp in colliding_groups {
+                let first_val = rhs_codes[grp[0] as usize];
+                if grp.iter().skip(1).all(|&r| rhs_codes[r as usize] == first_val) {
+                    continue;
+                }
+                exact = false;
+                if min_c >= 1.0 {
+                    break;
+                }
+                let mut freq: HashMap<u32, usize> = HashMap::new();
+                let mut best = 0usize;
+                for &r in grp {
+                    let c = freq.entry(rhs_codes[r as usize]).or_insert(0);
+                    *c += 1;
+                    best = best.max(*c);
+                }
+                violations += grp.len() - best;
+            }
+            if exact {
+                out.push((rhs, 1.0, 0.0, unique_groups, coverage));
+            } else if min_c < 1.0 {
+                let conf = 1.0 - violations as f64 / full_rows as f64;
+                if conf >= min_c {
+                    out.push((rhs, conf, violations as f64, unique_groups, coverage));
+                }
+            }
+        }
+        out
+    };
     let options = &MineOptions {
         full_distinct_ratio: Some(std::sync::Arc::new(full_ratio)),
         full_key_check: Some(&full_key),
+        full_eval: Some(&full_eval),
         ..options.clone()
     };
     let mut validated: Vec<Validation> = vec![];
     // One time budget for all rounds (each round used to start a fresh one).
-    let budget_left = || options.time_budget_ms.map(|b| b - (js::now_ms() - started));
+    let budget_left = || {
+        options
+            .time_budget_ms
+            .filter(|&b| b > 0.0)
+            .map(|b| b - (js::now_ms() - started))
+    };
     while rounds < max_rounds {
         if budget_left().is_some_and(|left| left <= 0.0) {
             result.truncated = true;
@@ -706,7 +992,7 @@ pub fn mine_sampled(data: &Table, options: &MineOptions) -> MineResult {
             totals.hits += c.hits;
             totals.misses += c.misses;
         }
-        validated = validate(data, &result.fds, options.null_semantics);
+        validated = validate_encoded(&by_name, full_rows, &result.fds);
         let failed: Vec<&Validation> = result
             .fds
             .iter()
@@ -749,7 +1035,7 @@ pub fn mine_sampled(data: &Table, options: &MineOptions) -> MineResult {
         partition_cache: Some(totals),
         sampling: Some(SamplingInfo {
             sampled: true,
-            total_rows: data.len(),
+            total_rows: full_rows,
             sample_size: chosen.len(),
             rounds,
             rows_added,
@@ -788,5 +1074,82 @@ mod tests {
         // First value of mulberry32(42) in JavaScript: 0.6011037519201636
         let mut r = mulberry32(42);
         assert!((r() - 0.6011037519201636).abs() < 1e-15);
+    }
+
+    #[test]
+    fn sampled_mining_recovers_sample_unique_non_key_fds() {
+        // Adult-like scenario: (a, b) is unique in the 100-row sample, has duplicates on all 500 rows
+        // (so NOT a superkey), yet (a, b) -> c holds 100% on all 500 rows while (a, b) -> d fails.
+        let mut t = Table::with_columns(&["a", "b", "c", "d"]);
+        for r in 0..500usize {
+            // Every row 0..490 has a distinct (a, b); rows 490..500 duplicate rows 0..10 on (a, b, c)
+            // with different d so (a, b) is NOT a superkey, yet (a, b) -> c holds strictly.
+            let base = if r >= 490 { r - 490 } else { r };
+            let a = format!("A{}", base / 25);
+            let b = format!("B{}", base % 25);
+            let c = format!("C{}", (base * 7) % 13);
+            let d = format!("D{r}");
+            t.push_row(vec![Cell::str(a), Cell::str(b), Cell::str(c), Cell::str(d)]);
+        }
+        let full = mine(
+            &t,
+            &MineOptions {
+                max_lhs_size: Some(2),
+                min_confidence: Some(1.0),
+                ..Default::default()
+            },
+        );
+        let sampled = mine_sampled(
+            &t,
+            &MineOptions {
+                max_lhs_size: Some(2),
+                min_confidence: Some(1.0),
+                sample_size: Some(100),
+                ..Default::default()
+            },
+        );
+        assert!(
+            full.fds
+                .iter()
+                .any(|f| f.lhs == vec!["a", "b"] && f.rhs == "c" && f.confidence == 1.0),
+            "full miner must find (a, b) -> c"
+        );
+        assert!(
+            sampled
+                .fds
+                .iter()
+                .any(|f| f.lhs == vec!["a", "b"] && f.rhs == "c" && f.confidence == 1.0),
+            "sampled miner must not miss (a, b) -> c when (a, b) is unique in sample but not full data"
+        );
+        assert!(
+            !sampled
+                .fds
+                .iter()
+                .any(|f| f.lhs == vec!["a", "b"] && f.rhs == "d" && f.confidence == 1.0),
+            "sampled miner must reject refuted (a, b) -> d"
+        );
+    }
+
+    #[test]
+    fn deterministic_combination_budget_gives_identical_results() {
+        let mut t = Table::with_columns(&["k", "a", "b", "c", "d"]);
+        for r in 0..300usize {
+            t.push_row(vec![
+                Cell::str(format!("{r}")),
+                Cell::str(format!("{}", r % 10)),
+                Cell::str(format!("{}", r % 10)),
+                Cell::str(format!("{}", r % 7)),
+                Cell::str(format!("{}", r % 5)),
+            ]);
+        }
+        let opts = MineOptions {
+            max_lhs_size: Some(3),
+            max_combinations: Some(15),
+            ..Default::default()
+        };
+        let r1 = mine(&t, &opts);
+        let r2 = mine(&t, &opts);
+        assert_eq!(r1.fds, r2.fds);
+        assert!(r1.truncated);
     }
 }

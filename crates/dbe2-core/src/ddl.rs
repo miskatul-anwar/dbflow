@@ -206,10 +206,26 @@ pub fn generate_table_ddl(r: &DecomposedRelation, dialect: Dialect) -> String {
     sql
 }
 
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct DdlOptions {
+    pub include_drop_table: bool,
+    pub include_fk_indexes: bool,
+    pub include_comments: Option<bool>,
+}
+
 pub fn generate_ddl(relations: &[DecomposedRelation], dialect: Dialect) -> String {
-    let mut out = String::from("-- DBE₂ Relational Schema DDL\n");
-    out += &format!("-- Dialect: {}\n", dialect.name().to_uppercase());
-    out += &format!("-- Generated: {}\n\n", js::iso_now());
+    generate_ddl_with_options(relations, dialect, &DdlOptions::default())
+}
+
+pub fn generate_ddl_with_options(relations: &[DecomposedRelation], dialect: Dialect, options: &DdlOptions) -> String {
+    let comments = options.include_comments.unwrap_or(true);
+    let mut out = String::new();
+    if comments {
+        out += "-- DBE₂ Relational Schema DDL\n";
+        out += &format!("-- Dialect: {}\n", dialect.name().to_uppercase());
+        out += &format!("-- Generated: {}\n\n", js::iso_now());
+    }
     out += match dialect {
         Dialect::Mysql => {
             "SET FOREIGN_KEY_CHECKS = 0;\nSET UNIQUE_CHECKS = 0;\nSET AUTOCOMMIT = 0;\nSTART TRANSACTION;\n\n"
@@ -218,8 +234,48 @@ pub fn generate_ddl(relations: &[DecomposedRelation], dialect: Dialect) -> Strin
         Dialect::Sqlite => "PRAGMA foreign_keys = OFF;\nBEGIN TRANSACTION;\n\n",
         Dialect::Ansi => "",
     };
+    if options.include_drop_table {
+        // Drop children before parents so FK constraints do not block resets.
+        for r in relations.iter().rev() {
+            let table = quote_identifier(&r.name, dialect);
+            if dialect == Dialect::Postgresql {
+                out += &format!("DROP TABLE IF EXISTS {table} CASCADE;\n");
+            } else {
+                out += &format!("DROP TABLE IF EXISTS {table};\n");
+            }
+        }
+        if !relations.is_empty() {
+            out += "\n";
+        }
+    }
     for r in relations {
         out += &generate_table_ddl(r, dialect);
+    }
+    if options.include_fk_indexes {
+        let mut emitted = false;
+        for r in relations {
+            for fk in &r.foreign_keys {
+                if fk.attributes.is_empty() {
+                    continue;
+                }
+                // Skip indexes that duplicate the primary key prefix.
+                if r.primary_key.starts_with(&fk.attributes) {
+                    continue;
+                }
+                let idx_name = js::substring16(&format!("idx_{}_{}", r.name, fk.attributes.join("_")), 64);
+                let cols: Vec<String> = fk.attributes.iter().map(|a| quote_identifier(a, dialect)).collect();
+                out += &format!(
+                    "CREATE INDEX {} ON {} ({});\n",
+                    quote_identifier(&idx_name, dialect),
+                    quote_identifier(&r.name, dialect),
+                    cols.join(", ")
+                );
+                emitted = true;
+            }
+        }
+        if emitted {
+            out += "\n";
+        }
     }
     out += match dialect {
         Dialect::Mysql => "COMMIT;\nSET FOREIGN_KEY_CHECKS = 1;\nSET UNIQUE_CHECKS = 1;\nSET AUTOCOMMIT = 1;\n",

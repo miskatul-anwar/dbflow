@@ -478,30 +478,41 @@ pub fn export_normalized_data_with(schema: &BuiltSchema, dialect: Dialect, with_
             .map(|a| rel.column_sources.get(a).cloned().unwrap_or_else(|| a.clone()))
             .collect();
         let idx: Vec<Option<usize>> = originals.iter().map(|o| source.rows.col(o)).collect();
-        let mut seen: HashSet<String> = HashSet::new();
-        let mut rows: Vec<Vec<&Cell>> = Vec::new();
-        let mut key = String::new();
+        // Hash-bucket row-index deduplication: avoids allocating a giant String key per row on 99-col tables.
+        let mut buckets: HashMap<u64, Vec<usize>> = HashMap::with_capacity(source.rows.len().min(65_536));
+        let mut row_indices: Vec<usize> = Vec::with_capacity(source.rows.len());
         for r in 0..source.rows.len() {
-            let vals: Vec<&Cell> = idx.iter().map(|&c| source.rows.get_idx(r, c)).collect();
-            key.clear();
-            for v in &vals {
-                dedup_key(v, &mut key);
+            let mut h = 0xcbf2_9ce4_8422_2325u64;
+            for &c in &idx {
+                cell_dedup_hash(source.rows.get_idx(r, c), &mut h);
             }
-            if !seen.contains(key.as_str()) {
-                seen.insert(key.clone());
-                rows.push(vals);
+            let bucket = buckets.entry(h).or_default();
+            let dup = bucket.iter().any(|&prev| {
+                idx.iter()
+                    .all(|&c| cell_dedup_eq(source.rows.get_idx(prev, c), source.rows.get_idx(r, c)))
+            });
+            if !dup {
+                bucket.push(r);
+                row_indices.push(r);
             }
         }
+        drop(buckets);
         let header = rel
             .attributes
             .iter()
             .map(|a| csv_cell(&Cell::str(a.clone())))
             .collect::<Vec<_>>()
             .join(",");
-        let mut content = header;
+        let mut content = String::with_capacity(header.len() + 1 + row_indices.len() * rel.attributes.len() * 8);
+        content.push_str(&header);
         content.push('\n');
-        for r in &rows {
-            content.push_str(&r.iter().map(|c| csv_cell(c)).collect::<Vec<_>>().join(","));
+        for &r in &row_indices {
+            for (ci, &c) in idx.iter().enumerate() {
+                if ci > 0 {
+                    content.push(',');
+                }
+                content.push_str(&csv_cell(source.rows.get_idx(r, c)));
+            }
             content.push('\n');
         }
         let file = ExportedFile {
@@ -510,7 +521,7 @@ pub fn export_normalized_data_with(schema: &BuiltSchema, dialect: Dialect, with_
             content,
         };
         let mut inserts = Vec::new();
-        if with_inserts && !rows.is_empty() {
+        if with_inserts && !row_indices.is_empty() {
             let table = quote_identifier(&rel.name, dialect);
             let cols = rel
                 .attributes
@@ -521,16 +532,16 @@ pub fn export_normalized_data_with(schema: &BuiltSchema, dialect: Dialect, with_
             inserts.push(format!(
                 "-- {}: {} row{}",
                 rel.name,
-                rows.len(),
-                if rows.len() == 1 { "" } else { "s" }
+                row_indices.len(),
+                if row_indices.len() == 1 { "" } else { "s" }
             ));
-            for row in &rows {
-                let values: Vec<String> = row
+            for &r in &row_indices {
+                let values: Vec<String> = idx
                     .iter()
                     .enumerate()
-                    .map(|(i, v)| {
+                    .map(|(i, &c)| {
                         sql_literal(
-                            v,
+                            source.rows.get_idx(r, c),
                             rel.column_types
                                 .get(&rel.attributes[i])
                                 .map(|s| s.as_str())
@@ -570,30 +581,45 @@ pub fn export_normalized_data_with(schema: &BuiltSchema, dialect: Dialect, with_
     files
 }
 
-/// Appends a key for one cell: equal keys exactly when the cells' JSON values are equal.
-fn dedup_key(c: &Cell, out: &mut String) {
+/// Hashes one cell identically to its JSON value (avoids heap allocations during CSV deduplication).
+fn cell_dedup_hash(c: &Cell, h: &mut u64) {
+    let mix = |h: &mut u64, b: u8| {
+        *h = (*h ^ b as u64).wrapping_mul(0x0000_0100_0000_01b3);
+    };
+    let mix_bytes = |h: &mut u64, bytes: &[u8]| {
+        for &b in bytes {
+            *h = (*h ^ b as u64).wrapping_mul(0x0000_0100_0000_01b3);
+        }
+    };
     match c {
-        Cell::Absent | Cell::Null => out.push('n'),
-        Cell::Bool(b) => out.push(if *b { 't' } else { 'f' }),
+        Cell::Absent | Cell::Null => mix(h, b'n'),
+        Cell::Bool(b) => mix(h, if *b { b't' } else { b'f' }),
         Cell::Num(n) => {
-            out.push('#');
-            out.push_str(&crate::table::num_json(*n).to_string());
+            mix(h, b'#');
+            mix_bytes(h, crate::table::num_json(*n).to_string().as_bytes());
         }
         Cell::Str(s) => {
-            out.push('s');
-            out.push_str(&s.len().to_string());
-            out.push(':');
-            out.push_str(s);
+            mix(h, b's');
+            mix_bytes(h, s.as_bytes());
         }
         Cell::Json(v) => {
-            out.push('j');
-            let j = v.to_string();
-            out.push_str(&j.len().to_string());
-            out.push(':');
-            out.push_str(&j);
+            mix(h, b'j');
+            mix_bytes(h, v.to_string().as_bytes());
         }
     }
-    out.push('\u{1f}');
+    mix(h, 0x1f);
+}
+
+/// True iff two cells serialize to identical JSON values.
+fn cell_dedup_eq(a: &Cell, b: &Cell) -> bool {
+    match (a, b) {
+        (Cell::Absent | Cell::Null, Cell::Absent | Cell::Null) => true,
+        (Cell::Bool(x), Cell::Bool(y)) => x == y,
+        (Cell::Str(x), Cell::Str(y)) => x.as_str() == y.as_str(),
+        (Cell::Num(x), Cell::Num(y)) => crate::table::num_json(*x) == crate::table::num_json(*y),
+        (Cell::Json(x), Cell::Json(y)) => x == y,
+        _ => false,
+    }
 }
 
 pub fn orphan_checks(relations: &[DecomposedRelation], dialect: Dialect) -> String {

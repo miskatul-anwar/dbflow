@@ -6,6 +6,50 @@ use crate::table::{Cell, Table};
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 
+/// Remove empty rows and clean every value in place when the table has a uniform column layout
+/// (avoiding a full duplicate table allocation on multi-million-row inputs), falling back to [`clean`]
+/// for heterogeneous JSON rows.
+pub fn clean_in_place(data: &mut Table) {
+    if data.is_empty() {
+        return;
+    }
+    let all_cols: Vec<String> = data.columns_raw().to_vec();
+    let ordered: Vec<usize> = crate::table::js_key_order(&all_cols);
+    let trimmed: Vec<String> = all_cols.iter().map(|c| js::trim(c).to_string()).collect();
+    // Fast in-place path: every column name is already trimmed, non-empty, unique, in JS key order,
+    // and every row has the full width without Absent cells.
+    let unique_trimmed: std::collections::HashSet<&str> = trimmed.iter().map(|s| s.as_str()).collect();
+    let uniform_headers = ordered.iter().enumerate().all(|(i, &c)| i == c)
+        && trimmed.iter().zip(&all_cols).all(|(t, a)| !t.is_empty() && t == a)
+        && unique_trimmed.len() == all_cols.len();
+    let uniform_rows = uniform_headers
+        && data
+            .rows
+            .iter()
+            .all(|row| row.len() == all_cols.len() && row.iter().all(|c| !matches!(c, Cell::Absent)));
+    if !uniform_rows {
+        let cleaned = clean(data);
+        *data = cleaned;
+        return;
+    }
+    data.rows.retain_mut(|row| {
+        let mut any_non_empty = false;
+        for cell in row.iter_mut() {
+            let cleaned = clean_value(cell);
+            let unchanged = matches!(cell, Cell::Str(s) if s.as_str() == cleaned.as_str());
+            if !unchanged {
+                *cell = Cell::str(cleaned);
+            }
+            if let Cell::Str(s) = cell {
+                if !s.is_empty() {
+                    any_non_empty = true;
+                }
+            }
+        }
+        any_non_empty
+    });
+}
+
 /// Remove empty rows and clean every value (`DataProcessor.clean`).
 pub fn clean(data: &Table) -> Table {
     let mut out = Table::new();

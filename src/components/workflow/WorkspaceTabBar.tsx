@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Loader2, Pencil, Plus, X } from 'lucide-react';
+import { Loader2, Pencil, Plus, Settings, X } from 'lucide-react';
+import { IconButton } from '@/components/ui/button';
 import { MAX_TABS, type TabStatus, type WorkspaceTab } from '../../hooks/useWorkspaceTabs';
 import { ThemeToggle } from '../../theme/ThemeToggle';
 import { activeSurface, inactiveSurface, isHexColor, TAB_COLOR_PRESETS } from '../../utils/tabColors';
@@ -18,13 +19,27 @@ interface Props {
   onRename: (id: string, title: string) => void;
   /** Set a tab's colour (`#rrggbb`) or clear it with null. */
   onColor: (id: string, color: string | null) => void;
+  /** Workspace-agnostic Settings page toggle in the top-left corner. */
+  onOpenSettings?: () => void;
+  settingsOpen?: boolean;
 }
 
 /**
  * Browser-style tab strip: click to switch; rename with the pencil, double-click, F2 or the right-click menu; colour with the dot; middle-click or × to close.
  * Confirming the loss of work is the caller's job (`onClose`).
  */
-export function WorkspaceTabBar({ tabs, activeId, status, onSelect, onAdd, onClose, onRename, onColor }: Props) {
+export function WorkspaceTabBar({
+  tabs,
+  activeId,
+  status,
+  onSelect,
+  onAdd,
+  onClose,
+  onRename,
+  onColor,
+  onOpenSettings,
+  settingsOpen = false,
+}: Props) {
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
@@ -81,6 +96,19 @@ export function WorkspaceTabBar({ tabs, activeId, status, onSelect, onAdd, onClo
   return (
     // In the macOS app the title bar is overlaid on this strip: its empty space moves the window.
     <nav className="nf-tabbar" aria-label="Workspaces" {...dragRegion}>
+      {onOpenSettings && (
+        <div className="nf-tabbar-start">
+          <IconButton
+            label="Settings"
+            title="Settings (Ctrl/Cmd+,)"
+            icon={<Settings />}
+            variant={settingsOpen ? 'primary' : 'ghost'}
+            size="icon-sm"
+            aria-pressed={settingsOpen}
+            onClick={onOpenSettings}
+          />
+        </div>
+      )}
       {tabs.map(tab => {
         const active = tab.id === activeId;
         const running = status[tab.id]?.running;

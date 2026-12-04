@@ -3,64 +3,153 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#f7f9f8" />
+    <meta name="theme-color" content="#fafafa" />
     <meta name="description" content="Download DBE₂ for Windows, macOS, Linux or Android." />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; connect-src https://api.github.com; base-uri 'none'; form-action 'none'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; font-src 'self'; style-src 'self'; script-src 'self'; connect-src https://api.github.com; base-uri 'none'; form-action 'none'" />
     <title>Download DBE₂</title>
     <link rel="icon" href="assets/favicon.png" type="image/png" />
+    <script src="theme.js"></script>
     <link rel="stylesheet" href="style.css" />
     <script type="module" src="app.js"></script>
   </head>
   <body>
-    <main class="page">
-      <header class="intro">
-        <img src="assets/icon.webp" width="56" height="56" alt="" />
-        <h1>DBE<sub>2</sub></h1>
-        <p>Turns CSV and spreadsheet files into database schemas. Free and open source; your files stay on your device.</p>
+    <div class="bg-canvas" aria-hidden="true">
+      <div class="bg-aurora"></div>
+      <div class="bg-dots"></div>
+    </div>
+
+    <div class="shell">
+      <header class="topbar">
+        <a class="brand" href="#top" aria-label="DBE₂ home">
+          <img src="assets/icon.webp" width="26" height="26" alt="" />
+          <span class="brand-name">DBE<sub>2</sub></span>
+        </a>
+        <nav class="topbar-actions" aria-label="Primary">
+          <a class="topbar-link" href="https://github.com/monks-lab/dbe2">Source</a>
+          <a class="topbar-link" href="https://github.com/monks-lab/dbe2/releases">Releases</a>
+          <button
+            id="theme-toggle"
+            class="theme-toggle"
+            type="button"
+            aria-pressed="false"
+            aria-label="Switch to dark mode"
+            title="Switch to dark mode"
+          >
+            <svg class="icon-moon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+            </svg>
+            <svg class="icon-sun" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 2v2" /><path d="M12 20v2" />
+              <path d="m4.93 4.93 1.41 1.41" /><path d="m17.66 17.66 1.41 1.41" />
+              <path d="M2 12h2" /><path d="M20 12h2" />
+              <path d="m6.34 17.66-1.41 1.41" /><path d="m19.07 4.93-1.41 1.41" />
+            </svg>
+            <span class="theme-toggle-label">Dark</span>
+          </button>
+        </nav>
       </header>
 
-      <section class="release-panel" id="downloads" aria-labelledby="release-version" aria-live="polite">
-        <div class="release-header">
-          <h2 id="release-version">Latest version</h2>
-          <p><span id="release-status">Checking GitHub Releases</span><span id="release-date">One moment…</span></p>
-        </div>
-        <p id="loading-state" class="loading-state" role="status">Looking up available installers…</p>
-        <div id="release-content" hidden>
-          <div class="system-tabs" id="system-tabs" role="group" aria-label="Choose operating system"></div>
-          <div id="installer-list"></div>
-        </div>
-        <noscript><p class="loading-state">JavaScript is needed to list installers here. Use the GitHub release link below.</p></noscript>
-        <div class="release-footer">
-          <a id="release-link" href="https://github.com/monks-lab/dbe2/releases/latest">Release on GitHub</a>
-          <button id="refresh-release" type="button" aria-label="Refresh release information">Refresh</button>
-        </div>
-      </section>
+      <main class="page" id="top">
+        <div class="workbench">
+          <div class="hero-col">
+            <section class="intro" aria-labelledby="app-title">
+              <div class="icon-pedestal">
+                <img src="assets/icon.webp" width="60" height="60" alt="" />
+              </div>
+              <h1 id="app-title">DBE<sub>2</sub></h1>
+              <p class="lead">Turns CSV and spreadsheet files into normalized database schemas. Free and open source; your files stay on your device.</p>
 
-      <section class="install-help" id="install" aria-labelledby="install-title">
-        <h2 id="install-title">Installing on <span id="install-system">Windows</span></h2>
-        <p data-install="windows">Run the EXE installer (the MSI is for managed installs). If SmartScreen warns that the installer is not signed, choose <strong>More info</strong>, then <strong>Run anyway</strong>.</p>
-        <p data-install="macos" hidden>Open the DMG and drag DBE<sub>2</sub> into Applications: Apple Silicon for an M1 or newer Mac, Intel for older ones. The app is not notarized: the first time, right-click DBE<sub>2</sub> and choose <strong>Open</strong>.</p>
-        <p data-install="linux" hidden>Make the AppImage executable and run it, or install the DEB (Debian, Ubuntu) or RPM (Fedora, openSUSE) package.</p>
-        <p data-install="android" hidden>Open the APK and allow your browser or file manager to install apps when asked. Needs Android 7 or newer on a 64-bit ARM phone or tablet.</p>
-      </section>
+              <div class="pipeline-flow" aria-hidden="true">
+                <div class="flow-node flow-node--start">
+                  <span class="flow-chip">
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z" />
+                      <polyline points="14 2 14 8 20 8" />
+                    </svg>
+                  </span>
+                  <span class="flow-label">CSV / XLSX</span>
+                </div>
+                <span class="flow-edge"><span class="flow-handle"></span></span>
+                <div class="flow-node">
+                  <span class="flow-chip flow-chip--teal">
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <ellipse cx="12" cy="5" rx="9" ry="3" />
+                      <path d="M3 5v14a9 3 0 0 0 18 0V5" />
+                      <path d="M3 12a9 3 0 0 0 18 0" />
+                    </svg>
+                  </span>
+                  <span class="flow-label">Mine FDs &amp; 3NF</span>
+                </div>
+                <span class="flow-edge"><span class="flow-handle"></span></span>
+                <div class="flow-node">
+                  <span class="flow-chip flow-chip--prism">
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <polyline points="16 18 22 12 16 6" />
+                      <polyline points="8 6 2 12 8 18" />
+                    </svg>
+                  </span>
+                  <span class="flow-label">ERD &amp; SQL</span>
+                </div>
+              </div>
+            </section>
 
-      <details class="all-files">
-        <summary>All files and SHA-256 checksums</summary>
-        <div class="table-scroll">
-          <table>
-            <thead><tr><th scope="col">System</th><th scope="col">Format</th><th scope="col">File</th><th scope="col">Size</th><th scope="col">SHA-256</th></tr></thead>
-            <tbody id="all-files"><tr><td colspan="5">Loading release files…</td></tr></tbody>
-          </table>
+            <section class="install-help" id="install" aria-labelledby="install-title">
+              <h2 id="install-title">Installing on <span id="install-system">Windows</span></h2>
+              <p data-install="windows">Run the EXE installer (the MSI is for managed installs). If SmartScreen warns that the installer is not signed, choose <strong>More info</strong>, then <strong>Run anyway</strong>.</p>
+              <p data-install="macos" hidden>Open the DMG and drag DBE<sub>2</sub> into Applications: Apple Silicon for an M1 or newer Mac, Intel for older ones. The app is not notarized: the first time, right-click DBE<sub>2</sub> and choose <strong>Open</strong>.</p>
+              <p data-install="linux" hidden>Make the AppImage executable and run it, or install the DEB (Debian, Ubuntu) or RPM (Fedora, openSUSE) package.</p>
+              <p data-install="android" hidden>Open the APK and allow your browser or file manager to install apps when asked. Needs Android 7 or newer on a 64-bit ARM phone or tablet.</p>
+            </section>
+          </div>
+
+          <section class="release-panel" id="downloads" aria-labelledby="release-version" aria-live="polite">
+            <div class="release-accent" aria-hidden="true"></div>
+            <div class="release-header">
+              <div class="release-title-row">
+                <h2 id="release-version">Latest version</h2>
+                <span class="status-pill" id="release-status">Checking GitHub Releases</span>
+              </div>
+              <p class="release-date-line"><span id="release-date">One moment…</span></p>
+            </div>
+            <p id="loading-state" class="loading-state" role="status">Looking up available installers…</p>
+            <div id="release-content" hidden>
+              <div class="system-tabs" id="system-tabs" role="group" aria-label="Choose operating system"></div>
+              <div id="installer-list"></div>
+            </div>
+            <noscript><p class="loading-state">JavaScript is needed to list installers here. Use the GitHub release link below.</p></noscript>
+            <div class="release-footer">
+              <a id="release-link" href="https://github.com/monks-lab/dbe2/releases/latest">Release on GitHub</a>
+              <button id="refresh-release" type="button" aria-label="Refresh release information">Refresh</button>
+            </div>
+          </section>
         </div>
-        <p class="checksum-help">Verify a file with <code>sha256sum FILE</code> (Linux), <code>shasum -a 256 FILE</code> (macOS) or <code>Get-FileHash FILE</code> (PowerShell).</p>
-      </details>
-    </main>
 
-    <footer class="site-footer">
-      <a href="https://github.com/monks-lab/dbe2">Source code</a>
-      <a href="https://github.com/monks-lab/dbe2/releases">All releases</a>
-      <a href="https://github.com/monks-lab/dbe2/issues">Report a problem</a>
-      <a href="https://github.com/monks-lab/dbe2/blob/main/LICENSE">MIT license</a>
-    </footer>
+        <details class="all-files">
+          <summary>
+            <span>All files and SHA-256 checksums</span>
+            <svg class="summary-chevron" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </summary>
+          <div class="all-files-body">
+            <div class="table-scroll">
+              <table>
+                <thead><tr><th scope="col">System</th><th scope="col">Format</th><th scope="col">File</th><th scope="col">Size</th><th scope="col">SHA-256</th></tr></thead>
+                <tbody id="all-files"><tr><td colspan="5">Loading release files…</td></tr></tbody>
+              </table>
+            </div>
+            <p class="checksum-help">Verify a file with <code>sha256sum FILE</code> (Linux), <code>shasum -a 256 FILE</code> (macOS) or <code>Get-FileHash FILE</code> (PowerShell).</p>
+          </div>
+        </details>
+      </main>
+
+      <footer class="site-footer">
+        <a href="https://github.com/monks-lab/dbe2">Source code</a>
+        <a href="https://github.com/monks-lab/dbe2/releases">All releases</a>
+        <a href="https://github.com/monks-lab/dbe2/issues">Report a problem</a>
+        <a href="https://github.com/monks-lab/dbe2/blob/main/LICENSE">MIT license</a>
+      </footer>
+    </div>
   </body>
 </html>

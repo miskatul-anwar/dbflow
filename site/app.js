@@ -9,6 +9,7 @@ import {
 } from "./downloads.mjs";
 
 const $ = (id) => document.getElementById(id);
+const THEME_KEY = "dbe2.theme";
 const detected = detectSystem(navigator);
 const state = {
   installers: [],
@@ -16,6 +17,74 @@ const state = {
     ? detected.id
     : "windows",
 };
+
+function readStoredTheme() {
+  try {
+    const value = window.localStorage?.getItem(THEME_KEY);
+    return value === "light" || value === "dark" ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function getSystemTheme() {
+  try {
+    return window.matchMedia?.("(prefers-color-scheme: dark)")?.matches
+      ? "dark"
+      : "light";
+  } catch {
+    return "light";
+  }
+}
+
+function resolveTheme() {
+  return readStoredTheme() ?? getSystemTheme();
+}
+
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) {
+    meta.setAttribute("content", theme === "dark" ? "#09090b" : "#fafafa");
+  }
+  const toggle = $("theme-toggle");
+  if (!toggle) return;
+  const isDark = theme === "dark";
+  const next = isDark ? "light" : "dark";
+  toggle.setAttribute("aria-pressed", String(isDark));
+  toggle.setAttribute("aria-label", `Switch to ${next} mode`);
+  toggle.setAttribute("title", `Switch to ${next} mode`);
+  const label = toggle.querySelector(".theme-toggle-label");
+  if (label) label.textContent = isDark ? "Light" : "Dark";
+}
+
+function initTheme() {
+  applyTheme(resolveTheme());
+  const toggle = $("theme-toggle");
+  if (toggle) {
+    toggle.addEventListener("click", () => {
+      const current =
+        document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+      const next = current === "dark" ? "light" : "dark";
+      try {
+        window.localStorage?.setItem(THEME_KEY, next);
+      } catch {
+        /* session-only fallback */
+      }
+      applyTheme(next);
+    });
+  }
+  try {
+    const mq = window.matchMedia?.("(prefers-color-scheme: dark)");
+    mq?.addEventListener?.("change", () => {
+      if (readStoredTheme() === null) {
+        applyTheme(getSystemTheme());
+      }
+    });
+  } catch {
+    /* ignore */
+  }
+}
 
 function node(tag, className, content) {
   const element = document.createElement(tag);
@@ -113,15 +182,17 @@ function renderChoices() {
   for (const [index, installer] of current.entries()) {
     const card = node("article", "installer-card");
     const info = node("div", "installer-info");
-    const heading = node("h3", "", installer.kind);
-    info.append(
-      heading,
-      node(
-        "p",
-        "",
-        `${installer.detail} · ${installer.arch === "arm64" ? "ARM64" : "x64"} · ${formatSize(installer.bytes)}`,
-      ),
+    const headingRow = node("div", "installer-heading");
+    headingRow.append(
+      node("h3", "", installer.kind),
+      node("span", "arch-badge", installer.arch === "arm64" ? "ARM64" : "x64"),
     );
+    const metaRow = node("p", "installer-meta");
+    metaRow.append(
+      node("span", "", installer.detail),
+      node("span", "installer-size", formatSize(installer.bytes)),
+    );
+    info.append(headingRow, metaRow);
     const action = node(
       "a",
       `download-button ${index > 0 || needsArchitectureCheck ? "secondary" : ""}`,
@@ -249,5 +320,6 @@ async function loadRelease() {
   }
 }
 
+initTheme();
 $("refresh-release").addEventListener("click", loadRelease);
 loadRelease();

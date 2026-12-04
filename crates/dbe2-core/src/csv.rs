@@ -228,6 +228,12 @@ pub struct CsvMetadata {
     pub file_name: Option<String>,
     pub delimiter: String,
     pub has_multiline_fields: bool,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub skipped_preamble_rows: usize,
+}
+
+fn is_zero(n: &usize) -> bool {
+    *n == 0
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -243,27 +249,82 @@ pub struct CsvOptions {
     pub max_rows: Option<usize>,
     pub preserve_index_columns: Option<bool>,
     pub file_name: Option<String>,
+    /// Skip leading title/banner rows (sparse single/two-cell rows above the true header). Default `true`.
+    pub skip_preamble_rows: Option<bool>,
+}
+
+fn looks_numeric(s: &str) -> bool {
+    let t = js::trim(s);
+    if t.is_empty() {
+        return false;
+    }
+    let stripped = t
+        .trim_start_matches(['$', '€', '£', '¥', '৳', '+', '-'])
+        .replace(',', "");
+    !stripped.is_empty() && stripped.parse::<f64>().is_ok()
+}
+
+/// Find the index of the real header row when a spreadsheet export starts with sparse title or
+/// source-banner rows (e.g. `"Report Title",,,,\n"Source: ...",,,,\nCol1,Col2,Col3,Col4\n...`).
+///
+/// Conservative by design: returns `0` unless row 0 is dramatically sparser than a later
+/// text-dominated header row that is itself followed by at least one data row.
+pub fn detect_header_row(rows: &[Vec<RawCell>]) -> usize {
+    let probe_len = rows.len().min(15);
+    if probe_len < 3 {
+        return 0;
+    }
+    let non_empty_count = |r: &[RawCell]| r.iter().filter(|c| !js::trim(&c.value).is_empty()).count();
+    let max_cols = rows[..probe_len]
+        .iter()
+        .map(|r| r.len().max(non_empty_count(r)))
+        .max()
+        .unwrap_or(0);
+    if max_cols < 3 {
+        return 0;
+    }
+    let is_preamble = |r: &[RawCell]| {
+        let filled = non_empty_count(r);
+        filled <= 2 && filled * 3 <= max_cols
+    };
+    if !is_preamble(&rows[0]) {
+        return 0;
+    }
+    let min_header_filled = (max_cols * 2).div_ceil(3).max(3);
+    for h in 1..probe_len {
+        if h + 1 >= rows.len() {
+            break;
+        }
+        let row = &rows[h];
+        if is_preamble(row) {
+            continue;
+        }
+        let filled_vals: Vec<&str> = row
+            .iter()
+            .map(|c| js::trim(&c.value))
+            .filter(|v| !v.is_empty())
+            .collect();
+        if filled_vals.len() < min_header_filled {
+            return 0;
+        }
+        // A real header row is predominantly distinct non-numeric text labels.
+        let unique: HashSet<String> = filled_vals.iter().map(|v| v.to_lowercase()).collect();
+        let numeric = filled_vals.iter().filter(|v| looks_numeric(v)).count();
+        let unique_ratio = unique.len() as f64 / filled_vals.len() as f64;
+        let numeric_ratio = numeric as f64 / filled_vals.len() as f64;
+        if unique_ratio >= 0.8 && numeric_ratio < 0.5 {
+            return h;
+        }
+        return 0;
+    }
+    0
 }
 
 fn is_null_token(v: &str) -> bool {
     v.len() <= 9 && NULL_VALUES.iter().any(|n| v.eq_ignore_ascii_case(n))
 }
 
-fn cell_value(cell: Option<&RawCell>) -> Cell {
-    match cell {
-        Some(c) if c.is_quoted => {
-            if is_null_token(&c.value) {
-                Cell::str("")
-            } else {
-                Cell::str(c.value.clone())
-            }
-        }
-        Some(c) => Cell::str(clean_str(&c.value)),
-        None => Cell::str(""),
-    }
-}
-
-/// Like `cell_value`, taking ownership so quoted text is not copied.
+/// Convert an owned cell to `Cell` without copying quoted text.
 fn cell_value_owned(cell: Option<&mut RawCell>) -> Cell {
     match cell {
         Some(c) if c.is_quoted => {
@@ -292,9 +353,14 @@ pub fn parse(text: &str, options: &CsvOptions) -> Result<CsvParseResult, String>
     if rows.is_empty() {
         return Err("No valid data found in CSV file".into());
     }
-    let raw_headers: Vec<String> = rows[0].iter().map(|c| c.value.clone()).collect();
+    let header_idx = if options.skip_preamble_rows.unwrap_or(true) {
+        detect_header_row(&rows)
+    } else {
+        0
+    };
+    let raw_headers: Vec<String> = rows[header_idx].iter().map(|c| c.value.clone()).collect();
     let headers = sanitize_headers(&raw_headers);
-    let data_rows = &rows[1..];
+    let data_rows = &rows[header_idx + 1..];
     let allow = options.preserve_index_columns == Some(false);
     let mut active = Vec::new();
     for (ci, h) in headers.iter().enumerate() {
@@ -321,7 +387,7 @@ pub fn parse(text: &str, options: &CsvOptions) -> Result<CsvParseResult, String>
         .map(|&ci| (ci, table.col(&headers[ci]).unwrap_or(0)))
         .collect();
     table.rows.reserve(original_rows.min(max_rows));
-    for mut r in rows.into_iter().skip(1).take(max_rows) {
+    for mut r in rows.into_iter().skip(header_idx + 1).take(max_rows) {
         let mut cells = vec![Cell::Absent; final_headers.len()];
         for &(ci, col) in &targets {
             cells[col] = cell_value_owned(r.get_mut(ci));
@@ -337,6 +403,7 @@ pub fn parse(text: &str, options: &CsvOptions) -> Result<CsvParseResult, String>
             file_name: options.file_name.clone(),
             delimiter: delimiter.to_string(),
             has_multiline_fields: multiline,
+            skipped_preamble_rows: header_idx,
         },
         data: table,
         headers: final_headers,
@@ -346,12 +413,24 @@ pub fn parse(text: &str, options: &CsvOptions) -> Result<CsvParseResult, String>
 /// The large-file reader (`StreamingCSVParser`): index columns are judged by name only and at most
 /// `max_rows` data rows are kept. Returns the rows, the delimiter and whether the limit was hit.
 pub fn parse_streaming(text: &str, max_rows: usize, delimiter: Option<char>) -> (Table, char, bool) {
+    parse_streaming_with_preamble(text, max_rows, delimiter, true)
+}
+
+/// Same as [`parse_streaming`], allowing callers to disable preamble title-row skipping.
+pub fn parse_streaming_with_preamble(
+    text: &str,
+    max_rows: usize,
+    delimiter: Option<char>,
+    skip_preamble: bool,
+) -> (Table, char, bool) {
     let text = strip_bom(text);
     let delimiter = delimiter.unwrap_or_else(|| if text.is_empty() { ',' } else { detect_delimiter(text) });
     let mut headers: Option<Vec<String>> = None;
     let mut active: Vec<usize> = Vec::new();
+    let mut targets: Vec<(usize, usize)> = Vec::new();
     let mut table = Table::new();
     let mut truncated = false;
+    let mut pending: Vec<Vec<RawCell>> = Vec::new();
 
     let mut row: Vec<RawCell> = Vec::new();
     let mut field = String::new();
@@ -371,27 +450,62 @@ pub fn parse_streaming(text: &str, max_rows: usize, delimiter: Option<char>) -> 
         });
         *quoted = false;
     };
-    let mut emit_row = |row: &mut Vec<RawCell>, headers: &mut Option<Vec<String>>, table: &mut Table| {
+    let push_data_row = |mut r: Vec<RawCell>, targets: &[(usize, usize)], width: usize, table: &mut Table| {
+        let mut cells = vec![Cell::Absent; width];
+        for &(ci, col) in targets {
+            cells[col] = cell_value_owned(r.get_mut(ci));
+        }
+        table.push_row(cells);
+    };
+    let commit_pending = |pending: &mut Vec<Vec<RawCell>>,
+                          headers: &mut Option<Vec<String>>,
+                          active: &mut Vec<usize>,
+                          targets: &mut Vec<(usize, usize)>,
+                          table: &mut Table,
+                          max_rows: usize,
+                          truncated: &mut bool| {
+        if pending.is_empty() || headers.is_some() {
+            return;
+        }
+        let header_idx = if skip_preamble { detect_header_row(pending) } else { 0 };
+        let drained = std::mem::take(pending);
+        let mut iter = drained.into_iter().skip(header_idx);
+        let Some(hdr_row) = iter.next() else {
+            return;
+        };
+        let h = sanitize_headers(&hdr_row.iter().map(|c| c.value.clone()).collect::<Vec<_>>());
+        *active = (0..h.len()).filter(|&i| !is_index_column(&h[i], None, false)).collect();
+        let names: Vec<String> = active.iter().map(|&i| h[i].clone()).collect();
+        *table = Table::with_columns(&names);
+        *targets = active.iter().map(|&ci| (ci, table.col(&h[ci]).unwrap_or(0))).collect();
+        *headers = Some(h);
+        let width = active.len();
+        for data_row in iter {
+            if table.len() >= max_rows {
+                *truncated = true;
+                break;
+            }
+            push_data_row(data_row, targets, width, table);
+        }
+    };
+    let emit_row = |row: &mut Vec<RawCell>,
+                    pending: &mut Vec<Vec<RawCell>>,
+                    headers: &mut Option<Vec<String>>,
+                    active: &mut Vec<usize>,
+                    targets: &mut Vec<(usize, usize)>,
+                    table: &mut Table,
+                    truncated: &mut bool| {
         let r = std::mem::take(row);
         if r.is_empty() || r.iter().all(|c| c.value.is_empty()) {
             return;
         }
-        match headers {
-            None => {
-                let h = sanitize_headers(&r.iter().map(|c| c.value.clone()).collect::<Vec<_>>());
-                active = (0..h.len()).filter(|&i| !is_index_column(&h[i], None, false)).collect();
-                let names: Vec<String> = active.iter().map(|&i| h[i].clone()).collect();
-                *table = Table::with_columns(&names);
-                *headers = Some(h);
-            }
-            Some(h) => {
-                let mut cells = vec![Cell::Absent; active.len()];
-                for &ci in &active {
-                    let col = table.col(&h[ci]).unwrap_or(0);
-                    cells[col] = cell_value(r.get(ci));
-                }
-                table.push_row(cells);
-            }
+        if headers.is_some() {
+            push_data_row(r, targets, active.len(), table);
+            return;
+        }
+        pending.push(r);
+        if !skip_preamble || pending.len() >= 15 {
+            commit_pending(pending, headers, active, targets, table, max_rows, truncated);
         }
     };
 
@@ -433,17 +547,95 @@ pub fn parse_streaming(text: &str, max_rows: usize, delimiter: Option<char>) -> 
                 chars.next();
             }
             emit_field(&mut field, &mut quoted, &mut row);
-            emit_row(&mut row, &mut headers, &mut table);
+            emit_row(
+                &mut row,
+                &mut pending,
+                &mut headers,
+                &mut active,
+                &mut targets,
+                &mut table,
+                &mut truncated,
+            );
         } else {
             field.push(c);
         }
     }
     if !truncated && (in_quotes || quoted || !field.is_empty() || !row.is_empty()) {
         emit_field(&mut field, &mut quoted, &mut row);
-        emit_row(&mut row, &mut headers, &mut table);
+        emit_row(
+            &mut row,
+            &mut pending,
+            &mut headers,
+            &mut active,
+            &mut targets,
+            &mut table,
+            &mut truncated,
+        );
     }
+    commit_pending(
+        &mut pending,
+        &mut headers,
+        &mut active,
+        &mut targets,
+        &mut table,
+        max_rows,
+        &mut truncated,
+    );
     if headers.is_some() && table.len() >= max_rows && !truncated && chars.peek().is_some() {
         truncated = true;
     }
     (table, delimiter, truncated)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn skips_title_banner_preamble_rows() {
+        let csv = concat!(
+            "\"Conference Cameras Under 2 Lac BDT — AI Tracking\",,,,,\n",
+            "\"Sources: Star Tech, TechLand BD\",,,,,\n",
+            ",,,,,\n",
+            "Camera Model,Brand,Price,Zoom,Mics,URL\n",
+            "MAXHUB P30,Maxhub,185000,12x,No,TechLand\n",
+            "Logitech Rally,Logitech,180000,5x,No,Star Tech\n",
+        );
+        let parsed = parse(csv, &CsvOptions::default()).expect("parse");
+        assert_eq!(parsed.metadata.skipped_preamble_rows, 2);
+        assert_eq!(
+            parsed.headers,
+            vec!["Camera Model", "Brand", "Price", "Zoom", "Mics", "URL"]
+        );
+        assert_eq!(parsed.data.len(), 2);
+
+        let (streamed, delim, truncated) = parse_streaming(csv, 100, None);
+        assert_eq!(delim, ',');
+        assert!(!truncated);
+        assert_eq!(
+            streamed.keys(),
+            vec!["Camera Model", "Brand", "Price", "Zoom", "Mics", "URL"]
+        );
+        assert_eq!(streamed.len(), 2);
+    }
+
+    #[test]
+    fn preserves_sparse_or_normal_headers_when_no_preamble() {
+        let csv = "a,,c\n1,2,3\n4,5,6\n";
+        let parsed = parse(csv, &CsvOptions::default()).expect("parse");
+        assert_eq!(parsed.metadata.skipped_preamble_rows, 0);
+        assert_eq!(parsed.headers, vec!["a", "column_2", "c"]);
+        assert_eq!(parsed.data.len(), 2);
+
+        let disabled = parse(
+            "\"Title\",,,\nColA,ColB,ColC,ColD\n1,2,3,4\n5,6,7,8\n",
+            &CsvOptions {
+                skip_preamble_rows: Some(false),
+                ..Default::default()
+            },
+        )
+        .expect("parse");
+        assert_eq!(disabled.metadata.skipped_preamble_rows, 0);
+        assert_eq!(disabled.headers[0], "Title");
+    }
 }

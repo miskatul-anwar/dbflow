@@ -210,6 +210,7 @@ pub fn split_multi_valued_columns(rows: &Table, multi_valued: &[String], table_n
             }
         }
         let count = child.len();
+        let types = crate::analysis::optimized_types(&child, &child_cols);
         children.push(Relation {
             name: new_relation_id(),
             attributes: child_cols.clone(),
@@ -218,7 +219,7 @@ pub fn split_multi_valued_columns(rows: &Table, multi_valued: &[String], table_n
             source_type: Some("1NF".into()),
             metadata: Metadata {
                 row_count: count as f64,
-                attribute_types: Default::default(),
+                attribute_types: types,
             },
             ..Default::default()
         });
@@ -244,10 +245,150 @@ pub struct InstanceLossless {
     pub note: Option<String>,
 }
 
+/// True when `lhs -> rhs` holds functionally on every row of the integer-encoded table `codes`.
+/// Runs in O(rows) time using packed stack keys for 1–4 LHS columns (zero per-row Vec allocations).
+fn encoded_fd_holds(
+    codes: &std::collections::HashMap<&str, Vec<u32>>,
+    rows: usize,
+    lhs: &[&String],
+    rhs: &[&String],
+) -> bool {
+    if rhs.is_empty() || rows <= 1 {
+        return true;
+    }
+    if lhs.is_empty() {
+        return rhs.iter().all(|c| {
+            let col = &codes[c.as_str()];
+            let first = col[0];
+            col.iter().all(|&v| v == first)
+        });
+    }
+    let lcols: Vec<&Vec<u32>> = lhs.iter().map(|c| &codes[c.as_str()]).collect();
+    let rcols: Vec<&Vec<u32>> = rhs.iter().map(|c| &codes[c.as_str()]).collect();
+    let same_rhs = |r1: usize, r2: usize| rcols.iter().all(|c| c[r1] == c[r2]);
+    match lcols.len() {
+        1 => {
+            let c0 = lcols[0];
+            let mut first: std::collections::HashMap<u32, usize> = std::collections::HashMap::new();
+            for (r, &v) in c0.iter().enumerate().take(rows) {
+                match first.entry(v) {
+                    std::collections::hash_map::Entry::Vacant(e) => {
+                        e.insert(r);
+                    }
+                    std::collections::hash_map::Entry::Occupied(e) => {
+                        if !same_rhs(*e.get(), r) {
+                            return false;
+                        }
+                    }
+                }
+            }
+            true
+        }
+        2 => {
+            let (c0, c1) = (lcols[0], lcols[1]);
+            let mut first: std::collections::HashMap<u64, usize> = std::collections::HashMap::new();
+            for r in 0..rows {
+                let k = ((c0[r] as u64) << 32) | (c1[r] as u64);
+                match first.entry(k) {
+                    std::collections::hash_map::Entry::Vacant(e) => {
+                        e.insert(r);
+                    }
+                    std::collections::hash_map::Entry::Occupied(e) => {
+                        if !same_rhs(*e.get(), r) {
+                            return false;
+                        }
+                    }
+                }
+            }
+            true
+        }
+        3 => {
+            let (c0, c1, c2) = (lcols[0], lcols[1], lcols[2]);
+            let mut first: std::collections::HashMap<[u32; 3], usize> = std::collections::HashMap::new();
+            for r in 0..rows {
+                let k = [c0[r], c1[r], c2[r]];
+                match first.entry(k) {
+                    std::collections::hash_map::Entry::Vacant(e) => {
+                        e.insert(r);
+                    }
+                    std::collections::hash_map::Entry::Occupied(e) => {
+                        if !same_rhs(*e.get(), r) {
+                            return false;
+                        }
+                    }
+                }
+            }
+            true
+        }
+        4 => {
+            let (c0, c1, c2, c3) = (lcols[0], lcols[1], lcols[2], lcols[3]);
+            let mut first: std::collections::HashMap<[u32; 4], usize> = std::collections::HashMap::new();
+            for r in 0..rows {
+                let k = [c0[r], c1[r], c2[r], c3[r]];
+                match first.entry(k) {
+                    std::collections::hash_map::Entry::Vacant(e) => {
+                        e.insert(r);
+                    }
+                    std::collections::hash_map::Entry::Occupied(e) => {
+                        if !same_rhs(*e.get(), r) {
+                            return false;
+                        }
+                    }
+                }
+            }
+            true
+        }
+        _ => {
+            let mut first: std::collections::HashMap<Vec<u32>, usize> = std::collections::HashMap::new();
+            let mut buf = Vec::with_capacity(lcols.len());
+            for r in 0..rows {
+                buf.clear();
+                buf.extend(lcols.iter().map(|c| c[r]));
+                if let Some(&prev) = first.get(&buf) {
+                    if !same_rhs(prev, r) {
+                        return false;
+                    }
+                } else {
+                    first.insert(buf.clone(), r);
+                }
+            }
+            true
+        }
+    }
+}
+
+/// Count distinct rows of `rows` projected onto `attrs` using hash-bucket index verification
+/// (avoids allocating a `Vec<u32>` per row).
+fn count_distinct_encoded(codes: &std::collections::HashMap<&str, Vec<u32>>, rows: usize, attrs: &[String]) -> usize {
+    if rows == 0 || attrs.is_empty() {
+        return 0;
+    }
+    let cols: Vec<&Vec<u32>> = attrs.iter().map(|a| &codes[a.as_str()]).collect();
+    let mut buckets: std::collections::HashMap<u64, Vec<usize>> =
+        std::collections::HashMap::with_capacity(rows.min(65536));
+    let mut distinct = 0usize;
+    for r in 0..rows {
+        let mut h = 0xcbf2_9ce4_8422_2325u64;
+        for c in &cols {
+            h = (h ^ c[r] as u64).wrapping_mul(0x0000_0100_0000_01b3);
+        }
+        let bucket = buckets.entry(h).or_default();
+        if !bucket.iter().any(|&prev| cols.iter().all(|c| c[prev] == c[r])) {
+            bucket.push(r);
+            distinct += 1;
+        }
+    }
+    distinct
+}
+
 /// Natural-join the projections of `rows` and compare with the distinct input rows.
 ///
 /// Values are compared as text (`String(v)`, missing = empty); each column is integer-coded once so
 /// the join and the set comparisons work on small integer tuples.
+///
+/// Fast path: whenever projections can be functionally absorbed on the actual data (`(A ∩ R_i) -> (R_i \ A)`
+/// holds on every row) until all attributes are covered, lossless re-join (`spurious = 0, missing = 0`) is
+/// mathematically guaranteed in O(N) time and tiny memory regardless of table size.
 pub fn verify_lossless_on_data(rows: &Table, relation_attrs: &[Vec<String>], max_join_rows: usize) -> InstanceLossless {
     let empty = InstanceLossless {
         lossless: None,
@@ -291,6 +432,59 @@ pub fn verify_lossless_on_data(rows: &Table, relation_attrs: &[Vec<String>], max
             .collect()
     });
     let codes: std::collections::HashMap<&str, Vec<u32>> = names.iter().map(|n| n.as_str()).zip(encoded).collect();
+
+    // Streaming O(N) functional-absorption check: start from the widest relation (then try other
+    // starting relations if needed) and absorb any relation whose shared attributes functionally
+    // determine its new attributes on the actual data. If all input attributes are covered, no
+    // spurious row can exist in the natural join of all projections.
+    let mut order: Vec<usize> = (0..relation_attrs.len()).collect();
+    order.sort_by_key(|&i| std::cmp::Reverse(relation_attrs[i].len()));
+    let all_set: HashSet<&String> = all_attrs.iter().collect();
+    for &start_idx in order.iter().take(4) {
+        let mut current: HashSet<&String> = relation_attrs[start_idx].iter().collect();
+        let mut used = vec![false; relation_attrs.len()];
+        used[start_idx] = true;
+        loop {
+            if all_set.iter().all(|a| current.contains(a)) {
+                let distinct_in = count_distinct_encoded(&codes, rows.len(), &all_attrs);
+                return InstanceLossless {
+                    lossless: Some(true),
+                    input_rows: distinct_in,
+                    joined_rows: distinct_in,
+                    spurious_rows: 0,
+                    missing_rows: 0,
+                    note: None,
+                };
+            }
+            let mut progressed = false;
+            for (idx, attrs) in relation_attrs.iter().enumerate() {
+                if used[idx] {
+                    continue;
+                }
+                let added: Vec<&String> = attrs.iter().filter(|a| !current.contains(a)).collect();
+                if added.is_empty() {
+                    used[idx] = true;
+                    continue;
+                }
+                let shared: Vec<&String> = attrs.iter().filter(|a| current.contains(a)).collect();
+                if shared.is_empty() {
+                    continue;
+                }
+                if encoded_fd_holds(&codes, rows.len(), &shared, &added) {
+                    for a in added {
+                        current.insert(a);
+                    }
+                    used[idx] = true;
+                    progressed = true;
+                }
+            }
+            if !progressed {
+                break;
+            }
+        }
+    }
+
+    // General materializing fallback (e.g., 4NF MVD splits or genuinely lossy decompositions).
     let tuple = |r: usize, attrs: &[String]| -> Vec<u32> { attrs.iter().map(|a| codes[a.as_str()][r]).collect() };
     let input_set: HashSet<Vec<u32>> = (0..rows.len()).map(|r| tuple(r, &all_attrs)).collect();
 

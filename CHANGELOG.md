@@ -5,6 +5,33 @@ All notable changes to DB2E are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [9.0.0] - 2026-12-04
+
+### Added
+
+- **Interactive React ER diagrams (replacing Graphviz DOT rendering)**: Live ER diagrams now render natively in React (`@xyflow/react`) with custom vector entity, diamond, attribute, and edge components for all four notations (**Crow's foot**, **Chen**, **Barker**, and **UML**). Diagrams blend directly into both light and dark themes, support drag-to-rearrange with live border-reanchoring symbols, hover/click neighbor highlighting, an entity & relationship detail inspector, entity search/filter, Top-Down / Left-Right layout toggle, minimap, and a clean standalone-schema notice when tables have no foreign keys to connect.
+- **Unified `Download` menu for ER diagrams**: A single `Download` button exports live layouts (preserving dragged node positions) to **SVG (UI theme)**, **SVG (Print / Paper B&W)**, **High-DPI PNG (2×/3×)**, **Offline Interactive HTML viewer**, **Mermaid (`.mmd`)**, **DBML (`.dbml`)**, **Schema + Layout JSON (`.json`)**, **SQL DDL (`.sql`)**, **Graphviz DOT (`.dot`)**, and clipboard copy actions.
+- **Workspace-agnostic Settings page & top-left gear button**: Accessible from any workspace, pipeline canvas, or output page via the top-left gear button (or `Ctrl/Cmd+,`) without unmounting running jobs. Includes one-click role presets (**Balanced**, **Researcher**, **Engineer**, **Student**, **Low Memory**), instant search, JSON import/export, and full control over appearance, ERD defaults, CSV preamble skipping, FD mining/sampling/determinism/null semantics, 4NF MVD limits, lossless verification limits, FK thresholds, SQL DDL options (`DROP TABLE`, FK indexes, comments), low-memory scheduling, and student teaching mode.
+- **Plausibility warnings for coincidental FDs & teaching notes**: Optionally flags high-uniqueness or small-table composite FDs in the FD view so researchers, engineers, and students can judge plausibility, and displays plain-English relational theory notes in Teaching mode.
+- **Structured `erd.model` Rust RPC**: Exposes entity/attribute/relationship/junction metadata directly from `dbe2-core` (`crates/dbe2-core/src/erd_dot.rs`) for interactive rendering and export.
+- **Website dark mode & local typography**: Added light/dark theme switching (`site/theme.js`) and bundled Inter/JetBrains Mono fonts for the download site.
+
+### Fixed
+
+- **Dangling Crow's-foot arrows & blank child entities on 1NF splits**: `split_multi_valued_columns` (`crates/dbe2-core/src/keys.rs`) now infers and populates `attribute_types` on 1NF child tables, and `erd_dot.rs` omits empty `<FONT>` tags so Graphviz DOT exports never drop child entity nodes.
+- **CSV title/banner preamble rows producing `column_2..column_N` headers**: Both full and streaming CSV parsers (`crates/dbe2-core/src/csv.rs`) now detect and skip leading sparse title/source/blank banner rows above the true header row (configurable via `skipPreambleRows`, on by default).
+- **Sampled FD recall on sample-unique non-keys (e.g. UCI `adult`)**: `mine_sampled` (`crates/dbe2-core/src/fd_miner.rs`) now evaluates candidate RHS columns on full-table colliding groups when a determinant is unique in the sample but not a superkey, and supports `fdSampleSize: 0` for exact full-data mining.
+- **Deterministic FD mining across runs**: Added combination-count budgeting (`maxFdCombinations`) in `fd_miner.rs` to eliminate wall-clock FD count variance across hardware and runs.
+- **Composite foreign keys with renamed/prefixed columns (e.g. TPC-H `lineitem` → `partsupp`)**: Enhanced `relations.rs` composite FK detection with stack-allocated packed tuple hashing, prefix-stripped stem matching, and value-containment fallback.
+- **Prefix-aware rule-based table naming**: `rule_name` (`crates/dbe2-core/src/naming.rs`) now strips shared short prefixes (`o_`, `l_`, `ps_`, `c_`), expands common abbreviations, and splits glued ID compounds (`o_orderstatus` → `Order Status`, `ps_partkey, ps_suppkey` → `Part Supplier`).
+- **250,000-row cap on instance lossless-join verification**: Added a streaming O(N) functional-absorption fast path in `verify_lossless_on_data` (`crates/dbe2-core/src/keys.rs`) and raised the default limit to 2,000,000 rows (9/9 tables verified on actual data in the Retail benchmark, up from 7/9).
+- **16-column cap on 4NF MVD search**: Raised default `MAX_MVD_ATTRIBUTES` from 16 to 24 and made both column limit and timeout configurable.
+
+### Changed
+
+- **Lower memory footprint and faster large-table runs**: Added in-place cleaning (`clean_in_place`), zero-alloc hash-bucket row deduplication in 3NF synthesis and CSV export, single-pass full-table column encoding reused across all FD validation rounds, packed stack keys in `group_ids`/`encoded_is_unique`, selective distinct-set retention in `relations.rs`, early release of intermediate rows and raw tables in compact mode, and optional `lowMemoryMode`. On the 64-core Retail 1× benchmark (9 files, 431,991 rows, 891 columns), total runtime dropped from 18.3 s to 9.1 s (2× faster) and peak memory dropped from 7.9 GB to 6.3 GB (5.0 GB in low-memory mode).
+- **Repository cleanup**: Removed outdated scratch notes (`docs/notes/*`, `REC.md`).
+
 ## [8.2.0] - 2026-12-04
 
 ### Added
