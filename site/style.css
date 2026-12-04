@@ -940,23 +940,34 @@ td a {
 /* ========== FOOTER ========== */
 .site-footer {
   display: flex;
-  justify-content: space-between;
+  justify-content: center;
   align-items: center;
   flex-wrap: wrap;
-  gap: 10px 20px;
+  gap: 12px;
   padding-top: 28px;
   margin-top: 28px;
   border-top: 1px solid var(--nf-border);
   font-size: 0.8125rem;
 }
 
-.site-footer a {
+.site-footer a.footer-icon-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  border: 1px solid var(--nf-border);
+  background: var(--nf-surface);
   color: var(--nf-text-2);
   text-decoration: none;
+  transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
 }
-.site-footer a:hover {
+.site-footer a.footer-icon-link:hover {
   color: var(--nf-text);
-  text-decoration: underline;
+  background: var(--nf-hover);
+  border-color: var(--nf-border-strong);
+  text-decoration: none;
 }
 
 /* ========== RESPONSIVE ========== */
