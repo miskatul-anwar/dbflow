@@ -172,15 +172,15 @@
               <div class="install-guide" data-install="linux" hidden>
                 <p class="install-req">64-bit x86 (x86_64) Linux. Choose the package that matches your distribution.</p>
                 <dl class="install-pkgs">
-                  <dt>Debian, Ubuntu, Linux Mint, Pop!_OS <span>.deb</span></dt>
-                  <dd><span class="install-cmd"><code>sudo apt install ./DBE2_*_amd64.deb</code></span></dd>
-                  <dt>Fedora, RHEL, openSUSE <span>.rpm</span></dt>
-                  <dd><span class="install-cmd"><code>sudo dnf install ./DBE2-*.x86_64.rpm</code></span>
+                  <dt>.deb</dt>
+                  <dd><b>Debian, Ubuntu, Linux Mint, Pop!_OS</b><span class="install-cmd"><code>sudo apt install ./DBE2_*_amd64.deb</code></span></dd>
+                  <dt>.rpm</dt>
+                  <dd><b>Fedora, RHEL, openSUSE</b><span class="install-cmd"><code>sudo dnf install ./DBE2-*.x86_64.rpm</code></span>
                     On openSUSE use <code>sudo zypper install</code> with the same file.</dd>
-                  <dt>Arch Linux, Manjaro, EndeavourOS <span>.pkg.tar.zst</span></dt>
-                  <dd><span class="install-cmd"><code>sudo pacman -U dbe2-*.pkg.tar.zst</code></span></dd>
-                  <dt>Any other distribution <span>.AppImage</span></dt>
-                  <dd>Nothing to install: make it executable and run it.
+                  <dt>.pkg.tar.zst</dt>
+                  <dd><b>Arch Linux, Manjaro, EndeavourOS</b><span class="install-cmd"><code>sudo pacman -U dbe2-*.pkg.tar.zst</code></span></dd>
+                  <dt>.AppImage</dt>
+                  <dd><b>Any other distribution</b>Nothing to install: make it executable and run it.
                     <span class="install-cmd"><code>chmod +x DBE2_*_amd64.AppImage &amp;&amp; ./DBE2_*_amd64.AppImage</code></span></dd>
                 </dl>
                 <p class="install-note">Run the commands from the folder you downloaded to (usually <code>cd ~/Downloads</code>). Packages add DBE<sub>2</sub> to your app menu and pull in the libraries it needs.</p>
@@ -214,7 +214,6 @@
           </div>
 
           <section class="release-panel" id="downloads" aria-labelledby="release-version" aria-live="polite">
-            <div class="release-accent" aria-hidden="true"></div>
             <button id="refresh-release" class="refresh-button" type="button" aria-label="Refresh release information" title="Refresh">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
@@ -226,6 +225,7 @@
             <div class="release-header">
               <div class="release-title-row">
                 <h2 id="release-version">Latest version</h2>
+                <span class="release-tag" id="release-tag" hidden>latest</span>
               </div>
               <p class="release-date-line"><span id="release-date">One moment…</span></p>
             </div>

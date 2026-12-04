@@ -176,30 +176,28 @@ function renderChoices() {
   }
   const list = node("div", "installer-grid");
   for (const [index, installer] of current.entries()) {
-    const card = node("article", "installer-card");
+    const primary = index === 0 && !needsArchitectureCheck;
+    const card = node("article", `installer-card${primary ? " is-primary" : ""}`);
     const info = node("div", "installer-info");
+    if (primary) info.append(node("span", "installer-pick", "Recommended"));
     const headingRow = node("div", "installer-heading");
-    headingRow.append(
-      node("h3", "", installer.kind),
-      node("span", "arch-badge", installer.arch === "arm64" ? "ARM64" : "x64"),
-    );
-    const metaRow = node("p", "installer-meta");
-    metaRow.append(
-      node("span", "", installer.detail),
-      node("span", "installer-size", formatSize(installer.bytes)),
-    );
+    const ext = installer.name.match(/\.(pkg\.tar\.zst|AppImage|deb|rpm|exe|msi|dmg|apk)$/i);
+    headingRow.append(node("h3", "", installer.kind));
+    if (ext) headingRow.append(node("span", "installer-ext", ext[0]));
+    const metaRow = node("p", "installer-meta", installer.detail);
     info.append(headingRow, metaRow);
-    const action = node(
-      "a",
-      `download-button ${index > 0 || needsArchitectureCheck ? "secondary" : ""}`,
-      "Download",
+    const specs = node("span", "installer-specs");
+    specs.append(
+      node("span", "", installer.arch === "arm64" ? "arm64" : "x64"),
+      node("span", "", formatSize(installer.bytes)),
     );
+    const action = node("a", `download-button${primary ? "" : " secondary"}`);
     action.href = installer.url;
-    action.setAttribute(
-      "aria-label",
-      `Download ${installer.kind} for ${state.system}`,
-    );
-    card.append(info, action);
+    action.setAttribute("aria-label", `Download ${installer.kind} for ${state.system}`);
+    action.innerHTML =
+      '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12"/><path d="m6 11 6 6 6-6"/><path d="M5 20h14"/></svg>';
+    if (primary) action.append(node("span", "", "Download"));
+    card.append(info, specs, action);
     list.append(card);
   }
   target.append(list);
@@ -266,7 +264,9 @@ function renderRelease(release) {
   if (!state.installers.length)
     throw new Error("No installers in latest release");
   const version = String(release.tag_name || "latest").replace(/^v/, "");
-  $("release-version").textContent = `Version ${version}`;
+  $("release-version").textContent = version;
+  $("release-version").classList.add("is-version");
+  $("release-tag").hidden = false;
   const date = release.published_at ? new Date(release.published_at) : null;
   $("release-date").textContent =
     date && !Number.isNaN(date.valueOf())
@@ -284,6 +284,8 @@ function renderRelease(release) {
 
 function renderFailure(error) {
   $("release-version").textContent = "Download on GitHub";
+  $("release-version").classList.remove("is-version");
+  $("release-tag").hidden = true;
   $("release-date").textContent = "";
   $("all-files").replaceChildren(node("tr"));
   const cell = node(
@@ -384,18 +386,20 @@ function initCommandCopy() {
   document.querySelectorAll(".install-cmd").forEach((block) => {
     const code = block.querySelector("code");
     if (!code) return;
-    const copy = node("button", "copy-button", "Copy");
+    const copy = node("button", "cmd-copy", "copy");
     copy.type = "button";
     copy.setAttribute("aria-label", `Copy command: ${code.textContent}`);
     copy.addEventListener("click", async () => {
       try {
         await navigator.clipboard.writeText(code.textContent);
-        copy.textContent = "Copied";
+        copy.textContent = "copied";
+        copy.classList.add("is-done");
         window.setTimeout(() => {
-          copy.textContent = "Copy";
-        }, 1800);
+          copy.textContent = "copy";
+          copy.classList.remove("is-done");
+        }, 1600);
       } catch {
-        copy.textContent = "Unavailable";
+        copy.textContent = "n/a";
       }
     });
     block.append(copy);

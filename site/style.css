@@ -501,28 +501,27 @@ code {
   color: var(--nf-text-3);
 }
 
-/* ========== INSTALL GUIDANCE ========== */
+/* ========== INSTALL GUIDANCE ==========
+   Reads as a document, not another card: a hairline, a heading, prose.
+   Commands are the only "objects", drawn as a terminal. */
 .install-help {
-  padding: 16px 18px;
-  background: var(--nf-surface);
-  border: 1px solid var(--nf-border);
-  border-radius: 12px;
-  box-shadow: var(--nf-shadow-sm);
+  padding: 22px 0 0;
+  border-top: 1px solid var(--nf-border);
 }
 
 .install-help h2 {
-  font-size: 0.9375rem;
+  font-size: 1rem;
   font-weight: 600;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.02em;
   line-height: 1.3;
-  margin-bottom: 6px;
+  margin-bottom: 4px;
   color: var(--nf-text);
 }
 
 .install-help p {
   color: var(--nf-text-2);
   font-size: 0.875rem;
-  line-height: 1.58;
+  line-height: 1.6;
   margin: 0;
 }
 
@@ -534,87 +533,139 @@ code {
 .install-help .install-req {
   font-size: 0.8125rem;
   color: var(--nf-text-3);
-  margin-bottom: 10px;
+  margin-bottom: 16px;
 }
 
+/* Steps hang off a rail; numerals are set in mono like line numbers. */
 .install-steps {
   list-style: none;
   counter-reset: step;
-  display: grid;
-  gap: 9px;
   margin: 0;
   padding: 0;
 }
 .install-steps li {
   counter-increment: step;
   position: relative;
-  padding-left: 30px;
+  padding: 0 0 14px 40px;
   color: var(--nf-text-2);
   font-size: 0.875rem;
-  line-height: 1.55;
+  line-height: 1.6;
+}
+.install-steps li:last-child {
+  padding-bottom: 0;
 }
 .install-steps li::before {
-  content: counter(step);
+  content: counter(step, decimal-leading-zero);
   position: absolute;
   left: 0;
-  top: 1px;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  font-size: 0.7rem;
-  font-weight: 600;
-  color: var(--nf-text);
-  background: var(--nf-hover-solid);
-  border: 1px solid var(--nf-border);
+  top: 0;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.85;
+  color: var(--nf-accent);
+  font-variant-numeric: tabular-nums;
+}
+.install-steps li::after {
+  content: "";
+  position: absolute;
+  left: 26px;
+  top: 0.55em;
+  bottom: -0.2em;
+  width: 1px;
+  background: var(--nf-border);
+}
+.install-steps li:first-child::after {
+  top: 0.55em;
+}
+.install-steps li:last-child::after {
+  bottom: auto;
+  height: 0.6em;
 }
 
+/* Linux: the file extension is the key; distros are the value. */
 .install-pkgs {
   display: grid;
-  gap: 4px;
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: 16px;
   margin: 0;
   font-size: 0.875rem;
   line-height: 1.55;
 }
 .install-pkgs dt {
-  font-weight: 600;
-  color: var(--nf-text);
-  margin-top: 8px;
-}
-.install-pkgs dt:first-child {
-  margin-top: 0;
-}
-.install-pkgs dt span {
+  grid-column: 1;
+  padding-top: 14px;
   font-family: var(--font-mono);
   font-size: 0.75rem;
   font-weight: 500;
-  color: var(--nf-text-3);
-  margin-left: 4px;
+  line-height: 1.95;
+  color: var(--nf-accent);
 }
 .install-pkgs dd {
+  grid-column: 2;
   min-width: 0;
   margin: 0;
+  padding-top: 14px;
   color: var(--nf-text-2);
 }
+.install-pkgs dt:first-of-type,
+.install-pkgs dt:first-of-type + dd {
+  padding-top: 0;
+}
+.install-pkgs dd > b {
+  display: block;
+  color: var(--nf-text);
+  font-weight: 600;
+}
 
+/* Terminal: dark in both themes, prompt glyph, inline copy. */
 .install-cmd {
+  --term-bg: #0c0c0e;
   display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 4px 0;
+  align-items: stretch;
+  margin: 6px 0;
+  background: var(--term-bg);
+  border: 1px solid #232327;
+  border-radius: 8px;
+  overflow: hidden;
 }
 .install-cmd code {
   flex: 1 1 auto;
   min-width: 0;
   overflow-x: auto;
   white-space: nowrap;
-  padding: 5px 8px;
+  padding: 8px 10px;
   font-size: 0.78rem;
+  line-height: 1.5;
+  color: #e4e4e7;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  scrollbar-width: none;
 }
-.install-cmd .copy-button {
-  margin-left: 0;
+.install-cmd code::before {
+  content: "$ ";
+  color: #2dd4bf;
+  user-select: none;
+}
+.cmd-copy {
   flex: none;
+  padding: 0 12px;
+  border: 0;
+  border-left: 1px solid #232327;
+  background: transparent;
+  color: #8e8e97;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  cursor: pointer;
+  transition: color 150ms ease, background-color 150ms ease;
+}
+.cmd-copy:hover {
+  color: #fafafa;
+  background: #18181b;
+}
+.cmd-copy.is-done {
+  color: #2dd4bf;
 }
 
 .install-steps code,
@@ -626,29 +677,52 @@ code {
 
 .install-help .install-note {
   font-size: 0.8125rem;
-  margin-top: 10px;
+  color: var(--nf-text-3);
+  margin-top: 14px;
 }
 
+/* Troubleshooting: a quiet disclosure with a +/− marker. */
 .install-more {
-  margin-top: 12px;
-  border-top: 1px solid var(--nf-border);
-  padding-top: 10px;
+  margin-top: 18px;
 }
 .install-more summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   cursor: pointer;
+  list-style: none;
   font-size: 0.8125rem;
   font-weight: 600;
   color: var(--nf-text);
-  width: fit-content;
+}
+.install-more summary::-webkit-details-marker {
+  display: none;
+}
+.install-more summary::before {
+  content: "+";
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--nf-border-strong);
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--nf-text-2);
+}
+.install-more[open] summary::before {
+  content: "−";
 }
 .install-more ul {
   display: grid;
-  gap: 7px;
-  margin: 8px 0 0;
-  padding-left: 18px;
+  gap: 10px;
+  margin: 12px 0 0;
+  padding: 0 0 0 26px;
+  list-style: none;
   color: var(--nf-text-2);
   font-size: 0.8125rem;
-  line-height: 1.55;
+  line-height: 1.6;
 }
 
 /* ========== RELEASE WORKBENCH PANEL ========== */
@@ -671,12 +745,6 @@ code {
     opacity: 1;
     transform: none;
   }
-}
-
-.release-accent {
-  height: 2px;
-  width: 100%;
-  background: var(--prism-line);
 }
 
 .refresh-button {
@@ -721,8 +789,8 @@ code {
 .release-title-row {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
+  align-items: baseline;
+  justify-content: flex-start;
   gap: 8px 12px;
   margin-bottom: 4px;
   padding-right: 44px;
@@ -735,6 +803,27 @@ code {
   line-height: 1.25;
   font-variant-numeric: tabular-nums;
   margin: 0;
+}
+
+.release-header h2.is-version {
+  font-family: var(--font-mono);
+  font-size: 1.5rem;
+  letter-spacing: -0.04em;
+}
+
+.release-tag {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  color: var(--nf-accent);
+  padding: 1px 6px;
+  border: 1px solid var(--nf-accent-border);
+  border-radius: 4px;
+  background: var(--nf-accent-soft);
+  transform: translateY(-3px);
+}
+.release-tag[hidden] {
+  display: none;
 }
 
 .release-date-line {
@@ -756,50 +845,65 @@ code {
   padding: 18px 22px 22px;
 }
 
-/* Segmented OS selector */
+/* OS selector: a tab strip running edge to edge on a hairline */
+#release-content {
+  padding-top: 14px;
+  padding-bottom: 0;
+}
 .system-tabs {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 4px;
-  padding: 4px;
-  margin-bottom: 16px;
-  background: var(--nf-surface-2);
-  border: 1px solid var(--nf-border);
-  border-radius: 10px;
+  margin: 0 -22px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--nf-border);
 }
 
 .system-tab {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  min-height: 36px;
-  padding: 6px 8px;
-  border: 1px solid transparent;
-  border-radius: 7px;
+  gap: 7px;
+  min-height: 42px;
+  padding: 8px 6px;
+  border: 0;
   background: transparent;
-  color: var(--nf-text-2);
+  color: var(--nf-text-3);
   font-size: 0.8125rem;
   font-weight: 500;
   cursor: pointer;
-  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+  transition: color 150ms ease;
 }
-
+.system-tab::after {
+  content: "";
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: transparent;
+  transition: background-color 150ms ease;
+}
+.system-tab .system-logo {
+  opacity: 0.55;
+  filter: grayscale(1);
+  transition: opacity 150ms ease, filter 150ms ease;
+}
 .system-tab:hover {
   color: var(--nf-text);
-  background: var(--nf-hover);
 }
-
 .system-tab[aria-pressed="true"] {
-  background: var(--nf-surface);
-  border-color: var(--nf-border);
   color: var(--nf-text);
   font-weight: 600;
-  box-shadow: var(--nf-shadow-sm);
 }
-
-.system-tab[aria-pressed="true"] .system-icon {
-  color: var(--nf-accent);
+.system-tab[aria-pressed="true"]::after {
+  background: var(--nf-text);
+}
+.system-tab[aria-pressed="true"] .system-logo,
+.system-tab:hover .system-logo {
+  opacity: 1;
+  filter: none;
 }
 
 .system-logo {
@@ -848,86 +952,113 @@ code {
   border-radius: 0 8px 8px 0;
 }
 
-/* Installer cards */
+/* Installers: one ledger, rows on hairlines, specs in a mono column */
+#installer-list {
+  padding-top: 6px;
+}
 .installer-grid {
   display: grid;
-  gap: 8px;
+  margin: 0 -22px;
 }
 
 .installer-card {
-  display: flex;
-  justify-content: space-between;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
-  gap: 14px;
-  padding: 13px 14px;
-  background: var(--nf-surface);
-  border: 1px solid var(--nf-border);
-  border-radius: 10px;
-  transition: border-color 150ms ease, background-color 150ms ease;
+  gap: 16px;
+  padding: 14px 22px;
+  border-bottom: 1px solid var(--nf-border);
+  transition: background-color 150ms ease;
+}
+.installer-card:last-child {
+  border-bottom: 0;
 }
 .installer-card:hover {
-  border-color: var(--nf-border-strong);
-  background: color-mix(in srgb, var(--nf-surface-2) 55%, var(--nf-surface));
+  background: var(--nf-hover);
+}
+.installer-card.is-primary {
+  padding-top: 16px;
+  padding-bottom: 16px;
+}
+.installer-card.is-primary::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 12px;
+  bottom: 12px;
+  width: 2px;
+  border-radius: 0 2px 2px 0;
+  background: var(--nf-accent);
 }
 
 .installer-info {
   min-width: 0;
 }
 
+.installer-pick {
+  display: block;
+  margin-bottom: 3px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--nf-accent);
+}
+
 .installer-heading {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 3px;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  margin-bottom: 2px;
 }
 
 .installer-info h3 {
   font-size: 0.9375rem;
   font-weight: 600;
   letter-spacing: -0.015em;
-  line-height: 1.25;
+  line-height: 1.3;
   margin: 0;
   color: var(--nf-text);
 }
 
-.arch-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 1px 6px;
-  border-radius: 5px;
-  background: var(--nf-surface-2);
-  border: 1px solid var(--nf-border);
-  color: var(--nf-text-2);
+.installer-ext {
   font-family: var(--font-mono);
-  font-size: 0.6875rem;
-  font-weight: 500;
-  line-height: 1.4;
+  font-size: 0.72rem;
+  color: var(--nf-text-3);
 }
 
 .installer-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 10px;
   color: var(--nf-text-2);
   font-size: 0.8rem;
+  line-height: 1.45;
   margin: 0;
 }
 
-.installer-size {
+.installer-specs {
+  display: grid;
+  justify-items: end;
+  gap: 1px;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  line-height: 1.45;
   color: var(--nf-text-3);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.installer-specs span:last-child {
+  color: var(--nf-text-2);
 }
 
-/* Primary & Secondary Download CTAs (matches src/components/ui/button.tsx) */
 .download-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 7px;
   flex: none;
-  min-height: 36px;
-  min-width: 102px;
-  padding: 0 14px;
+  height: 36px;
+  min-width: 36px;
+  padding: 0 14px 0 12px;
   border: 1px solid var(--nf-btn-bg);
   border-radius: 8px;
   background: var(--nf-btn-bg);
@@ -945,15 +1076,22 @@ code {
 .download-button:active {
   transform: scale(0.97);
 }
+.download-button svg {
+  transition: transform 150ms ease;
+}
+.download-button:hover svg {
+  transform: translateY(1px);
+}
 
 .download-button.secondary {
-  background: var(--nf-surface);
+  padding: 0;
+  width: 36px;
+  background: transparent;
   border-color: var(--nf-border-strong);
-  color: var(--nf-text);
+  color: var(--nf-text-2);
 }
 .download-button.secondary:hover {
   background: var(--nf-hover-solid);
-  border-color: var(--nf-border-strong);
   color: var(--nf-text);
 }
 
@@ -1232,15 +1370,24 @@ td a {
   .flow-edge {
     width: 16px;
   }
-  .system-tabs {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .system-tab {
+    flex-direction: column;
+    gap: 3px;
+    font-size: 0.75rem;
+    min-height: 52px;
   }
   .installer-card {
-    flex-direction: column;
-    align-items: stretch;
+    gap: 12px;
   }
-  .download-button {
-    width: 100%;
+  .install-pkgs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .install-pkgs dt,
+  .install-pkgs dd {
+    grid-column: 1;
+  }
+  .install-pkgs dd {
+    padding-top: 0;
   }
   .site-footer {
     justify-content: center;
