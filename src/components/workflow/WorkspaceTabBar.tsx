@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { Loader2, Pencil, Plus, Settings, X } from 'lucide-react';
 import { IconButton } from '@/components/ui/button';
 import { MAX_TABS, type TabStatus, type WorkspaceTab } from '../../hooks/useWorkspaceTabs';
-import { ThemeToggle } from '../../theme/ThemeToggle';
 import { activeSurface, inactiveSurface, isHexColor, TAB_COLOR_PRESETS } from '../../utils/tabColors';
 import { overlayTitleBar } from '../../services/shellInfo';
 
@@ -19,7 +18,7 @@ interface Props {
   onRename: (id: string, title: string) => void;
   /** Set a tab's colour (`#rrggbb`) or clear it with null. */
   onColor: (id: string, color: string | null) => void;
-  /** Workspace-agnostic Settings page toggle in the top-left corner. */
+  /** Workspace-agnostic Settings page toggle in the top-right corner. */
   onOpenSettings?: () => void;
   settingsOpen?: boolean;
 }
@@ -96,19 +95,6 @@ export function WorkspaceTabBar({
   return (
     // In the macOS app the title bar is overlaid on this strip: its empty space moves the window.
     <nav className="nf-tabbar" aria-label="Workspaces" {...dragRegion}>
-      {onOpenSettings && (
-        <div className="nf-tabbar-start">
-          <IconButton
-            label="Settings"
-            title="Settings (Ctrl/Cmd+,)"
-            icon={<Settings />}
-            variant={settingsOpen ? 'primary' : 'ghost'}
-            size="icon-sm"
-            aria-pressed={settingsOpen}
-            onClick={onOpenSettings}
-          />
-        </div>
-      )}
       {tabs.map(tab => {
         const active = tab.id === activeId;
         const running = status[tab.id]?.running;
@@ -306,10 +292,20 @@ export function WorkspaceTabBar({
       >
         <Plus size={14} />
       </button>
-      {/* One theme switch for both pages, at the end of the strip. */}
-      <div className="nf-tabbar-end" {...dragRegion}>
-        <ThemeToggle />
-      </div>
+      {/* Settings lives in the top-right corner, on every page (the theme is chosen there too). */}
+      {onOpenSettings && (
+        <div className="nf-tabbar-end" {...dragRegion}>
+          <IconButton
+            label="Settings"
+            title="Settings (Ctrl/Cmd+,)"
+            icon={<Settings />}
+            variant={settingsOpen ? 'primary' : 'ghost'}
+            size="icon-sm"
+            aria-pressed={settingsOpen}
+            onClick={onOpenSettings}
+          />
+        </div>
+      )}
     </nav>
   );
 }

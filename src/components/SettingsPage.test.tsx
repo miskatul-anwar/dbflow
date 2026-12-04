@@ -14,8 +14,8 @@ afterEach(() => {
   cleanup();
 });
 
-describe('Workspace-agnostic Settings page and top-left gear button', () => {
-  it('renders the top-left Settings gear button in WorkspaceTabBar and invokes onOpenSettings', () => {
+describe('Workspace-agnostic Settings page and top-right gear button', () => {
+  it('renders the top-right Settings gear button in WorkspaceTabBar and invokes onOpenSettings', () => {
     const onOpenSettings = vi.fn();
     render(
       <WorkspaceTabBar
@@ -53,8 +53,10 @@ describe('Workspace-agnostic Settings page and top-left gear button', () => {
     fireEvent.change(search, { target: { value: 'postgresql' } });
     expect(screen.getByLabelText(/Default SQL dialect/i)).toBeTruthy();
 
-    // Change SQL dialect
-    fireEvent.change(screen.getByLabelText(/Default SQL dialect/i), { target: { value: 'postgresql' } });
+    // Change SQL dialect through the dropdown
+    const dialect = screen.getByRole('combobox', { name: /Default SQL dialect/i });
+    fireEvent.keyDown(dialect, { key: 'Enter' });
+    fireEvent.click(screen.getByRole('option', { name: 'PostgreSQL' }));
     expect(loadAppSettings().sqlDialect).toBe('postgresql');
 
     // Navigate back

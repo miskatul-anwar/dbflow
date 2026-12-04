@@ -8,6 +8,7 @@ import { OutputSkeleton } from './components/output/OutputSkeleton';
 const OutputPage = lazy(() => import('./components/OutputPage'));
 const SettingsPage = lazy(() => import('./components/SettingsPage'));
 import { useAppSettings } from './hooks/useAppSettings';
+import { useThemeMenuToggle } from './theme/useThemeMenuToggle';
 import { OperationPalette } from './components/workflow/OperationPalette';
 import { FilesPanel } from './components/workflow/FilesPanel';
 import { FlowCanvas } from './components/workflow/FlowCanvas';
@@ -462,6 +463,7 @@ function AppShell() {
   const onOutput = location.pathname === '/output';
   const onSettings = location.pathname === '/settings';
   const { settings } = useAppSettings();
+  useThemeMenuToggle();
   const tabsApi = useWorkspaceTabs();
   const { tabs, activeId, status, addTab, closeTab, cycleTab } = tabsApi;
 

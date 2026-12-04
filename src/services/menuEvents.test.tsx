@@ -1,10 +1,15 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render } from '@testing-library/react';
 import { dispatchMenu, listenToMenu } from './menuEvents';
 import { registerWorkspaceCommands, runWorkspaceCommand } from './workspaceCommands';
 import { applyShellInfo, menuOwnsShortcuts, overlayTitleBar, shellMaterial } from './shellInfo';
-import { ThemeToggle } from '../theme/ThemeToggle';
+import { useThemeMenuToggle } from '../theme/useThemeMenuToggle';
+
+function MenuThemeHost() {
+  useThemeMenuToggle();
+  return null;
+}
 
 const shell = (value: unknown) => ((window as unknown as Record<string, unknown>).__DBE2_SHELL__ = value);
 
@@ -44,13 +49,14 @@ describe('menu bar items', () => {
     expect(second.saveWorkflow).toHaveBeenCalledTimes(1);
   });
 
-  it('"Toggle Dark Mode" goes through the theme switch', () => {
-    render(<ThemeToggle />);
-    const before = screen.getByRole('button').getAttribute('aria-pressed');
+  it('"Toggle Dark Mode" flips the theme from any page', () => {
+    render(<MenuThemeHost />);
+    const before = document.documentElement.dataset.theme;
     act(() => {
       dispatchMenu('toggle-theme', { newWorkspace: vi.fn(), closeWorkspace: vi.fn() });
     });
-    expect(screen.getByRole('button').getAttribute('aria-pressed')).not.toBe(before);
+    expect(document.documentElement.dataset.theme).toBeDefined();
+    expect(document.documentElement.dataset.theme).not.toBe(before);
   });
 
   it('listens only in the desktop app', async () => {

@@ -12,7 +12,7 @@ import { setThemePreference, themePreference, type ThemePreference } from '../th
 export type SettingsPresetId = 'balanced' | 'researcher' | 'engineer' | 'student' | 'lowMemory';
 
 export interface AppSettings {
-  // Appearance & Workspace
+  // Appearance
   theme: ThemePreference;
   compactDensity: boolean;
   showMinimap: boolean;
@@ -298,7 +298,9 @@ export function loadAppSettings(): AppSettings {
   if (cachedSettings) return cachedSettings;
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    cachedSettings = sanitizeAppSettings(raw ? (JSON.parse(raw) as Partial<AppSettings>) : undefined);
+    const stored = raw ? (JSON.parse(raw) as Partial<AppSettings>) : undefined;
+    // The applied theme (`dbe2.theme`) is the source of truth; the copy kept here can lag behind it.
+    cachedSettings = sanitizeAppSettings({ ...stored, theme: themePreference() });
   } catch {
     cachedSettings = sanitizeAppSettings(undefined);
   }

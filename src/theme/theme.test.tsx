@@ -2,7 +2,8 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 import { currentTheme, initTheme } from './theme';
-import { ThemeToggle } from './ThemeToggle';
+import SettingsPage from '../components/SettingsPage';
+import { _resetSettingsCacheForTests } from '../services/appSettings';
 
 function mockSystem(dark: boolean) {
   vi.stubGlobal('matchMedia', (q: string) => ({ matches: dark && q.includes('dark'), addEventListener: () => {}, removeEventListener: () => {} }));
@@ -11,6 +12,7 @@ function mockSystem(dark: boolean) {
 beforeEach(() => {
   cleanup();
   localStorage.clear();
+  _resetSettingsCacheForTests();
   delete document.documentElement.dataset.theme;
   mockSystem(false);
 });
@@ -33,14 +35,16 @@ describe('theme', () => {
     expect(currentTheme()).toBe('light');
   });
 
-  it('the toggle switches, applies and remembers the theme', () => {
+  it('the Settings theme control switches, applies and remembers the theme', () => {
     initTheme();
-    render(<ThemeToggle />);
-    fireEvent.click(screen.getByRole('button', { name: 'Switch to dark mode' }));
+    render(<SettingsPage onBack={() => {}} />);
+    fireEvent.click(screen.getByRole('radio', { name: 'Dark' }));
     expect(document.documentElement.dataset.theme).toBe('dark');
     expect(localStorage.getItem('dbe2.theme')).toBe('dark');
-    fireEvent.click(screen.getByRole('button', { name: 'Switch to light mode' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Light' }));
     expect(document.documentElement.dataset.theme).toBe('light');
+    fireEvent.click(screen.getByRole('radio', { name: 'System' }));
+    expect(localStorage.getItem('dbe2.theme')).toBeNull();
   });
 
   it('still works when storage is blocked', () => {
@@ -48,8 +52,8 @@ describe('theme', () => {
       throw new Error('blocked');
     });
     initTheme();
-    render(<ThemeToggle />);
-    fireEvent.click(screen.getByRole('button', { name: 'Switch to dark mode' }));
+    render(<SettingsPage onBack={() => {}} />);
+    fireEvent.click(screen.getByRole('radio', { name: 'Dark' }));
     expect(document.documentElement.dataset.theme).toBe('dark');
     vi.restoreAllMocks();
   });
