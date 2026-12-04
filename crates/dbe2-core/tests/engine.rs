@@ -910,3 +910,82 @@ fn pipeline_always_rejects_unknown_ops_and_invalid_sequences() {
         "{invalid}"
     );
 }
+
+/// The shown SQL without its timestamp line, which differs between two renders.
+fn without_timestamp(sql: &str) -> String {
+    sql.lines()
+        .filter(|l| !l.starts_with("-- Generated:"))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+#[test]
+fn sql_schema_renders_the_same_schema_in_every_dialect() {
+    let mut csv = String::from("order_id,customer,city,country,amount\n");
+    for i in 0..60 {
+        let c = i % 6;
+        csv += &format!(
+            "{},Customer {c},City {},Country {},{}.50\n",
+            100 + i,
+            c % 3,
+            c % 3,
+            i * 3
+        );
+    }
+    let r = process(
+        vec![file("orders.csv", &csv)],
+        ops(),
+        json!({"sqlDialect": "postgresql", "sqlIncludeDropTable": true}),
+    );
+    assert_eq!(r["success"], json!(true), "{}", r["error"]);
+    let schema = &r["sqlSchema"];
+    assert_eq!(schema["dialect"], json!("postgresql"));
+    assert_eq!(schema["options"]["includeDropTable"], json!(true));
+    assert_eq!(
+        schema["relations"].as_array().unwrap().len(),
+        r["relations"].as_array().unwrap().len()
+    );
+
+    let shown = r["outputFiles"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["name"] == "database_schema.sql")
+        .unwrap()["content"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let render = |dialect: &str| {
+        call(
+            "ddl.generateDDLWithOptions",
+            json!([schema["relations"], dialect, schema["options"]]),
+        )
+        .unwrap()
+        .as_str()
+        .unwrap()
+        .to_string()
+    };
+    // Rendering the run's own dialect gives back exactly the SQL on screen.
+    assert_eq!(without_timestamp(&render("postgresql")), without_timestamp(&shown));
+    let mysql = render("mysql");
+    assert!(
+        mysql.contains("-- Dialect: MYSQL") && mysql.contains("DROP TABLE IF EXISTS `"),
+        "{mysql}"
+    );
+    let sqlite = render("sqlite");
+    assert!(sqlite.contains("PRAGMA foreign_keys = OFF;"), "{sqlite}");
+    assert!(render("ansi").contains("-- Dialect: ANSI"));
+
+    // Multi-file runs carry the consolidated schema too.
+    let customers: String = std::iter::once("customer_id,name\n".to_string())
+        .chain((1..=8).map(|i| format!("{i},Name {i}\n")))
+        .collect();
+    let multi = process(
+        vec![file("customers.csv", &customers), file("orders.csv", &orders_csv())],
+        ops(),
+        json!({}),
+    );
+    assert_eq!(multi["success"], json!(true), "{}", multi["error"]);
+    assert_eq!(multi["sqlSchema"]["dialect"], json!("sqlite"));
+    assert!(!multi["sqlSchema"]["relations"].as_array().unwrap().is_empty());
+}

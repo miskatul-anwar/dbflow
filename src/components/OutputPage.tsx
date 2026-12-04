@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
-  ArrowLeft, Check, Copy, Download, Layers, GitBranch,
+  ArrowLeft, Check, Copy, Layers, GitBranch,
   Code, Activity, Database, FileText, BarChart3, Shield, Key, Cpu
 } from 'lucide-react';
 
@@ -17,10 +17,10 @@ import { GeneratedFilesSection } from './output/GeneratedFilesSection';
 import { ReportView, NormalizationJourney } from './output/ReportView';
 import { ErdSection } from './output/ErdSection';
 import { InputChecksSection } from './output/InputChecksSection';
-import { saveFileInBackground } from '../utils/saveFile';
 import { useResultViews, type ResultViews } from '../hooks/useResultViews';
 import { StatCard } from './output/StatCard';
 import { CodeViewer } from './output/CodeViewer';
+import { SqlDownloadMenu } from './output/SqlDownloadMenu';
 import { OutputSkeleton } from './output/OutputSkeleton';
 import { Button } from '@/components/ui/button';
 import type { WorkspaceTab } from '../hooks/useWorkspaceTabs';
@@ -370,13 +370,7 @@ function OutputContent({
                   <Button size="sm" onClick={() => void copySql(sqlFile.content)}>
                     {sqlCopied ? <Check className="text-teal-600" /> : <Copy />} {sqlCopied ? 'Copied' : 'Copy SQL'}
                   </Button>
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    onClick={() => saveFileInBackground('schema.sql', sqlFile.content, 'application/sql')}
-                  >
-                    <Download /> Download .sql
-                  </Button>
+                  <SqlDownloadMenu sql={sqlFile.content} schema={safeResults?.sqlSchema} />
                 </div>
               </div>
               <div className="p-4">

@@ -78,7 +78,8 @@ export const useNormalization = (): UseNormalizationReturn => {
         // only browser builds use the WebView WASM worker.
         namer: useModel && !inTauri() ? createWorkerNamer() : null,
         namingMode: useModel ? 'model' : 'rules',
-        ...extra,
+        // An option the caller leaves undefined (e.g. no dialect named on the canvas) keeps the Settings value.
+        ...Object.fromEntries(Object.entries(extra).filter(([, v]) => v !== undefined)),
       });
       runRef.current = run;
       const result = await run.promise;

@@ -1360,25 +1360,29 @@ fn finish_single(
     };
     let custom_ddl =
         ddl_opts.include_drop_table || ddl_opts.include_fk_indexes || ddl_opts.include_comments == Some(false);
+    // The relations behind the DDL travel with the result, so the page can render the schema in any dialect.
+    let mut sql_schema = Value::Null;
     if has(ops, "SQL Generator") && !a.relations_3nf.is_empty() {
-        if let Some(d) = options
+        let schema = build_schema(
+            vec![TableSchemaInput {
+                table_name: table_name.clone(),
+                headers: a.attributes.clone(),
+                rows: a.rows.clone(),
+                primary_key: a.key_result.primary_key.clone().unwrap_or_default(),
+                relations: a.relations_3nf.clone(),
+            }],
+            &[],
+        );
+        let ddl_relations = to_decomposed_relations(&schema);
+        let chosen = options
             .sql_dialect
             .as_deref()
             .and_then(Dialect::parse)
-            .or_else(|| custom_ddl.then_some(Dialect::Postgresql))
-        {
-            let schema = build_schema(
-                vec![TableSchemaInput {
-                    table_name: table_name.clone(),
-                    headers: a.attributes.clone(),
-                    rows: a.rows.clone(),
-                    primary_key: a.key_result.primary_key.clone().unwrap_or_default(),
-                    relations: a.relations_3nf.clone(),
-                }],
-                &[],
-            );
-            sql = generate_ddl_with_options(&to_decomposed_relations(&schema), d, &ddl_opts);
+            .or_else(|| custom_ddl.then_some(Dialect::Postgresql));
+        if let Some(d) = chosen {
+            sql = generate_ddl_with_options(&ddl_relations, d, &ddl_opts);
         }
+        sql_schema = sql_schema_value(&ddl_relations, chosen, &ddl_opts);
     }
     progress(Progress {
         phase: "OUTPUT".into(),
@@ -1497,6 +1501,7 @@ fn finish_single(
         ("multivaluedDependencies", raw(&a.mvds)),
         ("relationships", raw(&relationships)),
         ("erdContent", raw(&erd)),
+        ("sqlSchema", raw(&sql_schema)),
         ("cardinalityAnalysis", raw(&a.cardinality)),
         ("losslessCheck", raw(&a.lossless_check)),
         ("dependencyPreservation", raw(&a.dependency_preservation)),
@@ -1505,6 +1510,20 @@ fn finish_single(
         ("qualityAssessment", raw(&run.quality)),
         ("engine", raw(engine_name())),
     ])
+}
+
+/// What `ddl.generateDDLWithOptions` needs to render this run's schema in another dialect: the decomposed relations,
+/// the DDL options of the run, and the dialect the shown SQL is in (null for the legacy generator's output).
+fn sql_schema_value(
+    relations: &[crate::ddl::DecomposedRelation],
+    dialect: Option<Dialect>,
+    options: &DdlOptions,
+) -> Value {
+    json!({
+        "dialect": dialect.map(Dialect::name),
+        "relations": relations,
+        "options": options,
+    })
 }
 
 fn engine_name() -> &'static str {
@@ -2089,6 +2108,7 @@ fn finish_multi(
         erd = emit_mermaid_erd(&schema);
     }
     let mut sql = String::new();
+    let mut sql_schema = Value::Null;
     if has(ops, "SQL Generator") {
         progress(Progress {
             phase: "OUTPUT".into(),
@@ -2097,7 +2117,9 @@ fn finish_multi(
             message: "Generating SQL DDL…".into(),
             ..Default::default()
         });
-        sql = generate_ddl_with_options(&to_decomposed_relations(&schema), dialect, &ddl_opts);
+        let ddl_relations = to_decomposed_relations(&schema);
+        sql = generate_ddl_with_options(&ddl_relations, dialect, &ddl_opts);
+        sql_schema = sql_schema_value(&ddl_relations, Some(dialect), &ddl_opts);
     }
     progress(Progress {
         phase: "OUTPUT".into(),
@@ -2222,6 +2244,7 @@ fn finish_multi(
         ("erdDiagram", raw(&erd)),
         ("erdContent", raw(&erd)),
         ("sqlStatements", raw(&sql)),
+        ("sqlSchema", raw(&sql_schema)),
         ("reportMarkdown", raw(&report)),
         ("duration", raw(&dur)),
         ("selectedOperations", raw(ops)),

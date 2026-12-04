@@ -522,6 +522,11 @@ pub fn call(method: &str, args: Value) -> Result<Value, String> {
             let r: Vec<DecomposedRelation> = a.opt(0).unwrap_or_default();
             to(ddl::generate_ddl(&r, a.dialect(1, Dialect::Mysql)))
         }
+        "ddl.generateDDLWithOptions" => {
+            let r: Vec<DecomposedRelation> = a.opt(0).unwrap_or_default();
+            let o: ddl::DdlOptions = a.opt(2).unwrap_or_default();
+            to(ddl::generate_ddl_with_options(&r, a.dialect(1, Dialect::Mysql), &o))
+        }
         "ddl.formatCSVCell" => to(match a.0.first() {
             None => String::new(),
             Some(v) => ddl::format_csv_cell(v),
