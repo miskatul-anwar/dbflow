@@ -380,8 +380,31 @@ async function loadRelease(forceRefresh = false) {
   renderFailure(primaryError);
 }
 
+function initCommandCopy() {
+  document.querySelectorAll(".install-cmd").forEach((block) => {
+    const code = block.querySelector("code");
+    if (!code) return;
+    const copy = node("button", "copy-button", "Copy");
+    copy.type = "button";
+    copy.setAttribute("aria-label", `Copy command: ${code.textContent}`);
+    copy.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(code.textContent);
+        copy.textContent = "Copied";
+        window.setTimeout(() => {
+          copy.textContent = "Copy";
+        }, 1800);
+      } catch {
+        copy.textContent = "Unavailable";
+      }
+    });
+    block.append(copy);
+  });
+}
+
 initTheme();
 syncInstallHelp();
+initCommandCopy();
 $("refresh-release").addEventListener("click", async () => {
   const button = $("refresh-release");
   button.classList.add("is-loading");

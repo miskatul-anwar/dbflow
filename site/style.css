@@ -531,6 +531,126 @@ code {
   font-weight: 600;
 }
 
+.install-help .install-req {
+  font-size: 0.8125rem;
+  color: var(--nf-text-3);
+  margin-bottom: 10px;
+}
+
+.install-steps {
+  list-style: none;
+  counter-reset: step;
+  display: grid;
+  gap: 9px;
+  margin: 0;
+  padding: 0;
+}
+.install-steps li {
+  counter-increment: step;
+  position: relative;
+  padding-left: 30px;
+  color: var(--nf-text-2);
+  font-size: 0.875rem;
+  line-height: 1.55;
+}
+.install-steps li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  top: 1px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--nf-text);
+  background: var(--nf-hover-solid);
+  border: 1px solid var(--nf-border);
+}
+
+.install-pkgs {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.55;
+}
+.install-pkgs dt {
+  font-weight: 600;
+  color: var(--nf-text);
+  margin-top: 8px;
+}
+.install-pkgs dt:first-child {
+  margin-top: 0;
+}
+.install-pkgs dt span {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--nf-text-3);
+  margin-left: 4px;
+}
+.install-pkgs dd {
+  min-width: 0;
+  margin: 0;
+  color: var(--nf-text-2);
+}
+
+.install-cmd {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0;
+}
+.install-cmd code {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  white-space: nowrap;
+  padding: 5px 8px;
+  font-size: 0.78rem;
+}
+.install-cmd .copy-button {
+  margin-left: 0;
+  flex: none;
+}
+
+.install-steps code,
+.install-pkgs dd > code,
+.install-more code,
+.install-note code {
+  overflow-wrap: anywhere;
+}
+
+.install-help .install-note {
+  font-size: 0.8125rem;
+  margin-top: 10px;
+}
+
+.install-more {
+  margin-top: 12px;
+  border-top: 1px solid var(--nf-border);
+  padding-top: 10px;
+}
+.install-more summary {
+  cursor: pointer;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--nf-text);
+  width: fit-content;
+}
+.install-more ul {
+  display: grid;
+  gap: 7px;
+  margin: 8px 0 0;
+  padding-left: 18px;
+  color: var(--nf-text-2);
+  font-size: 0.8125rem;
+  line-height: 1.55;
+}
+
 /* ========== RELEASE WORKBENCH PANEL ========== */
 .release-panel {
   position: relative;
@@ -1010,6 +1130,13 @@ td a {
   .workbench {
     display: flex;
     flex-direction: column;
+    align-items: stretch;
+    min-width: 0;
+  }
+  .intro,
+  .release-panel,
+  .install-help {
+    min-width: 0;
   }
   .hero-col {
     display: contents;
@@ -1129,5 +1256,27 @@ td a {
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+@media (max-width: 400px) {
+  .e2-legend {
+    gap: 6px;
+    font-size: 0.9rem;
+  }
+  .pipeline-flow .flow-node {
+    padding: 4px 6px 4px 4px;
+    gap: 5px;
+  }
+  .pipeline-flow .flow-chip {
+    width: 20px;
+    height: 20px;
+  }
+  .pipeline-flow .flow-label {
+    font-size: 0.68rem;
+  }
+  .pipeline-flow .flow-edge {
+    width: 12px;
+    margin: 0 1px;
   }
 }

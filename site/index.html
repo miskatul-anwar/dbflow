@@ -134,10 +134,82 @@
                 <img id="install-logo" class="system-logo" src="assets/os/windows.png" width="18" height="18" alt="" aria-hidden="true" />
                 <span>Installing on <span id="install-system">Windows</span></span>
               </h2>
-              <p data-install="windows">Run the EXE installer (the MSI is for managed installs). If SmartScreen warns that the installer is not signed, choose <strong>More info</strong>, then <strong>Run anyway</strong>.</p>
-              <p data-install="macos" hidden>Open the DMG and drag DBE<sub>2</sub> into Applications: Apple Silicon for an M1 or newer Mac, Intel for older ones. The app is not notarized: the first time, right-click DBE<sub>2</sub> and choose <strong>Open</strong>.</p>
-              <p data-install="linux" hidden>Make the AppImage executable and run it, install the DEB (Debian, Ubuntu) or RPM (Fedora, openSUSE) package, or on Arch Linux run <code>sudo pacman -U dbe2-*.pkg.tar.zst</code>.</p>
-              <p data-install="android" hidden>Open the APK and allow your browser or file manager to install apps when asked. Needs Android 7 or newer on a 64-bit ARM phone or tablet.</p>
+              <div class="install-guide" data-install="windows">
+                <p class="install-req">Windows 10 or 11, 64-bit.</p>
+                <ol class="install-steps">
+                  <li>Download the <strong>EXE installer</strong> (<code>DBE2_…_x64-setup.exe</code>). The MSI does the same job and is meant for IT departments that deploy software to many PCs.</li>
+                  <li>Open the downloaded file. If <strong>Microsoft Defender SmartScreen</strong> says it protected your PC, click <strong>More info</strong>, then <strong>Run anyway</strong>. The warning appears because the installer is not code-signed, not because anything is wrong with it.</li>
+                  <li>Follow the installer. It needs no administrator rights and installs for your user account only.</li>
+                  <li>Start DBE<sub>2</sub> from the Start menu, or double-click a CSV or Excel file and choose DBE<sub>2</sub> under <strong>Open with</strong>.</li>
+                </ol>
+                <details class="install-more">
+                  <summary>Having trouble?</summary>
+                  <ul>
+                    <li><strong>No "Run anyway" button:</strong> your organization may block unsigned apps. Ask your IT team, or try the MSI.</li>
+                    <li><strong>The window stays blank:</strong> DBE<sub>2</sub> uses Microsoft Edge WebView2, which Windows 11 includes. On an older Windows 10 the installer downloads it, so stay online for the first install.</li>
+                    <li><strong>Update:</strong> run the newer installer over the old one. <strong>Uninstall:</strong> Settings → Apps → Installed apps → DBE<sub>2</sub>.</li>
+                  </ul>
+                </details>
+              </div>
+              <div class="install-guide" data-install="macos" hidden>
+                <p class="install-req">macOS on an Apple Silicon (M1 or newer) or Intel Mac.</p>
+                <ol class="install-steps">
+                  <li>Pick the right DMG: <strong>Apple Silicon</strong> (<code>aarch64</code>) or <strong>Intel</strong> (<code>x64</code>). Not sure? Open the Apple menu → <strong>About This Mac</strong>: "Chip: Apple M…" means Apple Silicon, "Processor: Intel" means Intel.</li>
+                  <li>Open the DMG and drag <strong>DBE<sub>2</sub></strong> onto the <strong>Applications</strong> folder, then eject the disk image.</li>
+                  <li>Open DBE<sub>2</sub> from Applications. The app is not notarized by Apple, so the first launch is blocked: open <strong>System Settings → Privacy &amp; Security</strong>, scroll down and click <strong>Open Anyway</strong>, then confirm. On macOS 14 or earlier you can instead right-click the app and choose <strong>Open</strong>.</li>
+                  <li>After that first time it opens normally, like any other app.</li>
+                </ol>
+                <details class="install-more">
+                  <summary>Having trouble?</summary>
+                  <ul>
+                    <li><strong>"DBE2 is damaged and can't be opened":</strong> macOS says this about unsigned apps downloaded from the internet. Run this in Terminal, then open the app again:
+                      <span class="install-cmd"><code>xattr -dr com.apple.quarantine /Applications/DBE2.app</code></span></li>
+                    <li><strong>"You can't open this application":</strong> you probably have the DMG for the other chip. Download the other one.</li>
+                    <li><strong>Update:</strong> drag the new version into Applications and choose <strong>Replace</strong>. <strong>Uninstall:</strong> move DBE<sub>2</sub> from Applications to the Bin.</li>
+                  </ul>
+                </details>
+              </div>
+              <div class="install-guide" data-install="linux" hidden>
+                <p class="install-req">64-bit x86 (x86_64) Linux. Choose the package that matches your distribution.</p>
+                <dl class="install-pkgs">
+                  <dt>Debian, Ubuntu, Linux Mint, Pop!_OS <span>.deb</span></dt>
+                  <dd><span class="install-cmd"><code>sudo apt install ./DBE2_*_amd64.deb</code></span></dd>
+                  <dt>Fedora, RHEL, openSUSE <span>.rpm</span></dt>
+                  <dd><span class="install-cmd"><code>sudo dnf install ./DBE2-*.x86_64.rpm</code></span>
+                    On openSUSE use <code>sudo zypper install</code> with the same file.</dd>
+                  <dt>Arch Linux, Manjaro, EndeavourOS <span>.pkg.tar.zst</span></dt>
+                  <dd><span class="install-cmd"><code>sudo pacman -U dbe2-*.pkg.tar.zst</code></span></dd>
+                  <dt>Any other distribution <span>.AppImage</span></dt>
+                  <dd>Nothing to install: make it executable and run it.
+                    <span class="install-cmd"><code>chmod +x DBE2_*_amd64.AppImage &amp;&amp; ./DBE2_*_amd64.AppImage</code></span></dd>
+                </dl>
+                <p class="install-note">Run the commands from the folder you downloaded to (usually <code>cd ~/Downloads</code>). Packages add DBE<sub>2</sub> to your app menu and pull in the libraries it needs.</p>
+                <details class="install-more">
+                  <summary>Having trouble?</summary>
+                  <ul>
+                    <li><strong>AppImage says it needs FUSE:</strong> install it with <code>sudo apt install libfuse2</code> (on Ubuntu 24.04 and newer: <code>libfuse2t64</code>).</li>
+                    <li><strong>Blank or flickering window:</strong> try starting it with <code>WEBKIT_DISABLE_DMABUF_RENDERER=1</code> in front of the command; this works around some graphics drivers.</li>
+                    <li><strong>Update:</strong> install the newer package the same way. <strong>Uninstall:</strong> remove the DBE2 package with the same package manager; for the AppImage, just delete the file.</li>
+                  </ul>
+                </details>
+              </div>
+              <div class="install-guide" data-install="android" hidden>
+                <p class="install-req">Android 7 or newer on a 64-bit ARM phone or tablet (almost every phone from the last several years).</p>
+                <ol class="install-steps">
+                  <li>On your phone, download the <strong>APK</strong> (<code>DBE2_…_android_arm64.apk</code>).</li>
+                  <li>Open it from the download notification or from your <strong>Files</strong> app.</li>
+                  <li>When Android says your browser or file manager isn't allowed to install apps, tap <strong>Settings</strong>, turn on <strong>Allow from this source</strong>, then go back and tap <strong>Install</strong>.</li>
+                  <li>If <strong>Google Play Protect</strong> warns that it doesn't recognize the app, tap <strong>More details → Install anyway</strong>. DBE<sub>2</sub> is not in the Play Store, so Play Protect has not seen it before.</li>
+                </ol>
+                <details class="install-more">
+                  <summary>Having trouble?</summary>
+                  <ul>
+                    <li><strong>"App not installed":</strong> make sure the download finished, and that the phone is 64-bit ARM. If an older version is installed, uninstall it and try again.</li>
+                    <li><strong>Large spreadsheets are slow:</strong> everything runs on the phone, so big files need plenty of free memory. Close other apps first.</li>
+                    <li><strong>Update:</strong> install the newer APK over the old one. <strong>Uninstall:</strong> long-press the app icon → <strong>Uninstall</strong>.</li>
+                  </ul>
+                </details>
+              </div>
             </section>
           </div>
 
