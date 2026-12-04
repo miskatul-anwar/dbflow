@@ -155,15 +155,13 @@ export function GeneratedFilesSection({ outputFiles }: GeneratedFilesSectionProp
                     className="border-t border-gray-200 bg-gray-50"
                   >
                     <div className="p-4">
-                      {/* Same fixed One Dark palette as the SQL viewer (CodeViewer): it reads as code in both themes. The
-                          gray-* scale is remapped in dark mode, so it would turn this panel white there. */}
-                      <div className="overflow-hidden rounded-lg bg-[#282c34]">
-                        <div className="flex items-center justify-between border-b border-[#3e4451] bg-[#21252b] px-4 py-2">
-                          <span className="font-mono text-sm text-[#abb2bf]">{file.name}</span>
+                      {/* The app's code tokens (styles/App.css), as in the SQL viewer: light in light mode, dark in dark. */}
+                      <div className="overflow-hidden rounded-lg border border-[var(--nf-code-border)] bg-[var(--nf-code-bg)]">
+                        <div className="flex items-center justify-between border-b border-[var(--nf-code-border)] bg-[var(--nf-code-bar)] px-4 py-2">
+                          <span className="font-mono text-sm text-[var(--nf-code-text)]">{file.name}</span>
                           <IconButton
                             variant="ghost"
                             size="icon-sm"
-                            className="text-[#abb2bf] hover:bg-[#3e4451] hover:text-[#e6e6e6]"
                             label={copiedFile === file.name ? `Copied ${file.name}` : `Copy ${file.name}`}
                             icon={copiedFile === file.name ? <Check /> : <Copy />}
                             onClick={() => {
@@ -202,7 +200,7 @@ function FilePreview({ file }: { file: OutputFile }) {
   const csv = useBackendValue<string>('ddl.rowsToCsv', rows ? file.content : []);
   const text = typeof file.content === 'string' ? file.content : rows ? csv : JSON.stringify(file.content, null, 2);
   return (
-    <pre className="whitespace-pre-wrap font-mono text-[13px] text-[#abb2bf]">
+    <pre className="whitespace-pre-wrap font-mono text-[13px] text-[var(--nf-code-text)]">
       {text === undefined ? 'Loading…' : text.substring(0, 1000) + (text.length > 1000 ? '\n...\n[Content truncated]' : '')}
     </pre>
   );

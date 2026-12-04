@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
-  ArrowLeft, Check, Copy, Layers, GitBranch,
+  ArrowLeft, Layers, GitBranch,
   Code, Activity, Database, FileText, BarChart3, Shield, Key, Cpu
 } from 'lucide-react';
 
@@ -19,12 +19,10 @@ import { ErdSection } from './output/ErdSection';
 import { InputChecksSection } from './output/InputChecksSection';
 import { useResultViews, type ResultViews } from '../hooks/useResultViews';
 import { StatCard } from './output/StatCard';
-import { CodeViewer } from './output/CodeViewer';
-import { SqlDownloadMenu } from './output/SqlDownloadMenu';
+import { SqlSchemaSection } from './output/SqlSchemaSection';
 import { OutputSkeleton } from './output/OutputSkeleton';
 import { Button } from '@/components/ui/button';
 import type { WorkspaceTab } from '../hooks/useWorkspaceTabs';
-import { useCopy } from '../hooks/useCopy';
 import { loadCachedResult, saveCachedResult } from '../utils/resultCache';
 
 type OutputPageProps = { tabId: string; tabs?: WorkspaceTab[] };
@@ -119,7 +117,6 @@ function OutputContent({
   const erdContent = views.erdContent;
 
   const [activeTab, setActiveTab] = useState("overview");
-  const { copied: sqlCopied, copy: copySql } = useCopy();
 
   const sidebarItems: SidebarItem[] = [
     {
@@ -361,22 +358,11 @@ function OutputContent({
           )}
 
           {activeTab === 'sql' && sqlFile?.content && (
-            <div className="overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm">
-              <div className="flex items-center justify-between border-b border-gray-200 bg-gray-50 px-5 py-3">
-                <h4 className="text-sm font-semibold text-gray-900">
-                  SQL schema <span className="hidden font-normal text-gray-500 lg:inline">{isMultiTable ? '· consolidated, all tables' : '· DDL'}</span>
-                </h4>
-                <div className="flex gap-2">
-                  <Button size="sm" onClick={() => void copySql(sqlFile.content)}>
-                    {sqlCopied ? <Check className="text-teal-600" /> : <Copy />} {sqlCopied ? 'Copied' : 'Copy SQL'}
-                  </Button>
-                  <SqlDownloadMenu sql={sqlFile.content} schema={safeResults?.sqlSchema} />
-                </div>
-              </div>
-              <div className="p-4">
-                <CodeViewer code={sqlFile.content} language="sql" />
-              </div>
-            </div>
+            <SqlSchemaSection
+              sql={sqlFile.content}
+              schema={safeResults?.sqlSchema}
+              note={isMultiTable ? 'Consolidated schema of all tables' : undefined}
+            />
           )}
 
           {activeTab === 'report' && reportFile?.content && (

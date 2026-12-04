@@ -27,6 +27,17 @@
   --nf-chrome-base: #fafafa;
   --nf-shadow: 9, 9, 11;
   --nf-ink-mix: #000000;
+  /* Code views (SQL schema, generated files): the app's surfaces and teal accent, AA contrast on --nf-code-bg. */
+  --nf-code-bg: #fafafa;
+  --nf-code-border: #e4e4e7;
+  --nf-code-bar: #f4f4f5;
+  --nf-code-text: #27272a;
+  --nf-code-gutter: #71717a;
+  --nf-code-keyword: #0f766e;
+  --nf-code-string: #15803d;
+  --nf-code-ident: #b45309;
+  --nf-code-number: #c2410c;
+  --nf-code-comment: #71717a;
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
@@ -45,6 +56,16 @@
   --nf-chrome-base: #141416;
   --nf-shadow: 0, 0, 0;
   --nf-ink-mix: #ffffff;
+  --nf-code-bg: #141416;
+  --nf-code-border: #27272a;
+  --nf-code-bar: #1c1c1f;
+  --nf-code-text: #d4d4d8;
+  --nf-code-gutter: #8e8e97;
+  --nf-code-keyword: #2dd4bf;
+  --nf-code-string: #86efac;
+  --nf-code-ident: #fcd34d;
+  --nf-code-number: #fdba74;
+  --nf-code-comment: #8e8e97;
 }
 
 /* Compact density mode (toggled in Settings -> Appearance) */

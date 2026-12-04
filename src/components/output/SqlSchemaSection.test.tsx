@@ -9,7 +9,7 @@ const saved = vi.hoisted(() => [] as Array<{ name: string; text: string }>);
 vi.mock('../../utils/saveFile', () => ({
   saveFileInBackground: (name: string, text: string) => saved.push({ name, text }),
 }));
-import { SqlDownloadMenu } from './SqlDownloadMenu';
+import { SqlSchemaSection } from './SqlSchemaSection';
 
 afterEach(() => {
   cleanup();
@@ -22,17 +22,17 @@ const csv = ['order_id,customer,city,country,amount']
 
 async function run(options: Record<string, unknown>) {
   const file = new File([csv], 'orders.csv', { type: 'text/csv' });
-  const ops = validPipeline(['3NF', 'SQL Generator']);
-  const r = (await databaseService.processFiles([file], ops, undefined, options)) as any;
+  const r = (await databaseService.processFiles([file], validPipeline(['3NF', 'SQL Generator']), undefined, options)) as any;
   expect(r.success, r.error).toBe(true);
   const sql: string = r.outputFiles.find((f: any) => f.name === 'database_schema.sql').content;
   return { sql, schema: r.sqlSchema as SqlSchema };
 }
 
 const withoutTimestamp = (s: string) => s.split('\n').filter(l => !l.startsWith('-- Generated:')).join('\n');
+const codeText = () => (screen.getByRole('region', { name: 'Code' }).textContent ?? '');
 
 describe('SQL in several dialects', () => {
-  it('renders the run schema in every dialect, matching the shown SQL for its own', async () => {
+  it('renders the run schema in every dialect, matching the generated SQL for its own', async () => {
     const { sql, schema } = await run({ sqlDialect: 'postgresql', sqlIncludeDropTable: true });
     expect(schema.dialect).toBe('postgresql');
     expect(withoutTimestamp(await renderSchemaSql(schema, 'postgresql'))).toBe(withoutTimestamp(sql));
@@ -43,28 +43,30 @@ describe('SQL in several dialects', () => {
     expect(dialectFileName('schema.sql', 'mysql')).toBe('schema.mysql.sql');
   });
 
-  it('the Download menu lists every dialect and saves the chosen one', async () => {
+  it('switching dialect shows that code, and Download saves what is on screen', async () => {
     const { sql, schema } = await run({ sqlDialect: 'sqlite' });
-    render(<SqlDownloadMenu sql={sql} schema={schema} />);
-    const trigger = screen.getByRole('button', { name: /Download/ });
-    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
-    const items = await screen.findAllByRole('menuitem');
-    expect(items).toHaveLength(SQL_DIALECTS.length);
-    expect(screen.getByText('shown above').closest('[role="menuitem"]')?.textContent).toContain('SQLite');
+    render(<SqlSchemaSection sql={sql} schema={schema} />);
+    const group = screen.getByRole('group', { name: 'SQL dialect' });
+    expect(group.querySelectorAll('button')).toHaveLength(SQL_DIALECTS.length);
+    expect(screen.getByRole('button', { name: 'SQLite' }).getAttribute('aria-pressed')).toBe('true');
+    expect(codeText()).toContain('-- Dialect: SQLITE');
 
-    fireEvent.click(screen.getByRole('menuitem', { name: /SQLite/ }));
-    expect(saved[0]).toEqual({ name: 'schema.sqlite.sql', text: sql }); // the shown dialect is saved exactly as shown
+    fireEvent.click(screen.getByRole('button', { name: 'Download' }));
+    expect(saved[0]).toEqual({ name: 'schema.sqlite.sql', text: sql }); // the run's own dialect, exactly as generated
 
-    fireEvent.pointerDown(screen.getByRole('button', { name: /Download/ }), { button: 0, ctrlKey: false });
-    fireEvent.click(await screen.findByRole('menuitem', { name: /PostgreSQL/ }));
-    await waitFor(() => expect(saved).toHaveLength(2));
-    expect(saved[1].name).toBe('schema.postgresql.sql');
-    expect(saved[1].text).toContain('-- Dialect: POSTGRESQL');
+    fireEvent.click(screen.getByRole('button', { name: 'MySQL / MariaDB' }));
+    await waitFor(() => expect(codeText()).toContain('-- Dialect: MYSQL'));
+    expect(codeText()).toContain('`');
+    expect(screen.getByRole('button', { name: 'MySQL / MariaDB' }).getAttribute('aria-busy')).toBeNull(); // spinner cleared
+    fireEvent.click(screen.getByRole('button', { name: 'Download' }));
+    expect(saved[1].name).toBe('schema.mysql.sql');
+    expect(saved[1].text).toContain('ENGINE=InnoDB');
   });
 
-  it('without a schema it keeps the plain download of the shown SQL', () => {
-    render(<SqlDownloadMenu sql="CREATE TABLE t (id INT);" schema={null} />);
-    fireEvent.click(screen.getByRole('button', { name: /Download \.sql/ }));
+  it('without a schema it shows the generated SQL and a plain download', () => {
+    render(<SqlSchemaSection sql="CREATE TABLE t (id INT);" schema={null} />);
+    expect(screen.queryByRole('group', { name: 'SQL dialect' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Download' }));
     expect(saved[0]).toEqual({ name: 'schema.sql', text: 'CREATE TABLE t (id INT);' });
   });
 });

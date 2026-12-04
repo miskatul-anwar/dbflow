@@ -40,12 +40,13 @@ interface Token {
   text: string;
 }
 
+/** Token colours are the app's code tokens (styles/App.css), so the viewer follows the light / dark theme. */
 const COLORS: Record<TokenKind, string | undefined> = {
-  comment: '#9aa3b2',
-  string: '#98c379',
-  ident: '#e5c07b',
-  number: '#d19a66',
-  keyword: '#c678dd',
+  comment: 'var(--nf-code-comment)',
+  string: 'var(--nf-code-string)',
+  ident: 'var(--nf-code-ident)',
+  number: 'var(--nf-code-number)',
+  keyword: 'var(--nf-code-keyword)',
   plain: undefined,
 };
 
@@ -224,11 +225,11 @@ export function CodeViewer({ code, language = 'sql', height = 'calc(100vh - 17re
         <span
           aria-hidden
           className="sticky left-0 select-none text-right pr-4 pl-3 shrink-0"
-          style={{ minWidth: `${gutter + 3}ch`, color: '#8b95a8', background: '#282c34' }}
+          style={{ minWidth: `${gutter + 3}ch`, color: 'var(--nf-code-gutter)', background: 'var(--nf-code-bg)' }}
         >
           {i + 1}
         </span>
-        <span className="whitespace-pre pr-6" style={{ color: '#abb2bf' }}>
+        <span className="whitespace-pre pr-6" style={{ color: 'var(--nf-code-text)' }}>
           <Row line={lines[i]} startsInBlock={blockStarts[i] === 1} highlight={highlight} />
         </span>
       </div>,
@@ -242,10 +243,10 @@ export function CodeViewer({ code, language = 'sql', height = 'calc(100vh - 17re
       role="region"
       aria-label="Code"
       tabIndex={0}
-      className="overflow-auto rounded-lg"
+      className="overflow-auto rounded-lg border border-[var(--nf-code-border)]"
       style={{
         height,
-        background: '#282c34',
+        background: 'var(--nf-code-bg)',
         fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace',
         fontSize: 13,
       }}
