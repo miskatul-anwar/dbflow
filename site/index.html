@@ -95,10 +95,13 @@
             </section>
 
             <section class="install-help" id="install" aria-labelledby="install-title">
-              <h2 id="install-title">Installing on <span id="install-system">Windows</span></h2>
+              <h2 id="install-title" class="install-heading">
+                <img id="install-logo" class="system-logo" src="assets/os/windows.png" width="18" height="18" alt="" aria-hidden="true" />
+                <span>Installing on <span id="install-system">Windows</span></span>
+              </h2>
               <p data-install="windows">Run the EXE installer (the MSI is for managed installs). If SmartScreen warns that the installer is not signed, choose <strong>More info</strong>, then <strong>Run anyway</strong>.</p>
               <p data-install="macos" hidden>Open the DMG and drag DBE<sub>2</sub> into Applications: Apple Silicon for an M1 or newer Mac, Intel for older ones. The app is not notarized: the first time, right-click DBE<sub>2</sub> and choose <strong>Open</strong>.</p>
-              <p data-install="linux" hidden>Make the AppImage executable and run it, or install the DEB (Debian, Ubuntu) or RPM (Fedora, openSUSE) package.</p>
+              <p data-install="linux" hidden>Make the AppImage executable and run it, install the DEB (Debian, Ubuntu) or RPM (Fedora, openSUSE) package, or on Arch Linux run <code>sudo pacman -U dbe2-*.pkg.tar.zst</code>.</p>
               <p data-install="android" hidden>Open the APK and allow your browser or file manager to install apps when asked. Needs Android 7 or newer on a 64-bit ARM phone or tablet.</p>
             </section>
           </div>

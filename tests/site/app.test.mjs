@@ -28,7 +28,7 @@ const release = {
     digest: `sha256:${"a".repeat(64)}`,
   })),
 };
-async function mount(platform, response) {
+async function mount(platform, responder) {
   const dom = new JSDOM(html, { url: "https://example.test/" });
   Object.defineProperty(dom.window.navigator, "platform", {
     configurable: true,
@@ -40,10 +40,11 @@ async function mount(platform, response) {
   });
   globalThis.document = dom.window.document;
   globalThis.window = dom.window;
-  globalThis.fetch = async () => response;
+  globalThis.fetch =
+    typeof responder === "function" ? responder : async () => responder;
   vi.resetModules();
   await import("../../site/app.js");
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  await new Promise((resolve) => setTimeout(resolve, 10));
   return dom;
 }
 
@@ -143,5 +144,27 @@ test("toggles between light and dark themes and persists the choice", async () =
   assert.equal(toggle.getAttribute("aria-pressed"), "false");
   assert.equal(meta.getAttribute("content"), "#fafafa");
   assert.equal(dom.window.localStorage.getItem("dbe2.theme"), "light");
+  dom.window.close();
+});
+
+test("falls back to static release.json on GitHub 403 rate limit and renders PNG OS logos", async () => {
+  const dom = await mount("Linux x86_64", async (reqUrl) => {
+    if (String(reqUrl).includes("api.github.com")) return { ok: false, status: 403 };
+    if (String(reqUrl).includes("release.json")) return { ok: true, json: async () => release };
+    return { ok: false, status: 404 };
+  });
+  const document = dom.window.document;
+  assert.equal(document.querySelector("#release-version").textContent, "Version 6.0.0");
+  assert.equal(document.querySelector("#install-system").textContent, "Linux");
+  assert.equal(document.querySelector('[data-install="linux"]').hidden, false);
+  const logos = [...document.querySelectorAll(".system-tab img.system-logo")].map((img) =>
+    img.getAttribute("src"),
+  );
+  assert.deepEqual(logos, [
+    "assets/os/windows.png",
+    "assets/os/macos.png",
+    "assets/os/linux.png",
+    "assets/os/android.png",
+  ]);
   dom.window.close();
 });

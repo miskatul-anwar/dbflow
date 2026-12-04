@@ -628,6 +628,27 @@ code {
   color: var(--nf-accent);
 }
 
+.system-logo {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  object-fit: contain;
+  display: inline-block;
+  vertical-align: middle;
+}
+
+.install-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.table-system {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
 .system-icon {
   width: 16px;
   height: 16px;

@@ -10,6 +10,9 @@ import {
 
 const $ = (id) => document.getElementById(id);
 const THEME_KEY = "dbe2.theme";
+const RELEASE_CACHE_KEY = "dbe2.latestRelease";
+const RELEASE_CACHE_TTL_MS = 10 * 60 * 1000;
+const STATIC_RELEASE_URL = "./release.json";
 const detected = detectSystem(navigator);
 const state = {
   installers: [],
@@ -93,29 +96,26 @@ function node(tag, className, content) {
   return element;
 }
 
-const iconPaths = {
-  windows: ["M3 4h8v7H3z", "M13 4h8v7h-8z", "M3 13h8v7H3z", "M13 13h8v7h-8z"],
-  macos: ["M4 5h16v11H4z", "M2 19h20"],
-  linux: ["M4 5h16v14H4z", "m8 9 3 3-3 3", "M13 16h4"],
-  android: ["M7 3h10v18H7z", "M11 18h2"],
-};
+function systemLogo(systemId) {
+  const img = document.createElement("img");
+  img.className = "system-logo";
+  img.src = `assets/os/${systemId}.png`;
+  img.width = 16;
+  img.height = 16;
+  img.alt = "";
+  img.setAttribute("aria-hidden", "true");
+  return img;
+}
 
-function systemIcon(systemId) {
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("class", "system-icon");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("fill", "none");
-  svg.setAttribute("stroke", "currentColor");
-  svg.setAttribute("stroke-width", "1.8");
-  svg.setAttribute("stroke-linecap", "round");
-  svg.setAttribute("stroke-linejoin", "round");
-  svg.setAttribute("aria-hidden", "true");
-  for (const shape of iconPaths[systemId] || []) {
-    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-    path.setAttribute("d", shape);
-    svg.append(path);
-  }
-  return svg;
+function syncInstallHelp() {
+  const name = SYSTEMS.find((item) => item.id === state.system)?.name || "";
+  const heading = $("install-system");
+  if (heading) heading.textContent = name;
+  const logo = $("install-logo");
+  if (logo) logo.src = `assets/os/${state.system}.png`;
+  document.querySelectorAll("[data-install]").forEach((element) => {
+    element.hidden = element.dataset.install !== state.system;
+  });
 }
 
 function renderTabs() {
@@ -124,7 +124,7 @@ function renderTabs() {
   for (const system of SYSTEMS) {
     const button = node("button", "system-tab");
     button.type = "button";
-    button.append(systemIcon(system.id), node("span", "", system.name));
+    button.append(systemLogo(system.id), node("span", "", system.name));
     button.setAttribute("aria-pressed", String(state.system === system.id));
     button.addEventListener("click", () => {
       state.system = system.id;
@@ -138,11 +138,7 @@ function renderTabs() {
 function renderChoices() {
   const target = $("installer-list");
   target.replaceChildren();
-  $("install-system").textContent =
-    SYSTEMS.find((item) => item.id === state.system)?.name || "";
-  document.querySelectorAll("[data-install]").forEach((element) => {
-    element.hidden = element.dataset.install !== state.system;
-  });
+  syncInstallHelp();
   const current = state.installers.filter(
     (item) => item.system === state.system,
   );
@@ -219,8 +215,12 @@ function renderAllFiles() {
     const platform =
       SYSTEMS.find((item) => item.id === installer.system)?.name ||
       installer.system;
+    const systemCell = node("td");
+    const systemWrap = node("span", "table-system");
+    systemWrap.append(systemLogo(installer.system), node("span", "", platform));
+    systemCell.append(systemWrap);
     row.append(
-      node("td", "", platform),
+      systemCell,
       node(
         "td",
         "",
@@ -303,23 +303,86 @@ function renderFailure(error) {
       : "The latest release could not be loaded. Open it on GitHub to download.";
 }
 
-async function loadRelease() {
-  const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), 10000);
+function readCachedRelease() {
   try {
-    const response = await fetch(RELEASE_API_URL, {
-      headers: { Accept: "application/vnd.github+json" },
-      signal: controller.signal,
-    });
-    if (!response.ok) throw new Error(String(response.status));
-    renderRelease(await response.json());
-  } catch (error) {
-    renderFailure(error);
-  } finally {
-    window.clearTimeout(timeout);
+    const raw = window.localStorage?.getItem(RELEASE_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || !parsed.data) return null;
+    return parsed;
+  } catch {
+    return null;
   }
 }
 
+function writeCachedRelease(data) {
+  try {
+    window.localStorage?.setItem(
+      RELEASE_CACHE_KEY,
+      JSON.stringify({ savedAt: Date.now(), data }),
+    );
+  } catch {
+    /* ignore quota/storage errors */
+  }
+}
+
+async function fetchJson(url, headers, signal) {
+  const response = await fetch(url, { headers, signal });
+  if (!response.ok) throw new Error(String(response.status));
+  return response.json();
+}
+
+async function loadRelease(forceRefresh = false) {
+  const cached = readCachedRelease();
+  if (!forceRefresh && cached && Date.now() - cached.savedAt < RELEASE_CACHE_TTL_MS) {
+    try {
+      renderRelease(cached.data);
+      return;
+    } catch {
+      /* fall through to network fetch */
+    }
+  }
+
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), 10000);
+  let primaryError = null;
+  try {
+    const live = await fetchJson(
+      RELEASE_API_URL,
+      { Accept: "application/vnd.github+json" },
+      controller.signal,
+    );
+    writeCachedRelease(live);
+    renderRelease(live);
+    return;
+  } catch (error) {
+    primaryError = error;
+  }
+
+  // Fallback to same-origin static snapshot generated by pages.yml (immune to GitHub IP rate limits).
+  try {
+    const snapshot = await fetchJson(STATIC_RELEASE_URL, {}, controller.signal);
+    writeCachedRelease(snapshot);
+    renderRelease(snapshot);
+    return;
+  } catch {
+    /* try stale cache next */
+  } finally {
+    window.clearTimeout(timeout);
+  }
+
+  if (cached?.data) {
+    try {
+      renderRelease(cached.data);
+      return;
+    } catch {
+      /* fall through */
+    }
+  }
+  renderFailure(primaryError);
+}
+
 initTheme();
-$("refresh-release").addEventListener("click", loadRelease);
+syncInstallHelp();
+$("refresh-release").addEventListener("click", () => void loadRelease(true));
 loadRelease();
