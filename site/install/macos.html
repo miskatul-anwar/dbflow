@@ -73,26 +73,25 @@
             <a href="android.html"><img class="system-logo" src="../assets/os/android.png" width="16" height="16" alt="" />Android</a>
           </nav>
           <article class="guide-article install-guide">
-            <h1 class="install-heading"><img class="system-logo" src="../assets/os/macos.png" width="22" height="22" alt="" />Install on macOS</h1>
+            <h1 class="install-heading"><img class="system-logo" src="../assets/os/macos.png" width="26" height="26" alt="" />Install on macOS</h1>
             <p class="install-req">macOS on an Apple Silicon (M1 or newer) or Intel Mac.</p>
-                        <ol class="install-steps">
-                          <li>Pick the right DMG: <strong>Apple Silicon</strong> (<code>aarch64</code>) or <strong>Intel</strong> (<code>x64</code>). Not sure? Open the Apple menu → <strong>About This Mac</strong>: "Chip: Apple M…" means Apple Silicon, "Processor: Intel" means Intel.</li>
-                          <li>Open the DMG and drag <strong>DBE<sub>2</sub></strong> onto the <strong>Applications</strong> folder, then eject the disk image.</li>
-                          <li>Open DBE<sub>2</sub> from Applications. The app is not notarized by Apple, so the first launch is blocked: open <strong>System Settings → Privacy &amp; Security</strong>, scroll down and click <strong>Open Anyway</strong>, then confirm. On macOS 14 or earlier you can instead right-click the app and choose <strong>Open</strong>.</li>
-                          <li>After that first time it opens normally, like any other app.</li>
-                        </ol>
-                        <details class="install-more">
-                          <summary>Having trouble?</summary>
-                          <ul>
-                            <li><strong>"DBE2 is damaged and can't be opened":</strong> macOS says this about unsigned apps downloaded from the internet. Run this in Terminal, then open the app again:
-                              <span class="install-cmd"><code>xattr -dr com.apple.quarantine /Applications/DBE2.app</code></span></li>
-                            <li><strong>"You can't open this application":</strong> you probably have the DMG for the other chip. Download the other one.</li>
-                            <li><strong>Update:</strong> drag the new version into Applications and choose <strong>Replace</strong>. <strong>Uninstall:</strong> move DBE<sub>2</sub> from Applications to the Bin.</li>
-                          </ul>
-                        </details>
+            <ol class="install-steps">
+              <li>Pick the right DMG: <strong>Apple Silicon</strong> (<code>aarch64</code>) or <strong>Intel</strong> (<code>x64</code>). Not sure? Open the Apple menu → <strong>About This Mac</strong>: "Chip: Apple M…" means Apple Silicon, "Processor: Intel" means Intel.</li>
+              <li>Open the DMG and drag <strong>DBE<sub>2</sub></strong> onto the <strong>Applications</strong> folder, then eject the disk image.</li>
+              <li>Open DBE<sub>2</sub> from Applications. The app is not notarized by Apple, so the first launch is blocked: open <strong>System Settings → Privacy &amp; Security</strong>, scroll down and click <strong>Open Anyway</strong>, then confirm. On macOS 14 or earlier you can instead right-click the app and choose <strong>Open</strong>.</li>
+              <li>After that first time it opens normally, like any other app.</li>
+            </ol>
+            <details class="install-more">
+              <summary>Having trouble?</summary>
+              <ul>
+                <li><strong>"DBE2 is damaged and can't be opened":</strong> macOS says this about unsigned apps downloaded from the internet. Run this in Terminal, then open the app again:
+                  <span class="install-cmd"><code>xattr -dr com.apple.quarantine /Applications/DBE2.app</code></span></li>
+                <li><strong>"You can't open this application":</strong> you probably have the DMG for the other chip. Download the other one.</li>
+                <li><strong>Update:</strong> drag the new version into Applications and choose <strong>Replace</strong>. <strong>Uninstall:</strong> move DBE<sub>2</sub> from Applications to the Bin.</li>
+              </ul>
+            </details>
           </article>
-          <section class="release-panel os-files" aria-labelledby="release-version" aria-live="polite">
-  
+          <section class="release-panel os-files" aria-labelledby="release-version">
             <div class="release-header">
               <div class="release-title-row">
                 <h2 id="release-version">Latest version</h2>

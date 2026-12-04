@@ -73,32 +73,31 @@
             <a href="android.html"><img class="system-logo" src="../assets/os/android.png" width="16" height="16" alt="" />Android</a>
           </nav>
           <article class="guide-article install-guide">
-            <h1 class="install-heading"><img class="system-logo" src="../assets/os/linux.png" width="22" height="22" alt="" />Install on Linux</h1>
+            <h1 class="install-heading"><img class="system-logo" src="../assets/os/linux.png" width="26" height="26" alt="" />Install on Linux</h1>
             <p class="install-req">64-bit x86 (x86_64) Linux. Choose the package that matches your distribution.</p>
-                        <dl class="install-pkgs">
-                          <dt>.deb</dt>
-                          <dd><b>Debian, Ubuntu, Linux Mint, Pop!_OS</b><span class="install-cmd"><code>sudo apt install ./DBE2_*_amd64.deb</code></span></dd>
-                          <dt>.rpm</dt>
-                          <dd><b>Fedora, RHEL, openSUSE</b><span class="install-cmd"><code>sudo dnf install ./DBE2-*.x86_64.rpm</code></span>
-                            On openSUSE use <code>sudo zypper install</code> with the same file.</dd>
-                          <dt>.pkg.tar.zst</dt>
-                          <dd><b>Arch Linux, Manjaro, EndeavourOS</b><span class="install-cmd"><code>sudo pacman -U dbe2-*.pkg.tar.zst</code></span></dd>
-                          <dt>.AppImage</dt>
-                          <dd><b>Any other distribution</b>Nothing to install: make it executable and run it.
-                            <span class="install-cmd"><code>chmod +x DBE2_*_amd64.AppImage &amp;&amp; ./DBE2_*_amd64.AppImage</code></span></dd>
-                        </dl>
-                        <p class="install-note">Run the commands from the folder you downloaded to (usually <code>cd ~/Downloads</code>). Packages add DBE<sub>2</sub> to your app menu and pull in the libraries it needs.</p>
-                        <details class="install-more">
-                          <summary>Having trouble?</summary>
-                          <ul>
-                            <li><strong>AppImage says it needs FUSE:</strong> install it with <code>sudo apt install libfuse2</code> (on Ubuntu 24.04 and newer: <code>libfuse2t64</code>).</li>
-                            <li><strong>Blank or flickering window:</strong> try starting it with <code>WEBKIT_DISABLE_DMABUF_RENDERER=1</code> in front of the command; this works around some graphics drivers.</li>
-                            <li><strong>Update:</strong> install the newer package the same way. <strong>Uninstall:</strong> remove the DBE2 package with the same package manager; for the AppImage, just delete the file.</li>
-                          </ul>
-                        </details>
+            <dl class="install-pkgs">
+              <dt>.deb</dt>
+              <dd><b>Debian, Ubuntu, Linux Mint, Pop!_OS</b><span class="install-cmd"><code>sudo apt install ./DBE2_*_amd64.deb</code></span></dd>
+              <dt>.rpm</dt>
+              <dd><b>Fedora, RHEL, openSUSE</b><span class="install-cmd"><code>sudo dnf install ./DBE2-*.x86_64.rpm</code></span>
+                On openSUSE use <code>sudo zypper install</code> with the same file.</dd>
+              <dt>.pkg.tar.zst</dt>
+              <dd><b>Arch Linux, Manjaro, EndeavourOS</b><span class="install-cmd"><code>sudo pacman -U dbe2-*.pkg.tar.zst</code></span></dd>
+              <dt>.AppImage</dt>
+              <dd><b>Any other distribution</b>Nothing to install: make it executable and run it.
+                <span class="install-cmd"><code>chmod +x DBE2_*_amd64.AppImage &amp;&amp; ./DBE2_*_amd64.AppImage</code></span></dd>
+            </dl>
+            <p class="install-note">Run the commands from the folder you downloaded to (usually <code>cd&nbsp;~/Downloads</code>). Packages add DBE<sub>2</sub> to your app menu and pull in the libraries it needs.</p>
+            <details class="install-more">
+              <summary>Having trouble?</summary>
+              <ul>
+                <li><strong>AppImage says it needs FUSE:</strong> install it with <code>sudo apt install libfuse2</code> (on Ubuntu 24.04 and newer: <code>libfuse2t64</code>).</li>
+                <li><strong>Blank or flickering window:</strong> try starting it with <code>WEBKIT_DISABLE_DMABUF_RENDERER=1</code> in front of the command; this works around some graphics drivers.</li>
+                <li><strong>Update:</strong> install the newer package the same way. <strong>Uninstall:</strong> remove the DBE2 package with the same package manager; for the AppImage, just delete the file.</li>
+              </ul>
+            </details>
           </article>
-          <section class="release-panel os-files" aria-labelledby="release-version" aria-live="polite">
-  
+          <section class="release-panel os-files" aria-labelledby="release-version">
             <div class="release-header">
               <div class="release-title-row">
                 <h2 id="release-version">Latest version</h2>

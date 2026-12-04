@@ -50,7 +50,7 @@ async function mount(page, platform, responder) {
 
 const ok = { ok: true, json: async () => release };
 
-test("home shows no release panel and makes no release lookup", async () => {
+test("home shows no release panel, makes no release lookup, and adapts the install CTA to the visitor OS", async () => {
   let calls = 0;
   const dom = await mount("index.html", "Win32", async () => {
     calls += 1;
@@ -59,6 +59,27 @@ test("home shows no release panel and makes no release lookup", async () => {
   const document = dom.window.document;
   assert.equal(document.querySelector(".release-panel"), null);
   assert.equal(calls, 0);
+  assert.equal(
+    document.querySelector("#hero-cta").getAttribute("href"),
+    "install/windows.html",
+  );
+  assert.equal(
+    document.querySelector("#hero-cta-label").textContent,
+    "Install for Windows",
+  );
+  assert.equal(document.querySelector("#hero-cta-all").hidden, false);
+  dom.window.close();
+});
+
+test("install index badges the visitor's detected OS", async () => {
+  const dom = await mount("install/index.html", "Linux x86_64", ok);
+  const document = dom.window.document;
+  assert.equal(
+    document.querySelector('.os-index-row[data-system="linux"] .os-index-badge')
+      ?.textContent,
+    "This device",
+  );
+  assert.equal(document.querySelectorAll(".os-index-badge").length, 1);
   dom.window.close();
 });
 

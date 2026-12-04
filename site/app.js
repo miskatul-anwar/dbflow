@@ -20,7 +20,6 @@ const STATIC_RELEASE_URL = new URL("release.json", SITE_ROOT);
 const detected = detectSystem(navigator);
 const state = { installers: [] };
 
-const siteUrl = (path) => new URL(path, SITE_ROOT).href;
 const systemName = (id) => SYSTEMS.find((item) => item.id === id)?.name || id;
 
 function readStoredTheme() {
@@ -96,17 +95,6 @@ function node(tag, className, content) {
   if (className) element.className = className;
   if (content != null) element.textContent = content;
   return element;
-}
-
-function systemLogo(systemId) {
-  const img = document.createElement("img");
-  img.className = "system-logo";
-  img.src = siteUrl(`assets/os/${systemId}.png`);
-  img.width = 16;
-  img.height = 16;
-  img.alt = "";
-  img.setAttribute("aria-hidden", "true");
-  return img;
 }
 
 const DOWNLOAD_ICON =
@@ -351,17 +339,25 @@ function initCommandCopy() {
   });
 }
 
-initTheme();
-initCommandCopy();
-$("refresh-release")?.addEventListener("click", async () => {
-  const button = $("refresh-release");
-  button.classList.add("is-loading");
-  button.disabled = true;
-  try {
-    await loadRelease(true);
-  } finally {
-    button.classList.remove("is-loading");
-    button.disabled = false;
+function initSystemHints() {
+  if (!SYSTEMS.some((item) => item.id === detected.id)) return;
+  const cta = $("hero-cta");
+  if (cta) {
+    cta.href = `install/${detected.id}.html`;
+    const label = $("hero-cta-label");
+    if (label) label.textContent = `Install for ${systemName(detected.id)}`;
+    const allLink = $("hero-cta-all");
+    if (allLink) allLink.hidden = false;
   }
-});
+  const indexRow = document.querySelector(
+    `.os-index-row[data-system="${detected.id}"] .os-index-name`,
+  );
+  if (indexRow) {
+    indexRow.append(node("span", "os-index-badge", "This device"));
+  }
+}
+
+initTheme();
+initSystemHints();
+initCommandCopy();
 if ($("loading-state")) loadRelease();

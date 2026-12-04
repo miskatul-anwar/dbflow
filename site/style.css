@@ -48,6 +48,8 @@
   --nf-accent-hover: #0f766e;
   --nf-accent-soft: #f0fdfa;
   --nf-accent-border: #99f6e4;
+  --nf-edu: #6366f1;
+  --sd-b: #8b5cf6;
 
   --nf-btn-bg: #18181b;
   --nf-btn-hover: #27272a;
@@ -85,6 +87,8 @@
   --nf-accent-hover: #5eead4;
   --nf-accent-soft: #10302f;
   --nf-accent-border: #115e59;
+  --nf-edu: #818cf8;
+  --sd-b: #a78bfa;
 
   --nf-btn-bg: #fafafa;
   --nf-btn-hover: #e4e4e7;
@@ -299,6 +303,25 @@ code {
   gap: 4px;
 }
 
+.topbar-icon-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: 1px solid var(--nf-border);
+  background: var(--nf-surface);
+  color: var(--nf-text-2);
+  text-decoration: none;
+  transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
+}
+.topbar-icon-link:hover {
+  color: var(--nf-text);
+  background: var(--nf-hover);
+  border-color: var(--nf-border-strong);
+  text-decoration: none;
+}
 
 .theme-toggle {
   display: inline-flex;
@@ -437,8 +460,8 @@ code {
   background: color-mix(in srgb, var(--nf-accent) 8%, var(--nf-surface));
 }
 .e2-term--edu {
-  border-color: color-mix(in srgb, #6366f1 35%, var(--nf-border));
-  background: color-mix(in srgb, #6366f1 8%, var(--nf-surface));
+  border-color: color-mix(in srgb, var(--nf-edu) 35%, var(--nf-border));
+  background: color-mix(in srgb, var(--nf-edu) 8%, var(--nf-surface));
 }
 
 .e2-term--eng svg {
@@ -446,7 +469,7 @@ code {
 }
 
 .e2-term--edu svg {
-  color: #6366f1;
+  color: var(--nf-edu);
 }
 
 .lead {
@@ -468,17 +491,13 @@ code {
 .flow-node {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 5px 10px 5px 6px;
+  gap: 6px;
+  padding: 5px 9px 5px 5px;
   background: var(--nf-surface);
   border: 1px solid var(--nf-border);
   border-radius: 9px;
   box-shadow: var(--nf-shadow-sm);
   flex: none;
-}
-.flow-node:has(.flow-chip--teal) {
-  flex: 0 1 auto;
-  min-width: 0;
 }
 
 .flow-chip {
@@ -518,23 +537,58 @@ code {
 }
 
 .flow-label {
-  font-size: 0.78rem;
+  font-size: 0.75rem;
   font-weight: 500;
   line-height: 1.25;
   color: var(--nf-text);
   white-space: nowrap;
 }
-.flow-chip--teal + .flow-label {
-  white-space: normal;
-}
 
 .flow-edge {
   display: block;
   flex: none;
-  width: 24px;
+  width: 18px;
   height: 12px;
   margin: 0 2px;
   color: var(--nf-text-3);
+}
+
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  margin-top: 22px;
+}
+
+.hero-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 16px;
+  border: 1px solid var(--nf-btn-bg);
+  border-radius: 9px;
+  background: var(--nf-btn-bg);
+  color: var(--nf-btn-text);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background-color 150ms ease, border-color 150ms ease, transform 150ms ease;
+}
+.hero-cta:hover {
+  background: var(--nf-btn-hover);
+  border-color: var(--nf-btn-hover);
+  color: var(--nf-btn-text);
+}
+.hero-cta:active {
+  transform: scale(0.98);
+}
+.hero-cta-arrow {
+  transition: transform 150ms ease;
+}
+.hero-cta:hover .hero-cta-arrow {
+  transform: translateX(3px);
 }
 
 /* ========== HOME: WORKED EXAMPLE ==========
@@ -542,7 +596,6 @@ code {
    Repeated values are tinted with the colour of the table they move to. */
 .schema-demo {
   --sd-a: var(--nf-accent);
-  --sd-b: #8b5cf6;
   align-self: center;
   margin: 0;
   padding: 18px;
@@ -941,41 +994,6 @@ code {
   }
 }
 
-.refresh-button {
-  position: absolute;
-  top: 14px;
-  right: 14px;
-  z-index: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  border: 1px solid var(--nf-border);
-  border-radius: 8px;
-  background: var(--nf-surface);
-  color: var(--nf-text-2);
-  cursor: pointer;
-  transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
-}
-.refresh-button:hover:not(:disabled) {
-  color: var(--nf-text);
-  background: var(--nf-hover);
-  border-color: var(--nf-border-strong);
-}
-.refresh-button:disabled {
-  cursor: progress;
-}
-.refresh-button.is-loading svg {
-  animation: refresh-spin 0.8s linear infinite;
-}
-@keyframes refresh-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 .release-header {
   padding: 20px 22px 0;
 }
@@ -987,7 +1005,6 @@ code {
   justify-content: flex-start;
   gap: 8px 12px;
   margin-bottom: 4px;
-  padding-right: 44px;
 }
 
 .release-header h2 {
@@ -1051,9 +1068,7 @@ code {
 .compatibility-note {
   font-size: 0.8125rem;
   line-height: 1.5;
-  margin: 0 0 12px;
-}
-.compatibility-note {
+  margin: 12px 0;
   background: var(--nf-warn-bg);
   border-left: 3px solid var(--nf-warn-border);
   color: var(--nf-warn-text);
@@ -1062,9 +1077,6 @@ code {
 }
 
 /* Installers: one ledger, rows on hairlines, specs in a mono column */
-#installer-list {
-  padding-top: 6px;
-}
 .installer-grid {
   display: grid;
   margin: 0 -22px;
@@ -1291,26 +1303,8 @@ td {
 .verify-note code {
   white-space: nowrap;
 }
-
-/* ========== FOOTER ========== */
-.topbar-icon-link {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  border: 1px solid var(--nf-border);
-  background: var(--nf-surface);
-  color: var(--nf-text-2);
-  text-decoration: none;
-  transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
-}
-.topbar-icon-link:hover {
-  color: var(--nf-text);
-  background: var(--nf-hover);
-  border-color: var(--nf-border-strong);
-  text-decoration: none;
+.release-panel:has(#release-content[hidden]) .verify-note {
+  display: none;
 }
 
 /* ========== PAGES ========== */
@@ -1420,7 +1414,7 @@ td {
 }
 .os-index-row {
   display: grid;
-  grid-template-columns: 20px 110px minmax(0, 1fr) auto;
+  grid-template-columns: 20px 168px minmax(0, 1fr) auto;
   align-items: center;
   gap: 16px;
   padding: 18px 4px;
@@ -1437,8 +1431,22 @@ td {
   height: 20px;
 }
 .os-index-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   font-weight: 600;
   letter-spacing: -0.015em;
+}
+.os-index-badge {
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  font-weight: 500;
+  color: var(--nf-accent);
+  padding: 1px 6px;
+  border: 1px solid var(--nf-accent-border);
+  border-radius: 4px;
+  background: var(--nf-accent-soft);
+  white-space: nowrap;
 }
 .os-index-sum {
   color: var(--nf-text-2);
@@ -1517,7 +1525,7 @@ td {
 .os-files .installer-card {
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 4px 12px;
-  padding: 12px 18px;
+  padding: 12px 22px;
 }
 .os-files .installer-specs {
   grid-row: 2;
@@ -1529,9 +1537,6 @@ td {
 .os-files .download-button {
   grid-row: 1 / span 2;
   grid-column: 2;
-}
-.os-files .installer-grid {
-  margin: 0 -22px;
 }
 .os-files .release-footer {
   flex-direction: column;
@@ -1594,6 +1599,12 @@ td {
   .highlight-list {
     grid-template-columns: minmax(0, 1fr);
   }
+  .highlight-list li:nth-last-child(2) {
+    border-bottom: 1px solid var(--nf-border);
+  }
+  .highlight-list li:last-child {
+    border-bottom: 0;
+  }
   .os-index-row {
     grid-template-columns: 20px minmax(0, 1fr) auto;
     row-gap: 2px;
@@ -1609,10 +1620,16 @@ td {
 }
 
 @media (max-width: 520px) {
-    .pipeline-flow {
+  .pipeline-flow {
     flex-wrap: nowrap;
-    overflow-x: auto;
-    padding-bottom: 2px;
+    max-width: 100%;
+  }
+  .flow-node:has(.flow-chip--teal) {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  .flow-chip--teal + .flow-label {
+    white-space: normal;
   }
   .flow-node {
     padding: 4px 8px 4px 5px;
@@ -1626,7 +1643,7 @@ td {
     font-size: 0.73rem;
   }
   .flow-edge {
-    width: 16px;
+    width: 14px;
   }
   .installer-card {
     gap: 12px;
@@ -1640,9 +1657,6 @@ td {
   }
   .install-pkgs dd {
     padding-top: 0;
-  }
-  .site-footer {
-    justify-content: center;
   }
 }
 
@@ -1669,14 +1683,20 @@ td {
   .sd-flat {
     font-size: 0.7rem;
   }
+  .sd-step {
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 14px 0;
+  }
+  .sd-fd {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
   .sd-entities {
     gap: 6px;
   }
   .sd-entity p {
     padding: 4px 6px;
-  }
-  .sd-fd code:last-child {
-    display: none;
   }
   .e2-legend {
     gap: 5px;
