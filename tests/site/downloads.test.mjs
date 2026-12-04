@@ -26,6 +26,7 @@ const fixture = {
     asset("DBE2_6.0.0_amd64.AppImage"),
     asset("DBE2_6.0.0_amd64.deb"),
     asset("DBE₂-6.0.0-1.x86_64.rpm"),
+    asset("dbe2-6.0.0-1-x86_64.pkg.tar.zst"),
     asset("DBE2_6.0.0_android_arm64.apk"),
     asset("DBE2_aarch64.app.tar.gz"),
     asset("DBE2_6.0.0_x64-setup.exe", {
@@ -34,9 +35,9 @@ const fixture = {
   ],
 };
 
-test("lists only the eight installable, trusted release assets in useful order", () => {
+test("lists only the nine installable, trusted release assets in useful order", () => {
   const files = getInstallers(fixture);
-  assert.equal(files.length, 8);
+  assert.equal(files.length, 9);
   assert.deepEqual(
     files.map((file) => file.kind),
     [
@@ -47,6 +48,7 @@ test("lists only the eight installable, trusted release assets in useful order",
       "AppImage",
       "DEB package",
       "RPM package",
+      "Arch package",
       "APK",
     ],
   );

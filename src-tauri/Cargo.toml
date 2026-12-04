@@ -1,6 +1,6 @@
 [package]
 name = "dbe2"
-version = "8.1.1"
+version = "8.2.0"
 description = "DBE₂ — turn raw CSVs into normalized database schemas"
 authors = ["Miskatul Anwar <miskatul.anwar.csecu@gmail.com>"]
 license = "MIT"

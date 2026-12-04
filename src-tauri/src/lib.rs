@@ -110,9 +110,7 @@ impl UploadPayload {
     fn into_bytes(self) -> Result<Vec<u8>, String> {
         match self {
             Self::Raw(bytes) => Ok(bytes),
-            Self::Base64(text) => {
-                decode_base64(&text).ok_or_else(|| "the file bytes are not valid base64".to_string())
-            }
+            Self::Base64(text) => decode_base64(&text).ok_or_else(|| "the file bytes are not valid base64".to_string()),
             Self::ByteArray(items) => items
                 .iter()
                 .map(|v| v.as_u64().and_then(|n| u8::try_from(n).ok()))

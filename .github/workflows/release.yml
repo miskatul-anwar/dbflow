@@ -6,7 +6,8 @@ name: Release
 #              a draft release is created with that section as its notes
 #   verify   → the full CI (the Android build is checked by the android job below)
 #   desktop  → Windows, macOS (Apple Silicon and Intel) and Linux installers, uploaded to the draft
-#   android  → the signed APK, checked and uploaded to the draft         (desktop and android run in parallel)
+#   arch     → native Arch Linux .pkg.tar.zst package, built in archlinux:base-devel and uploaded to the draft
+#   android  → the signed APK, checked and uploaded to the draft         (desktop, arch and android run in parallel)
 #   publish  → every expected file is present; SHA256SUMS.txt is added; the release is published
 #
 # Nothing is public until every file is built, so the download page never shows a partial release.
@@ -175,6 +176,43 @@ jobs:
           # Four jobs run at once: each editing one shared latest.json would race. The publish job builds it once.
           includeUpdaterJson: false
 
+  arch-linux:
+    name: Desktop (Arch Linux)
+    needs: [prepare, verify]
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:base-devel
+    timeout-minutes: 120
+    steps:
+      - name: Install Arch Linux build and Tauri dependencies
+        run: |
+          pacman -Syu --noconfirm --needed \
+            git curl unzip tar zstd patchelf github-cli \
+            webkit2gtk-4.1 gtk3 librsvg openssl hicolor-icon-theme
+
+      - uses: actions/checkout@v6
+
+      - uses: ./.github/actions/setup
+        with:
+          rust-targets: wasm32-unknown-unknown
+          cache-key: arch-linux
+          linux-deps: "false"
+
+      - name: Build native Arch Linux binary and staging layout
+        run: bun run tauri build --bundles deb --config '{"bundle":{"createUpdaterArtifacts":false}}'
+
+      - name: Package and upload Arch Linux .pkg.tar.zst
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ needs.prepare.outputs.release_id }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          bash .github/scripts/build-arch-pkg.sh "$VERSION"
+          pkg="dbe2-${VERSION}-1-x86_64.pkg.tar.zst"
+          bash .github/scripts/upload-asset.sh "$RELEASE_ID" "$pkg" application/zstd
+
   android:
     name: Android (signed APK)
     needs: [prepare, verify]
@@ -194,7 +232,17 @@ jobs:
       # The runner image includes the Android SDK; the NDK version is pinned for reproducible builds.
       - name: Install the Android NDK
         run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;27.2.12479018" > /dev/null
+          for attempt in 1 2 3; do
+            if yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;27.2.12479018" > /dev/null; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::Failed to install Android NDK after 3 attempts."
+              exit 1
+            fi
+            echo "sdkmanager attempt $attempt failed; retrying in 5s..."
+            sleep 5
+          done
           echo "NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
 
       - uses: ./.github/actions/setup
@@ -249,7 +297,7 @@ jobs:
 
   publish:
     name: Publish
-    needs: [prepare, desktop, android]
+    needs: [prepare, desktop, arch-linux, android]
     permissions:
       contents: write
     runs-on: ubuntu-latest
@@ -269,7 +317,7 @@ jobs:
           cat "$RUNNER_TEMP/assets.txt"
           missing=0
           for pattern in '_x64-setup\.exe$' '_x64_en-US\.msi$' '_aarch64\.dmg$' '_x64\.dmg$' \
-                         '_amd64\.AppImage$' '_amd64\.deb$' '\.x86_64\.rpm$' '_android_arm64\.apk$'; do
+                         '_amd64\.AppImage$' '_amd64\.deb$' '\.x86_64\.rpm$' '-x86_64\.pkg\.tar\.zst$' '_android_arm64\.apk$'; do
             if ! grep -Eq "$pattern" "$RUNNER_TEMP/assets.txt"; then
               echo "::error::No file matching $pattern in release $TAG."
               missing=1

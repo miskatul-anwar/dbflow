@@ -33,7 +33,7 @@ console.log(`${section || `See [CHANGELOG.md](https://github.com/${repo}/blob/ma
 |---|---|
 | Windows | \`.exe\` (recommended) or \`.msi\` |
 | macOS | \`.dmg\` (\`aarch64\` for Apple Silicon, \`x64\` for Intel) |
-| Linux | \`.AppImage\`, \`.deb\` or \`.rpm\` |
+| Linux | \`.AppImage\`, \`.deb\`, \`.rpm\` or \`.pkg.tar.zst\` (Arch) |
 | Android 7 or newer (64-bit ARM) | \`.apk\` |
 
 > macOS and Windows builds are not code-signed: on macOS right-click → **Open** on first launch; on Windows choose *More info → Run anyway* if SmartScreen asks. On Android, allow your browser or file manager to install apps when asked.

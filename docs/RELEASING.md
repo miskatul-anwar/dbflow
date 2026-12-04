@@ -78,7 +78,7 @@ checks) from the signed files. Android and the `.deb`/`.rpm` packages update thr
    - **desktop** and **android**, in parallel, upload to the draft:
      - Windows: `.exe` (NSIS) and `.msi`
      - macOS: `.dmg` for Apple Silicon and for Intel (and the `.app` archives)
-     - Linux: `.AppImage`, `.deb` and `.rpm`
+     - Linux: `.AppImage`, `.deb`, `.rpm` and `.pkg.tar.zst` (Arch Linux)
      - Android: `DBE2_X.Y.Z_android_arm64.apk`, signed, its signature and version checked
    - **publish**: every expected file must be attached. `SHA256SUMS.txt` is added (from GitHub's digests),
      and the release is published and marked as latest.

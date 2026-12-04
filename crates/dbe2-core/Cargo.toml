@@ -15,7 +15,7 @@ indexmap = { version = "2", features = ["serde"] }
 regex = "1"
 unicode-normalization = "0.1"
 encoding_rs = "0.8"
-calamine = "0.38"
+calamine = "0.39"
 # Already used by calamine; read directly to measure how far a workbook expands before reading it.
 zip = { version = "9", default-features = false, features = ["deflate"] }
 # Graph/DAG primitives (workflow topology & cycle detection) and edit distance (NL typo repair).

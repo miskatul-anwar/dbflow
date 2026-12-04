@@ -213,7 +213,17 @@ jobs:
       # The runner image includes the Android SDK; the NDK version is pinned (same as the release workflow).
       - name: Install the Android NDK
         run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;27.2.12479018" > /dev/null
+          for attempt in 1 2 3; do
+            if yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;27.2.12479018" > /dev/null; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::Failed to install Android NDK after 3 attempts."
+              exit 1
+            fi
+            echo "sdkmanager attempt $attempt failed; retrying in 5s..."
+            sleep 5
+          done
           echo "NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
 
       - uses: ./.github/actions/setup

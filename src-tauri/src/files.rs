@@ -222,11 +222,10 @@ pub async fn pick_data_files(
         return Ok(vec![]);
     }
     engine.allow_paths(&paths);
-    let metas = tauri::async_runtime::spawn_blocking(move || {
-        paths.iter().filter_map(|p| stat_native_file(p)).collect()
-    })
-    .await
-    .map_err(|e| e.to_string())?;
+    let metas =
+        tauri::async_runtime::spawn_blocking(move || paths.iter().filter_map(|p| stat_native_file(p)).collect())
+            .await
+            .map_err(|e| e.to_string())?;
     Ok(metas)
 }
 

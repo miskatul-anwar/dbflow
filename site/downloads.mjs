@@ -87,6 +87,14 @@ export function classifyAsset(asset) {
       arch: arm ? "arm64" : "x64",
       rank: 3,
     };
+  if (/\.pkg\.tar\.zst$/i.test(name))
+    return {
+      system: "linux",
+      kind: "Arch package",
+      detail: "Arch Linux, Manjaro and EndeavourOS",
+      arch: arm ? "arm64" : "x64",
+      rank: 4,
+    };
   return null;
 }
 

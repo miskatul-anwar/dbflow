@@ -58,7 +58,7 @@ Use the [**download page**](https://monks-lab.github.io/dbe2/), which picks the 
 |---|---|
 | Windows | `.msi` / `.exe` |
 | macOS | `.dmg` / `.app` |
-| Linux | `.deb` / `.rpm` / `.AppImage` |
+| Linux | `.deb` / `.rpm` / `.pkg.tar.zst` / `.AppImage` |
 | Android 7 or newer (64-bit ARM) | `.apk` |
 
 > [!NOTE]
