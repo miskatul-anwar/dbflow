@@ -11,6 +11,7 @@ import { Toaster } from './components/ui/sonner';
 import ReactDOM from 'react-dom/client';
 import { wantsMobileUi } from './utils/platform';
 import { hydrateUserSettings } from './services/naming/userNames';
+import { hydrateAppSettings } from './services/appSettings';
 import './styles/theme.css';
 import { initTheme } from './theme/theme';
 import { applyShellInfo } from './services/shellInfo';
@@ -24,6 +25,7 @@ initTheme();
 applyShellInfo();
 // Hydrate persisted Tauri store settings into the synchronous localStorage cache.
 void hydrateUserSettings();
+void hydrateAppSettings();
 
 // Lazy-load both desktop and mobile shells so they evaluate after the engine (and its catalog) is ready.
 const App = lazy(() => import('./App'));

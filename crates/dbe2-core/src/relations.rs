@@ -24,8 +24,10 @@ enum ValueClass {
 struct ColumnInfo {
     table: String,
     column: String,
-    /// Trimmed text of each distinct value; shares the cell's string when no trimming was needed.
-    distinct: IndexSet<crate::table::Text>,
+    /// Kept ONLY for unique candidate-target columns (and composite PK columns) to avoid
+    /// holding distinct sets for hundreds of high-cardinality measure columns simultaneously.
+    distinct: Option<IndexSet<crate::table::Text>>,
+    distinct_count: usize,
     non_null: usize,
     total: usize,
     unique: bool,
@@ -33,8 +35,10 @@ struct ColumnInfo {
     int_min: f64,
     int_max: f64,
     dense: bool,
-    tokens: Vec<String>,
     key: String,
+    /// Tokens with any short 1–3 char table prefix removed (e.g. `l_partkey` -> `["partkey"]`).
+    stem_tokens: Vec<String>,
+    stem_key: String,
 }
 
 pub fn tokenize_name(name: &str) -> Vec<String> {
@@ -86,7 +90,7 @@ fn classify(values: &[&str]) -> ValueClass {
     }
 }
 
-fn profile(t: &DetectorTable, column: &str) -> ColumnInfo {
+fn profile(t: &DetectorTable, column: &str, keep_if_pk: bool) -> ColumnInfo {
     let mut distinct = IndexSet::new();
     let mut non_null = 0;
     let col = t.rows.col(column);
@@ -102,6 +106,7 @@ fn profile(t: &DetectorTable, column: &str) -> ColumnInfo {
         };
         distinct.insert(text);
     }
+    let distinct_count = distinct.len();
     let sample: Vec<&str> = distinct.iter().take(500).map(|v| &**v).collect();
     let class = classify(&sample);
     let (mut min, mut max, mut dense) = (f64::INFINITY, f64::NEG_INFINITY, false);
@@ -111,22 +116,32 @@ fn profile(t: &DetectorTable, column: &str) -> ColumnInfo {
             min = min.min(n);
             max = max.max(n);
         }
-        dense = distinct.len() >= 3 && max - min + 1.0 == distinct.len() as f64 && (0.0..=1.0).contains(&min);
+        dense = distinct_count >= 3 && max - min + 1.0 == distinct_count as f64 && (0.0..=1.0).contains(&min);
     }
+    let unique = non_null > 0 && distinct_count == non_null;
     let tokens = tokenize_name(column);
+    let stem_tokens: Vec<String> =
+        if tokens.len() >= 2 && tokens[0].len() <= 3 && tokens[0].chars().all(|c| c.is_ascii_alphabetic()) {
+            tokens[1..].to_vec()
+        } else {
+            tokens.clone()
+        };
+    let keep = unique || keep_if_pk;
     ColumnInfo {
         table: t.table_name.clone(),
         column: column.to_string(),
-        unique: non_null > 0 && distinct.len() == non_null,
-        distinct,
+        distinct: keep.then_some(distinct),
+        distinct_count,
         non_null,
         total: t.rows.len(),
+        unique,
         class,
         int_min: min,
         int_max: max,
         dense,
         key: tokens.join(""),
-        tokens,
+        stem_key: stem_tokens.join(""),
+        stem_tokens,
     }
 }
 
@@ -145,14 +160,18 @@ fn name_evidence(src: &ColumnInfo, tgt: &ColumnInfo) -> f64 {
     if src.key == tgt.key && !generic(&src.key) {
         return 0.9;
     }
+    // Prefixed schemas (e.g. TPC-H `l_partkey` -> `ps_partkey` / `p_partkey`, `o_custkey` -> `c_custkey`)
+    if !src.stem_key.is_empty() && src.stem_key == tgt.stem_key && !generic(&src.stem_key) {
+        return 0.9;
+    }
     if src.key == tgt.key {
         return 0.15;
     }
-    let src_tokens: Vec<String> = src.tokens.iter().map(|t| singularize(t)).collect();
+    let src_tokens: Vec<String> = src.stem_tokens.iter().map(|t| singularize(t)).collect();
     let tgt_tokens: Vec<String> = table_tokens
         .iter()
         .cloned()
-        .chain(tgt.tokens.iter().map(|t| singularize(t)))
+        .chain(tgt.stem_tokens.iter().map(|t| singularize(t)))
         .collect();
     let shared = src_tokens
         .iter()
@@ -178,10 +197,18 @@ pub fn detect_foreign_keys(tables: &[DetectorTable], min_containment: f64, min_s
     if tables.len() < 2 {
         return vec![];
     }
-    // Columns are profiled, and source columns matched, in parallel (native build).
+    // Profile columns in parallel, retaining `distinct` value sets ONLY for unique target columns
+    // and composite PK columns (slashing memory on wide multi-file tables by >90%).
     let profiles: Vec<Vec<ColumnInfo>> = tables
         .iter()
-        .map(|t| crate::par_map(&t.headers, |h| profile(t, h)))
+        .map(|t| {
+            let comp_pk: HashSet<&String> = if t.primary_key.len() >= 2 && t.primary_key.len() <= 4 {
+                t.primary_key.iter().collect()
+            } else {
+                HashSet::new()
+            };
+            crate::par_map(&t.headers, |h| profile(t, h, comp_pk.contains(h)))
+        })
         .collect();
     let sources: Vec<(usize, &ColumnInfo)> = profiles
         .iter()
@@ -190,64 +217,103 @@ pub fn detect_foreign_keys(tables: &[DetectorTable], min_containment: f64, min_s
         .collect();
     let per_source: Vec<Vec<Candidate>> = crate::par_map(&sources, |&(si, src)| {
         let mut candidates: Vec<Candidate> = Vec::new();
-        {
-            if src.non_null == 0 || src.distinct.len() < 2 {
-                return candidates;
+        if src.non_null == 0 || src.distinct_count < 2 {
+            return candidates;
+        }
+        // Pre-filter eligible targets by cheap metadata before scanning source values.
+        let mut eligible_targets: Vec<(&ColumnInfo, f64)> = Vec::new();
+        for (ti, tcols) in profiles.iter().enumerate() {
+            if tables[ti].table_name == tables[si].table_name {
+                continue;
             }
-            for (ti, tcols) in profiles.iter().enumerate() {
-                if tables[ti].table_name == tables[si].table_name {
+            for tgt in tcols {
+                if !tgt.unique || !compatible(src, tgt) || src.distinct_count > tgt.distinct_count {
                     continue;
                 }
-                for tgt in tcols {
-                    if !tgt.unique || !compatible(src, tgt) || src.distinct.len() > tgt.distinct.len() {
-                        continue;
-                    }
-                    if src.class == ValueClass::Integer
-                        && tgt.class == ValueClass::Integer
-                        && (src.int_min < tgt.int_min || src.int_max > tgt.int_max)
-                    {
-                        continue;
-                    }
-                    // Stop counting once too many values are missing for the containment threshold.
-                    let allowed_misses = ((1.0 - min_containment) * src.distinct.len() as f64).floor() as usize;
-                    let mut hits = 0usize;
-                    let mut misses = 0usize;
-                    for v in &src.distinct {
-                        if tgt.distinct.contains(v) {
-                            hits += 1;
-                        } else {
-                            misses += 1;
-                            if misses > allowed_misses {
-                                break;
-                            }
-                        }
-                    }
-                    if misses > allowed_misses {
-                        continue;
-                    }
-                    let containment = hits as f64 / src.distinct.len() as f64;
-                    if containment < min_containment {
-                        continue;
-                    }
-                    let coverage = hits as f64 / tgt.distinct.len() as f64;
-                    let name_score = name_evidence(src, tgt);
-                    if tgt.dense && name_score < 0.5 {
-                        continue;
-                    }
-                    let score = 0.45 * containment + 0.15 * coverage + 0.3 * name_score + 0.1;
-                    if score + 1e-9 < min_score {
-                        continue;
-                    }
-                    candidates.push(Candidate {
-                        src,
-                        tgt,
-                        containment,
-                        coverage,
-                        name_score,
-                        score,
-                    });
+                if src.class == ValueClass::Integer
+                    && tgt.class == ValueClass::Integer
+                    && (src.int_min < tgt.int_min || src.int_max > tgt.int_max)
+                {
+                    continue;
+                }
+                let name_score = name_evidence(src, tgt);
+                if tgt.dense && name_score < 0.5 {
+                    continue;
+                }
+                // Upper bound on possible score even with containment = 1.0 and coverage = src/tgt:
+                let max_cov = src.distinct_count as f64 / tgt.distinct_count as f64;
+                if 0.45 + 0.15 * max_cov + 0.3 * name_score + 0.1 + 1e-9 < min_score {
+                    continue;
+                }
+                if tgt.distinct.is_some() {
+                    eligible_targets.push((tgt, name_score));
                 }
             }
+        }
+        if eligible_targets.is_empty() {
+            return candidates;
+        }
+        // Materialize this single source column's distinct set transiently ONLY when it has eligible targets.
+        let owned_distinct: Option<IndexSet<crate::table::Text>> = if src.distinct.is_some() {
+            None
+        } else {
+            let mut set = IndexSet::with_capacity(src.distinct_count);
+            let col = tables[si].rows.col(&src.column);
+            for r in 0..tables[si].rows.len() {
+                let v = tables[si].rows.get_idx(r, col);
+                if v.is_missing() {
+                    continue;
+                }
+                let text: crate::table::Text = match v {
+                    Cell::Str(s) if js::trim(s).len() == s.len() => s.clone(),
+                    other => crate::table::Text::new(js::trim(&other.js_string())),
+                };
+                set.insert(text);
+            }
+            Some(set)
+        };
+        let src_distinct = src
+            .distinct
+            .as_ref()
+            .or(owned_distinct.as_ref())
+            .expect("source distinct set");
+        for (tgt, name_score) in eligible_targets {
+            let Some(tgt_distinct) = tgt.distinct.as_ref() else {
+                continue;
+            };
+            let allowed_misses = ((1.0 - min_containment) * src_distinct.len() as f64).floor() as usize;
+            let mut hits = 0usize;
+            let mut misses = 0usize;
+            for v in src_distinct {
+                if tgt_distinct.contains(v) {
+                    hits += 1;
+                } else {
+                    misses += 1;
+                    if misses > allowed_misses {
+                        break;
+                    }
+                }
+            }
+            if misses > allowed_misses {
+                continue;
+            }
+            let containment = hits as f64 / src_distinct.len() as f64;
+            if containment < min_containment {
+                continue;
+            }
+            let coverage = hits as f64 / tgt_distinct.len() as f64;
+            let score = 0.45 * containment + 0.15 * coverage + 0.3 * name_score + 0.1;
+            if score + 1e-9 < min_score {
+                continue;
+            }
+            candidates.push(Candidate {
+                src,
+                tgt,
+                containment,
+                coverage,
+                name_score,
+                score,
+            });
         }
         candidates
     });
@@ -359,8 +425,6 @@ pub fn detect_foreign_keys(tables: &[DetectorTable], min_containment: f64, min_s
     out
 }
 
-const TUPLE_SEP: &str = "\u{1}";
-
 fn composite_keys(tables: &[DetectorTable], profiles: &[Vec<ColumnInfo>], min_containment: f64) -> Vec<CrossLink> {
     let mut out = Vec::new();
     for (ti, tgt_table) in tables.iter().enumerate() {
@@ -373,17 +437,32 @@ fn composite_keys(tables: &[DetectorTable], profiles: &[Vec<ColumnInfo>], min_co
             .map(|k| profiles[ti].iter().find(|c| &c.column == k))
             .collect();
         let Some(infos) = infos else { continue };
-        let mut target_tuples = HashSet::new();
+        let dicts: Option<Vec<&IndexSet<crate::table::Text>>> = infos.iter().map(|i| i.distinct.as_ref()).collect();
+        let Some(dicts) = dicts else { continue };
+        let tgt_col_idx: Vec<Option<usize>> = key.iter().map(|k| tgt_table.rows.col(k)).collect();
+        let klen = key.len();
+        // Pack 2..4 composite key column indices into a stack-allocated [u32; 4] (zero heap Strings).
+        let mut target_tuples: HashSet<[u32; 4]> = HashSet::with_capacity(tgt_table.rows.len().min(131_072));
         for r in 0..tgt_table.rows.len() {
-            if key.iter().any(|k| tgt_table.rows.get(r, k).is_missing()) {
-                continue;
+            let mut tup = [0u32; 4];
+            let mut ok = true;
+            for j in 0..klen {
+                let v = tgt_table.rows.get_idx(r, tgt_col_idx[j]);
+                if v.is_missing() {
+                    ok = false;
+                    break;
+                }
+                let text = v.text();
+                let trimmed = js::trim(&text);
+                let Some(code) = dicts[j].get_index_of(trimmed) else {
+                    ok = false;
+                    break;
+                };
+                tup[j] = code as u32;
             }
-            target_tuples.insert(
-                key.iter()
-                    .map(|k| js::trim(&tgt_table.rows.get(r, k).js_string()).to_string())
-                    .collect::<Vec<_>>()
-                    .join(TUPLE_SEP),
-            );
+            if ok {
+                target_tuples.insert(tup);
+            }
         }
         if target_tuples.is_empty() {
             continue;
@@ -394,13 +473,59 @@ fn composite_keys(tables: &[DetectorTable], profiles: &[Vec<ColumnInfo>], min_co
             }
             let options: Vec<Vec<&ColumnInfo>> = infos
                 .iter()
-                .map(|k| {
-                    profiles[si]
+                .enumerate()
+                .map(|(ki, k)| {
+                    let mut by_name: Vec<&ColumnInfo> = profiles[si]
                         .iter()
                         .filter(|c| {
-                            c.non_null > 0 && compatible(c, k) && (c.key == k.key || name_evidence(c, k) >= 0.5)
+                            c.non_null > 0
+                                && compatible(c, k)
+                                && c.distinct_count <= k.distinct_count
+                                && (c.key == k.key
+                                    || (!c.stem_key.is_empty() && c.stem_key == k.stem_key)
+                                    || name_evidence(c, k) >= 0.45)
                         })
-                        .collect()
+                        .collect();
+                    if by_name.is_empty() {
+                        // Value-containment fallback for renamed composite FK columns: require full
+                        // compatibility, range fit, and quick sample containment in target dictionary.
+                        let dict = dicts[ki];
+                        let step = (src_table.rows.len() / 256).max(1);
+                        by_name = profiles[si]
+                            .iter()
+                            .filter(|c| {
+                                if c.non_null == 0
+                                    || c.distinct_count < 2
+                                    || c.distinct_count > k.distinct_count
+                                    || !compatible(c, k)
+                                {
+                                    return false;
+                                }
+                                if c.class == ValueClass::Integer
+                                    && k.class == ValueClass::Integer
+                                    && (c.int_min < k.int_min || c.int_max > k.int_max)
+                                {
+                                    return false;
+                                }
+                                let col_idx = src_table.rows.col(&c.column);
+                                let (mut checked, mut hits) = (0usize, 0usize);
+                                let mut r = 0;
+                                while r < src_table.rows.len() {
+                                    let v = src_table.rows.get_idx(r, col_idx);
+                                    if !v.is_missing() {
+                                        checked += 1;
+                                        if dict.contains(js::trim(&v.text())) {
+                                            hits += 1;
+                                        }
+                                    }
+                                    r += step;
+                                }
+                                checked > 0 && (hits as f64 / checked as f64) >= min_containment
+                            })
+                            .take(6)
+                            .collect();
+                    }
+                    by_name
                 })
                 .collect();
             if options.iter().any(|o| o.is_empty()) {
@@ -421,41 +546,82 @@ fn composite_keys(tables: &[DetectorTable], profiles: &[Vec<ColumnInfo>], min_co
                 next.truncate(50);
                 combos = next;
             }
-            let mut best: Option<(Vec<&ColumnInfo>, f64, f64, usize, usize)> = None;
+            type BestComposite<'a> = (Vec<&'a ColumnInfo>, f64, f64, f64, usize, usize);
+            let mut best: Option<BestComposite<'_>> = None;
             for cols in &combos {
-                let mut seen = HashSet::new();
-                let mut nn = 0;
+                let src_col_idx: Vec<Option<usize>> = cols.iter().map(|c| src_table.rows.col(&c.column)).collect();
+                let mut seen_hits: HashSet<[u32; 4]> = HashSet::new();
+                let mut seen_misses: HashSet<u64> = HashSet::new();
+                let mut nn = 0usize;
                 for r in 0..src_table.rows.len() {
-                    if cols.iter().any(|c| src_table.rows.get(r, &c.column).is_missing()) {
+                    let mut tup = [0u32; 4];
+                    let mut missing = false;
+                    let mut in_dict = true;
+                    let mut miss_hash = 0xcbf2_9ce4_8422_2325u64;
+                    for j in 0..klen {
+                        let v = src_table.rows.get_idx(r, src_col_idx[j]);
+                        if v.is_missing() {
+                            missing = true;
+                            break;
+                        }
+                        let text = v.text();
+                        let trimmed = js::trim(&text);
+                        if in_dict {
+                            if let Some(code) = dicts[j].get_index_of(trimmed) {
+                                tup[j] = code as u32;
+                            } else {
+                                in_dict = false;
+                            }
+                        }
+                        if !in_dict {
+                            for &b in trimmed.as_bytes() {
+                                miss_hash = (miss_hash ^ b as u64).wrapping_mul(0x0000_0100_0000_01b3);
+                            }
+                            miss_hash = (miss_hash ^ 0x1f).wrapping_mul(0x0000_0100_0000_01b3);
+                        }
+                    }
+                    if missing {
                         continue;
                     }
                     nn += 1;
-                    seen.insert(
-                        cols.iter()
-                            .map(|c| js::trim(&src_table.rows.get(r, &c.column).js_string()).to_string())
-                            .collect::<Vec<_>>()
-                            .join(TUPLE_SEP),
-                    );
+                    if in_dict && target_tuples.contains(&tup) {
+                        seen_hits.insert(tup);
+                    } else if in_dict {
+                        let mut h = 0xcbf2_9ce4_8422_2325u64;
+                        for &c in &tup[..klen] {
+                            h = (h ^ c as u64).wrapping_mul(0x0000_0100_0000_01b3);
+                        }
+                        seen_misses.insert(h);
+                    } else {
+                        seen_misses.insert(miss_hash);
+                    }
                 }
-                if seen.len() < 2 {
+                let distinct_total = seen_hits.len() + seen_misses.len();
+                if distinct_total < 2 {
                     continue;
                 }
-                let hits = seen.iter().filter(|t| target_tuples.contains(*t)).count();
-                let containment = hits as f64 / seen.len() as f64;
+                let containment = seen_hits.len() as f64 / distinct_total as f64;
                 if containment < min_containment {
                     continue;
                 }
-                if best.as_ref().map(|b| containment > b.1).unwrap_or(true) {
+                let avg_name: f64 =
+                    cols.iter().zip(&infos).map(|(c, k)| name_evidence(c, k)).sum::<f64>() / klen as f64;
+                let better = best
+                    .as_ref()
+                    .map(|b| containment > b.1 + 1e-9 || ((containment - b.1).abs() <= 1e-9 && avg_name > b.3))
+                    .unwrap_or(true);
+                if better {
                     best = Some((
                         cols.clone(),
                         containment,
-                        hits as f64 / target_tuples.len() as f64,
-                        seen.len(),
+                        seen_hits.len() as f64 / target_tuples.len() as f64,
+                        avg_name,
+                        distinct_total,
                         nn,
                     ));
                 }
             }
-            let Some((cols, containment, coverage, distinct, nn)) = best else {
+            let Some((cols, containment, coverage, avg_name, distinct, nn)) = best else {
                 continue;
             };
             out.push(CrossLink {
@@ -468,10 +634,10 @@ fn composite_keys(tables: &[DetectorTable], profiles: &[Vec<ColumnInfo>], min_co
                 cardinality: if distinct == nn { "1:1" } else { "1:N" }.into(),
                 confidence: (0.55 + 0.4 * containment).min(0.99),
                 match_ratio: containment,
-                detected_by: "HEURISTIC".into(),
+                detected_by: if avg_name >= 0.45 { "HEURISTIC" } else { "VALUE_OVERLAP" }.into(),
                 optional: Some(nn < src_table.rows.len()),
                 coverage: Some(coverage),
-                name_score: Some(1.0),
+                name_score: Some(avg_name.max(0.5)),
             });
         }
     }

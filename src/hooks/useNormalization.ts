@@ -2,6 +2,7 @@ import { useState, useCallback, useEffect, useId, useRef } from 'react';
 import { runEngine, type EngineRun } from '../services/api/engineClient';
 import { createWorkerNamer } from '../services/naming/workerNamer';
 import { loadUserNames, modelNamingEnabled } from '../services/naming/userNames';
+import { loadAppSettings, settingsToProcessingOptions } from '../services/appSettings';
 import { inTauri } from '../utils/platform';
 import DatabaseService, { ProcessingOptions, ProcessingResult, ProcessingState } from '../services/api/databaseService';
 import { reportRunFailed, reportRunProgress } from '../services/windowShell';
@@ -68,9 +69,10 @@ export const useNormalization = (): UseNormalizationReturn => {
     setProgress({ phase: 'PREP', operation: 'csv-loader', progress: 0, message: `Starting multi-CSV pipeline for ${files.length} files...` });
 
     try {
-      const useModel = modelNamingEnabled();
+      const appOpts = settingsToProcessingOptions(loadAppSettings());
+      const useModel = appOpts.namingMode ? appOpts.namingMode === 'model' : modelNamingEnabled();
       const run = runEngine(files, operations, reportProgress, {
-        maxLhsSize: 4,
+        ...appOpts,
         userNames: loadUserNames(),
         // The desktop and Android apps run the GGUF model natively in Rust (`engine_name_relations`);
         // only browser builds use the WebView WASM worker.

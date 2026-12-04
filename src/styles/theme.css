@@ -154,10 +154,10 @@
 :root[data-theme='dark'] .border-white {
   border-color: var(--nf-surface);
 }
-/* Diagrams are drawn for a light page; keep them on one. */
-:root[data-theme='dark'] .nf-diagram {
-  background: #ffffff;
-  color: #0f172a;
+/* Interactive React ER diagrams inherit light/dark surface tokens directly. */
+.nf-diagram {
+  background-color: var(--nf-bg);
+  color: var(--nf-text);
 }
 
 /* Solid teal fills carry white text in both themes, so they must not take the light dark-mode tint. */

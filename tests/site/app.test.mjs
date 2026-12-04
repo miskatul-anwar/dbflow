@@ -121,3 +121,27 @@ test("switching to a system without files updates the install guidance", async (
   assert.equal(document.querySelector('[data-install="windows"]').hidden, true);
   dom.window.close();
 });
+
+test("toggles between light and dark themes and persists the choice", async () => {
+  const dom = await mount("Win32", { ok: true, json: async () => release });
+  const document = dom.window.document;
+  const toggle = document.querySelector("#theme-toggle");
+  const meta = document.querySelector('meta[name="theme-color"]');
+
+  assert.equal(document.documentElement.dataset.theme, "light");
+  assert.equal(toggle.getAttribute("aria-pressed"), "false");
+  assert.equal(meta.getAttribute("content"), "#fafafa");
+
+  toggle.click();
+  assert.equal(document.documentElement.dataset.theme, "dark");
+  assert.equal(toggle.getAttribute("aria-pressed"), "true");
+  assert.equal(meta.getAttribute("content"), "#09090b");
+  assert.equal(dom.window.localStorage.getItem("dbe2.theme"), "dark");
+
+  toggle.click();
+  assert.equal(document.documentElement.dataset.theme, "light");
+  assert.equal(toggle.getAttribute("aria-pressed"), "false");
+  assert.equal(meta.getAttribute("content"), "#fafafa");
+  assert.equal(dom.window.localStorage.getItem("dbe2.theme"), "light");
+  dom.window.close();
+});

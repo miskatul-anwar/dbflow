@@ -19,7 +19,232 @@
 //! Every string is escaped (names come from untrusted CSV headers); node ids are generated.
 
 use crate::types::Relation;
+use serde::Serialize;
 use std::collections::{HashMap, HashSet};
+
+// ----- Structured ER Model (consumed by the interactive React ERD renderer) ----------------------
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ErdAttribute {
+    pub name: String,
+    pub data_type: String,
+    pub is_pk: bool,
+    pub is_fk: bool,
+    pub is_optional: bool,
+    pub is_partial_key: bool,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ErdEntity {
+    pub id: String,
+    pub name: String,
+    pub display_name: String,
+    pub is_weak: bool,
+    pub is_junction: bool,
+    pub is_plain_junction: bool,
+    pub row_count: usize,
+    pub attributes: Vec<ErdAttribute>,
+    pub primary_key: Vec<String>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ErdRelationship {
+    pub id: String,
+    pub parent_id: String,
+    pub parent_name: String,
+    pub child_id: String,
+    pub child_name: String,
+    pub columns: Vec<String>,
+    pub referenced_columns: Vec<String>,
+    pub child_optional: bool,
+    pub parent_total: bool,
+    pub identifying: bool,
+    pub one_to_one: bool,
+    pub label: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ErdJunctionLink {
+    pub id: String,
+    pub junction_id: String,
+    pub junction_name: String,
+    pub entity_a_id: String,
+    pub entity_b_id: String,
+    pub a_total: bool,
+    pub b_total: bool,
+    pub own_attributes: Vec<ErdAttribute>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ErdModel {
+    pub entities: Vec<ErdEntity>,
+    pub relationships: Vec<ErdRelationship>,
+    pub junctions: Vec<ErdJunctionLink>,
+    pub dangling_references: Vec<String>,
+    pub is_standalone: bool,
+}
+
+/// Build the structured ER diagram model directly from normalized relations, computing weak/junction
+/// status, optional columns, participation (total vs partial from row data), and identifying flags.
+pub fn build_erd_model(relations: &[Relation]) -> ErdModel {
+    let ids: HashMap<&String, String> = relations
+        .iter()
+        .enumerate()
+        .map(|(i, r)| (&r.name, format!("e{i}")))
+        .collect();
+    let known: HashSet<&String> = relations.iter().map(|r| &r.name).collect();
+    let mut entities = Vec::with_capacity(relations.len());
+    for r in relations {
+        let fks = fk_columns(r);
+        let opt = optional_columns(r);
+        let weak = is_weak(r);
+        let junction = is_junction(r);
+        let plain_junction = junction && r.attributes.iter().all(|a| fks.contains(a));
+        let types = &r.metadata.attribute_types;
+        let attributes: Vec<ErdAttribute> = keys_first(r)
+            .into_iter()
+            .map(|a| {
+                let is_pk = r.primary_key.contains(a);
+                let is_fk = fks.contains(a);
+                ErdAttribute {
+                    name: a.clone(),
+                    data_type: types.get(a).cloned().unwrap_or_default(),
+                    is_pk,
+                    is_fk,
+                    is_optional: opt.contains(a),
+                    is_partial_key: weak && is_pk && !is_fk,
+                }
+            })
+            .collect();
+        let display_name = r
+            .display_name
+            .as_deref()
+            .filter(|s| !s.is_empty())
+            .unwrap_or(&r.name)
+            .to_string();
+        entities.push(ErdEntity {
+            id: ids[&r.name].clone(),
+            name: r.name.clone(),
+            display_name,
+            is_weak: weak,
+            is_junction: junction,
+            is_plain_junction: plain_junction,
+            row_count: r.row_count(),
+            attributes,
+            primary_key: r.primary_key.clone(),
+        });
+    }
+
+    let mut relationships = Vec::new();
+    let mut rel_counter = 0usize;
+    for r in relations {
+        let ls = links(relations, r);
+        let mut per_parent: HashMap<&String, usize> = HashMap::new();
+        for l in &ls {
+            *per_parent.entry(&l.parent.name).or_default() += 1;
+        }
+        for l in ls {
+            rel_counter += 1;
+            let parent_key: Vec<String> = r
+                .foreign_keys
+                .iter()
+                .find(|fk| fk.references == l.parent.name && fk.attributes == l.columns)
+                .map(|fk| {
+                    if fk.referenced_key.is_empty() {
+                        l.parent.primary_key.clone()
+                    } else {
+                        fk.referenced_key.clone()
+                    }
+                })
+                .unwrap_or_else(|| l.parent.primary_key.clone());
+            let label = if per_parent[&l.parent.name] > 1 || l.parent.name == l.child.name {
+                l.columns.join("_").to_uppercase()
+            } else {
+                "HAS".to_string()
+            };
+            relationships.push(ErdRelationship {
+                id: format!("r{rel_counter}"),
+                parent_id: ids[&l.parent.name].clone(),
+                parent_name: l.parent.name.clone(),
+                child_id: ids[&l.child.name].clone(),
+                child_name: l.child.name.clone(),
+                columns: l.columns,
+                referenced_columns: parent_key,
+                child_optional: l.child_optional,
+                parent_total: l.parent_total,
+                identifying: l.identifying,
+                one_to_one: l.one_to_one,
+                label,
+            });
+        }
+    }
+
+    let mut junctions = Vec::new();
+    for (idx, r) in relations.iter().enumerate() {
+        if !is_junction(r) {
+            continue;
+        }
+        let ls = links(relations, r);
+        if ls.len() < 2 {
+            continue;
+        }
+        let (a, b) = (&ls[0], &ls[1]);
+        let fks = fk_columns(r);
+        let opt = optional_columns(r);
+        let types = &r.metadata.attribute_types;
+        let own_attributes: Vec<ErdAttribute> = r
+            .attributes
+            .iter()
+            .filter(|col| !fks.contains(col))
+            .map(|col| ErdAttribute {
+                name: col.clone(),
+                data_type: types.get(col).cloned().unwrap_or_default(),
+                is_pk: false,
+                is_fk: false,
+                is_optional: opt.contains(col),
+                is_partial_key: false,
+            })
+            .collect();
+        junctions.push(ErdJunctionLink {
+            id: format!("j{idx}"),
+            junction_id: ids[&r.name].clone(),
+            junction_name: r
+                .display_name
+                .as_deref()
+                .filter(|s| !s.is_empty())
+                .unwrap_or(&r.name)
+                .to_string(),
+            entity_a_id: ids[&a.parent.name].clone(),
+            entity_b_id: ids[&b.parent.name].clone(),
+            a_total: a.parent_total,
+            b_total: b.parent_total,
+            own_attributes,
+        });
+    }
+
+    let dangling_references: Vec<String> = relations
+        .iter()
+        .flat_map(|r| {
+            r.foreign_keys
+                .iter()
+                .filter(|f| !f.references.is_empty() && !known.contains(&f.references))
+                .map(move |f| format!("{} -> {}", r.name, f.references))
+        })
+        .collect();
+    let is_standalone = relationships.is_empty() && junctions.is_empty();
+    ErdModel {
+        entities,
+        relationships,
+        junctions,
+        dangling_references,
+        is_standalone,
+    }
+}
 
 const FONT: &str = "Helvetica";
 
@@ -438,13 +663,13 @@ pub fn build_crow_dot(relations: &[Relation], attributes: bool) -> String {
                 (false, true) => "FK",
                 (false, false) => "",
             };
-            let ty = types
+            let ty_cell = types
                 .get(a)
                 .filter(|t| !t.is_empty())
-                .map(|t| html(t))
+                .map(|t| format!("<FONT POINT-SIZE=\"10\">{}</FONT>", html(t)))
                 .unwrap_or_default();
             format!(
-                "<TR><TD ALIGN=\"LEFT\" BORDER=\"1\" SIDES=\"R\">{mark}</TD><TD ALIGN=\"LEFT\">{}</TD><TD ALIGN=\"LEFT\"><FONT POINT-SIZE=\"10\">{ty}</FONT></TD></TR>",
+                "<TR><TD ALIGN=\"LEFT\" BORDER=\"1\" SIDES=\"R\">{mark}</TD><TD ALIGN=\"LEFT\">{}</TD><TD ALIGN=\"LEFT\">{ty_cell}</TD></TR>",
                 html(a)
             )
         };
@@ -780,5 +1005,30 @@ mod tests {
             assert!(!dot.contains("\n<B>"));
             assert!(!dot.contains("a\"b"));
         }
+    }
+
+    #[test]
+    fn crow_foot_omits_empty_font_tags_when_attribute_types_are_missing() {
+        // Relations with empty attribute_types (e.g. 1NF child tables) must never emit
+        // `<FONT POINT-SIZE="10"></FONT>`, which causes Graphviz to drop the node box.
+        let s = vec![
+            rel(
+                "Parent",
+                &["id", "title"],
+                &["id"],
+                &[],
+                json!([{"id": "1", "title": "A"}]),
+            ),
+            rel(
+                "Child",
+                &["id", "tag"],
+                &["id", "tag"],
+                &[(&["id"], "Parent")],
+                json!([{"id": "1", "tag": "x"}]),
+            ),
+        ];
+        let dot = build_crow_dot(&s, true);
+        assert!(!dot.contains("<FONT POINT-SIZE=\"10\"></FONT>"));
+        assert!(dot.contains("<B>CHILD</B>"));
     }
 }

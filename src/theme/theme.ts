@@ -11,7 +11,20 @@ import { isDesktopTauri } from '../utils/platform';
 import { setStoredSetting } from '../services/settingsStore';
 
 export type Theme = 'light' | 'dark';
+export type ThemePreference = 'system' | 'light' | 'dark';
 const KEY = 'dbe2.theme';
+const themeListeners = new Set<() => void>();
+
+function notifyTheme() {
+  themeListeners.forEach(fn => fn());
+}
+
+export function subscribeTheme(listener: () => void): () => void {
+  themeListeners.add(listener);
+  return () => {
+    themeListeners.delete(listener);
+  };
+}
 
 function read(): Theme | null {
   try {
@@ -20,6 +33,23 @@ function read(): Theme | null {
   } catch {
     return null; // storage blocked
   }
+}
+
+export function themePreference(): ThemePreference {
+  return read() ?? 'system';
+}
+
+export function setThemePreference(pref: ThemePreference): void {
+  try {
+    if (pref === 'system') localStorage.removeItem(KEY);
+    else localStorage.setItem(KEY, pref);
+  } catch {
+    /* ignore storage errors */
+  }
+  setStoredSetting(KEY, pref === 'system' ? null : pref);
+  const resolved = pref === 'system' ? systemTheme() : pref;
+  applyTheme(resolved);
+  notifyTheme();
 }
 
 export function systemTheme(): Theme {
@@ -77,6 +107,14 @@ export function useTheme() {
     return () => mq?.removeEventListener('change', onChange);
   }, []);
 
+  useEffect(() => {
+    const sync = () => setTheme(currentTheme());
+    themeListeners.add(sync);
+    return () => {
+      themeListeners.delete(sync);
+    };
+  }, []);
+
   const set = useCallback((t: Theme) => {
     try {
       localStorage.setItem(KEY, t);
@@ -86,6 +124,7 @@ export function useTheme() {
     setStoredSetting(KEY, t);
     applyTheme(t);
     setTheme(t);
+    notifyTheme();
   }, []);
 
   const toggle = useCallback(() => set(theme === 'dark' ? 'light' : 'dark'), [set, theme]);

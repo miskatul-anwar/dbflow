@@ -16,7 +16,7 @@ import { TableData } from '../../types';
 export interface ProcessingOptions {
   maxLhsSize?: number;
   maxSampleSize?: number;
-  /** Rows used to propose dependencies; every reported one is verified on all rows. */
+  /** Rows used to propose dependencies; every reported one is verified on all rows. 0 disables sampling. */
   fdSampleSize?: number;
   /** Skip determinants that are nearly (but not exactly) unique on tables of 200+ rows; 1 disables. Default 0.9. */
   nearKeyRatio?: number;
@@ -24,14 +24,26 @@ export interface ProcessingOptions {
   completeDeterminantsOnly?: boolean;
   /** Below this many rows only superkey determinants are used (default 10). */
   minRowsForNonKeyDeterminants?: number;
-  /** Time budget for functional-dependency mining, in milliseconds (default 30 000). */
+  /** Time budget for functional-dependency mining, in milliseconds (default 30 000; 0 disables). */
   timeout?: number;
+  /** Deterministic combination-count budget for FD mining (replaces wall-clock variance across hardware). */
+  maxFdCombinations?: number;
+  /** Minimum confidence for approximate FDs reported alongside exact FDs (default 0.85). */
+  minFdConfidence?: number;
+  /** Null comparison semantics during FD mining (`equal` or `distinct`). */
+  fdNullSemantics?: 'equal' | 'distinct';
   enableParallelProcessing?: boolean;
   adaptiveThresholds?: boolean;
   /** Use dependencies that hold on most but not all rows for keys and normal forms (off by default). */
   acceptApproximateFDs?: boolean;
   /** SQL dialect for multi-table DDL (default `sqlite`). */
   sqlDialect?: SQLDialect;
+  /** Emit DROP TABLE IF EXISTS before CREATE TABLE. */
+  sqlIncludeDropTable?: boolean;
+  /** Emit CREATE INDEX statements for foreign-key columns. */
+  sqlIncludeFkIndexes?: boolean;
+  /** Emit descriptive SQL header comments (default true). */
+  sqlIncludeComments?: boolean;
   /** Writes relation names (the on-device model). Absent in tests and the CLI: relations stay "unnamed". */
   namer?: NamerFn | null;
   /** `model`: the on-device model names new relations; `rules`: names are built from the key columns (no model). */
@@ -42,6 +54,24 @@ export interface ProcessingOptions {
   userNames?: Record<string, string>;
   /** Merge files with the same columns and mostly the same rows into one table (default: analyse them separately). */
   mergeOverlappingFiles?: boolean;
+  /** Skip leading title/banner rows before the real CSV header row (default true). */
+  skipPreambleRows?: boolean;
+  /** Maximum attributes per relation examined by the 4NF MVD miner (default 24). */
+  mvdMaxAttributes?: number;
+  /** Time budget in ms per relation for the 4NF MVD miner (default 15 000). */
+  mvdTimeoutMs?: number;
+  /** Maximum rows for exact instance lossless-join verification (default 2 000 000). */
+  losslessVerifyMaxRows?: number;
+  /** Minimum value containment ratio for cross-table FK detection (default 0.95). */
+  fkMinContainment?: number;
+  /** Minimum combined score for cross-table FK detection (default 0.70). */
+  fkMinScore?: number;
+  /** Lower memory usage on large datasets (serializes file analysis and releases intermediate rows early). */
+  lowMemoryMode?: boolean;
+  /** Memory budget in MB for parallel multi-file analysis. */
+  memoryBudgetMb?: number;
+  /** Retain full intermediate 2NF rows even on large tables (higher RAM). */
+  keepIntermediateRows?: boolean;
 }
 
 export interface TableAnalysis {

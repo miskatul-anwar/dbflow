@@ -8,7 +8,8 @@ import { call } from '../api/backend';
 
 export interface BoxRelation extends ChenRelation {
   rows?: Array<Record<string, unknown>>;
-  metadata?: { attributeTypes?: Record<string, string> };
+  rowCount?: number;
+  metadata?: { attributeTypes?: Record<string, string>; rowCount?: number };
 }
 
 export interface BoxOptions {

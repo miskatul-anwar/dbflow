@@ -333,7 +333,11 @@ function OutputContent({
           )}
 
           {activeTab === 'functional-dependencies' && (
-            <FunctionalDependenciesSection fdData={fdData} tableRows={isMultiTable ? Object.fromEntries(multiTables.map((t: any) => [t.tableName, t.rowCount])) : undefined} />
+            <FunctionalDependenciesSection
+              fdData={fdData}
+              tableRows={isMultiTable ? Object.fromEntries(multiTables.map((t: any) => [t.tableName, t.rowCount])) : undefined}
+              singleTableRows={!isMultiTable ? (safeResults.stats?.cleanedRows ?? safeResults.stats?.originalRows) : undefined}
+            />
           )}
 
           {activeTab === 'cardinality' && (

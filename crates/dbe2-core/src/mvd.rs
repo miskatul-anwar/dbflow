@@ -19,13 +19,13 @@ use crate::types::{Fd, Relation};
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 
-/// Relations wider than this are not searched (the number of candidate MVDs grows combinatorially).
-pub const MAX_MVD_ATTRIBUTES: usize = 16;
+/// Default max relation width searched by 4NF (configurable via Settings / Options).
+pub const MAX_MVD_ATTRIBUTES: usize = 24;
 /// Largest left-hand side and right-hand side tried.
 const MAX_LHS: usize = 2;
 const MAX_RHS: usize = 2;
-/// Time budget for the whole 4NF step of one table.
-const BUDGET_MS: f64 = 15_000.0;
+/// Default time budget for the whole 4NF step of one table.
+pub const DEFAULT_MVD_BUDGET_MS: f64 = 15_000.0;
 
 /// A multivalued dependency found on the data, with its evidence.
 #[derive(Clone, Debug, Serialize, PartialEq)]
@@ -141,8 +141,19 @@ fn exact_test(groups: &[Vec<u32>], tuples: &[Vec<u32>], y: &[usize], z: &[usize]
 
 /// A nontrivial MVD whose left side is not a key of the relation (a 4NF violation), smallest sides first.
 pub fn find_violating_mvd(name: &str, attrs: &[String], rows: &Table, deadline: f64) -> Option<Mvd> {
+    find_violating_mvd_with(name, attrs, rows, deadline, MAX_MVD_ATTRIBUTES)
+}
+
+/// Same as [`find_violating_mvd`], with a caller-supplied maximum attribute width.
+pub fn find_violating_mvd_with(
+    name: &str,
+    attrs: &[String],
+    rows: &Table,
+    deadline: f64,
+    max_attributes: usize,
+) -> Option<Mvd> {
     let k = attrs.len();
-    if !(3..=MAX_MVD_ATTRIBUTES).contains(&k) {
+    if !(3..=max_attributes.max(3)).contains(&k) {
         return None;
     }
     let tuples = encode(rows, attrs);
@@ -253,7 +264,23 @@ pub struct FourNf {
 /// Decompose every relation until no nontrivial MVD has a non-key left side (Fagin's 4NF decomposition).
 /// Relations without rows (released for large inputs) and very wide relations are kept as they are.
 pub fn apply_4nf(relations: Vec<Relation>, fds: &[Fd], table_name: &str) -> FourNf {
-    let deadline = js::now_ms() + BUDGET_MS;
+    apply_4nf_with(relations, fds, table_name, MAX_MVD_ATTRIBUTES, DEFAULT_MVD_BUDGET_MS)
+}
+
+/// Same as [`apply_4nf`], with configurable max relation width and time budget (ms; 0 = unlimited).
+pub fn apply_4nf_with(
+    relations: Vec<Relation>,
+    fds: &[Fd],
+    table_name: &str,
+    max_attributes: usize,
+    budget_ms: f64,
+) -> FourNf {
+    let max_attrs = max_attributes.max(3);
+    let deadline = if budget_ms <= 0.0 {
+        f64::INFINITY
+    } else {
+        js::now_ms() + budget_ms
+    };
     let mut work: std::collections::VecDeque<Relation> = relations.into();
     let (mut out, mut mvds, mut notes) = (Vec::new(), Vec::new(), Vec::new());
     let mut wide: Vec<usize> = Vec::new();
@@ -263,12 +290,12 @@ pub fn apply_4nf(relations: Vec<Relation>, fds: &[Fd], table_name: &str) -> Four
             out.push(rel);
             continue;
         }
-        if rel.attributes.len() > MAX_MVD_ATTRIBUTES {
+        if rel.attributes.len() > max_attrs {
             wide.push(rel.attributes.len());
             out.push(rel);
             continue;
         }
-        let Some(m) = find_violating_mvd(&rel.name, &rel.attributes, &rel.rows, deadline) else {
+        let Some(m) = find_violating_mvd_with(&rel.name, &rel.attributes, &rel.rows, deadline, max_attrs) else {
             out.push(rel);
             continue;
         };
@@ -289,14 +316,14 @@ pub fn apply_4nf(relations: Vec<Relation>, fds: &[Fd], table_name: &str) -> Four
     }
     if !wide.is_empty() {
         notes.push(format!(
-            "{table_name}: 4NF searches relations of up to {MAX_MVD_ATTRIBUTES} columns; {} wider {} ({} columns) {} not searched.",
+            "{table_name}: 4NF searches relations of up to {max_attrs} columns; {} wider {} ({} columns) {} not searched.",
             wide.len(),
             if wide.len() == 1 { "relation" } else { "relations" },
             wide.iter().map(|n| n.to_string()).collect::<Vec<_>>().join(", "),
             if wide.len() == 1 { "was" } else { "were" }
         ));
     }
-    if js::now_ms() > deadline {
+    if deadline.is_finite() && js::now_ms() > deadline {
         notes.push(format!(
             "{table_name}: the 4NF search reached its time limit; some multivalued dependencies may be missing."
         ));

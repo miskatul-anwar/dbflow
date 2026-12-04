@@ -7,6 +7,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import './mobile.css';
 import { useWorkspaceTabs, type TabStatus } from '../hooks/useWorkspaceTabs';
 import { useModelNaming } from '../hooks/useModelNaming';
+import { useAppSettings } from '../hooks/useAppSettings';
+import { SETTINGS_PRESETS } from '../services/appSettings';
 import { useTheme } from '../theme/theme';
 import { setActiveWorkspace, setWorkspaceNameResolver, toast } from '../services/notify';
 import { clearCachedResult } from '../utils/resultCache';
@@ -31,6 +33,7 @@ export default function MobileApp() {
     useWorkspaceTabs();
   const [dialog, setDialog] = useState<Dialog | null>({ kind: 'first' });
   const [aiNames, setAiNames] = useModelNaming();
+  const { settings, update: updateSettings, applyPreset, reset: resetSettings } = useAppSettings();
   const { theme, toggle: toggleTheme } = useTheme();
   // In-app feedback on what the user just did; run outcomes go through notify(), which picks toast or system notification.
   const say = useCallback((text: string, error = false) => toast(error ? 'error' : 'info', text), []);
@@ -171,6 +174,29 @@ export default function MobileApp() {
           <div className="m-group">
             <div className="m-row">
               <span className="m-row-text">
+                <strong>Profile preset</strong>
+                <small>One-tap defaults for your workflow</small>
+              </span>
+              <select
+                aria-label="Profile preset"
+                defaultValue=""
+                onChange={e => {
+                  const id = e.target.value as (typeof SETTINGS_PRESETS)[number]['id'];
+                  if (id) {
+                    applyPreset(id);
+                    say(`Applied ${id} profile`);
+                  }
+                }}
+                className="m-select"
+              >
+                <option value="" disabled>Choose preset…</option>
+                {SETTINGS_PRESETS.map(p => (
+                  <option key={p.id} value={p.id}>{p.label}</option>
+                ))}
+              </select>
+            </div>
+            <div className="m-row">
+              <span className="m-row-text">
                 <strong>AI table names</strong>
                 <small>Slower: a few seconds per table</small>
               </span>
@@ -182,6 +208,83 @@ export default function MobileApp() {
               </span>
               <Switch on={theme === 'dark'} onChange={() => toggleTheme()} label="Dark theme" />
             </div>
+            <div className="m-row">
+              <span className="m-row-text">
+                <strong>Default ER notation</strong>
+                <small>Crow’s foot, Chen, Barker, or UML</small>
+              </span>
+              <select
+                aria-label="Default ER notation"
+                value={settings.erdNotation}
+                onChange={e => updateSettings({ erdNotation: e.target.value as typeof settings.erdNotation })}
+                className="m-select"
+              >
+                <option value="crow">Crow’s foot</option>
+                <option value="chen">Chen</option>
+                <option value="barker">Barker</option>
+                <option value="uml">UML</option>
+              </select>
+            </div>
+            <div className="m-row">
+              <span className="m-row-text">
+                <strong>Default SQL dialect</strong>
+              </span>
+              <select
+                aria-label="Default SQL dialect"
+                value={settings.sqlDialect}
+                onChange={e => updateSettings({ sqlDialect: e.target.value as typeof settings.sqlDialect })}
+                className="m-select"
+              >
+                <option value="sqlite">SQLite</option>
+                <option value="postgresql">PostgreSQL</option>
+                <option value="mysql">MySQL</option>
+                <option value="ansi">Standard SQL (ANSI)</option>
+              </select>
+            </div>
+            <div className="m-row">
+              <span className="m-row-text">
+                <strong>Skip CSV title banners</strong>
+                <small>Auto-detect real header rows</small>
+              </span>
+              <Switch
+                on={settings.skipPreambleRows}
+                onChange={v => updateSettings({ skipPreambleRows: v })}
+                label="Skip CSV title banners"
+              />
+            </div>
+            <div className="m-row">
+              <span className="m-row-text">
+                <strong>Low-memory mode</strong>
+                <small>Lower RAM on large spreadsheets</small>
+              </span>
+              <Switch
+                on={settings.lowMemoryMode}
+                onChange={v => updateSettings({ lowMemoryMode: v })}
+                label="Low-memory mode"
+              />
+            </div>
+            <div className="m-row">
+              <span className="m-row-text">
+                <strong>Teaching mode</strong>
+                <small>Theory notes & FD plausibility hints</small>
+              </span>
+              <Switch
+                on={settings.teachingMode}
+                onChange={v => updateSettings({ teachingMode: v })}
+                label="Teaching mode"
+              />
+            </div>
+            <button
+              className="m-row"
+              onClick={() => {
+                resetSettings();
+                say('Settings restored to defaults');
+              }}
+            >
+              <span className="m-row-text">
+                <strong>Reset settings to defaults</strong>
+              </span>
+            </button>
             <button className="m-row" onClick={() => setDialog({ kind: 'reset' })}>
               <span className="m-row-text">
                 <strong className="m-danger">Reset everything</strong>

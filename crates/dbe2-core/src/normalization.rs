@@ -983,14 +983,28 @@ pub fn has_atomic_violations(value: &str) -> bool {
 // ---------------------------------------------------------------------------
 
 /// Distinct projection of `data` onto `attributes` (`row[attr] ?? ''`).
+/// Uses hash-bucket row-index deduplication so wide/large relations avoid per-row `Vec<Cow<str>>` heap keys.
 pub fn extract_relation_data(data: &Table, attributes: &[String]) -> Table {
     let cols: Vec<Option<usize>> = attributes.iter().map(|a| data.col(a)).collect();
     let mut out = Table::with_columns(attributes);
     let out_idx: Vec<usize> = attributes.iter().map(|a| out.col(a).unwrap_or(0)).collect();
-    let mut seen: HashSet<Vec<std::borrow::Cow<'_, str>>> = HashSet::new();
+    let mut buckets: HashMap<u64, Vec<usize>> = HashMap::with_capacity(data.len().min(65_536));
     for r in 0..data.len() {
-        let key: Vec<std::borrow::Cow<'_, str>> = cols.iter().map(|&c| data.get_idx(r, c).text_or_empty()).collect();
-        if seen.insert(key) {
+        let mut h = 0xcbf2_9ce4_8422_2325u64;
+        for &c in &cols {
+            let s = data.get_idx(r, c).text_or_empty();
+            for &byte in s.as_bytes() {
+                h = (h ^ byte as u64).wrapping_mul(0x0000_0100_0000_01b3);
+            }
+            h = (h ^ 0xff).wrapping_mul(0x0000_0100_0000_01b3);
+        }
+        let bucket = buckets.entry(h).or_default();
+        let dup = bucket.iter().any(|&prev| {
+            cols.iter()
+                .all(|&c| data.get_idx(prev, c).text_or_empty() == data.get_idx(r, c).text_or_empty())
+        });
+        if !dup {
+            bucket.push(r);
             let mut cells = vec![Cell::Absent; out.columns_raw().len()];
             for (&c, &o) in cols.iter().zip(&out_idx) {
                 let v = data.get_idx(r, c);
@@ -1394,39 +1408,39 @@ pub fn synthesize_3nf(
     if keys.is_empty() {
         keys = vec![attributes.clone()];
     }
-    let mut synth: Vec<Relation> = Vec::new();
-    let group_attrs: Vec<Vec<String>> = cc
+    // Prune redundant attribute sets BEFORE projecting row data (avoids materializing and discarding
+    // dozens of large intermediate tables on wide inputs) while preserving exact relation ID numbering.
+    let candidates: Vec<(String, Vec<String>, Vec<String>, OriginalFd)> = cc
         .grouped_cover
         .iter()
-        .map(|g| sorted(dedup(g.lhs.iter().cloned().chain(g.rhs.iter().cloned()))))
+        .map(|g| {
+            let attrs = sorted(dedup(g.lhs.iter().cloned().chain(g.rhs.iter().cloned())));
+            let pk = sorted(g.lhs.clone());
+            let fd = OriginalFd {
+                lhs: g.lhs.clone(),
+                rhs: g.rhs.join(", "),
+                confidence: 1.0,
+            };
+            (new_relation_id(), attrs, pk, fd)
+        })
         .collect();
-    let group_rows: Vec<Table> = crate::par_map(&group_attrs, |attrs| extract_relation_data(data, attrs));
-    for ((g, attrs), rows) in cc.grouped_cover.iter().zip(group_attrs).zip(group_rows) {
-        let mut r = make_relation(new_relation_id(), attrs, sorted(g.lhs.clone()), rows, "3NF_Synthesized");
-        r.original_fd = Some(OriginalFd {
-            lhs: g.lhs.clone(),
-            rhs: g.rhs.join(", "),
-            confidence: 1.0,
-        });
-        synth.push(r);
-    }
-    let rank = |r: &Relation| -> usize {
+    let rank_pk = |pk: &[String]| -> usize {
         keys.iter()
-            .position(|k| k.len() == r.primary_key.len() && k.iter().all(|a| r.primary_key.contains(a)))
+            .position(|k| k.len() == pk.len() && k.iter().all(|a| pk.contains(a)))
             .unwrap_or(usize::MAX)
     };
     let mut keep = Vec::new();
-    for i in 0..synth.len() {
-        let r1 = &synth[i];
-        let redundant = synth.iter().enumerate().any(|(j, r2)| {
-            if i == j || !r1.attributes.iter().all(|a| r2.attributes.contains(a)) {
+    for i in 0..candidates.len() {
+        let (_, r1_attrs, r1_pk, _) = &candidates[i];
+        let redundant = candidates.iter().enumerate().any(|(j, (_, r2_attrs, r2_pk, _))| {
+            if i == j || !r1_attrs.iter().all(|a| r2_attrs.contains(a)) {
                 return false;
             }
-            if r2.attributes.len() > r1.attributes.len() {
+            if r2_attrs.len() > r1_attrs.len() {
                 return true;
             }
-            if r2.attributes.len() == r1.attributes.len() {
-                let (a, b) = (rank(r2), rank(r1));
+            if r2_attrs.len() == r1_attrs.len() {
+                let (a, b) = (rank_pk(r2_pk), rank_pk(r1_pk));
                 if a != b {
                     return a < b;
                 }
@@ -1438,7 +1452,18 @@ pub fn synthesize_3nf(
             keep.push(i);
         }
     }
-    let mut non: Vec<Relation> = keep.into_iter().map(|i| synth[i].clone()).collect();
+    let kept_attrs: Vec<&Vec<String>> = keep.iter().map(|&i| &candidates[i].1).collect();
+    let kept_rows: Vec<Table> = crate::par_map(&kept_attrs, |attrs| extract_relation_data(data, attrs));
+    let mut non: Vec<Relation> = keep
+        .into_iter()
+        .zip(kept_rows)
+        .map(|(i, rows)| {
+            let (id, attrs, pk, orig_fd) = &candidates[i];
+            let mut r = make_relation(id.clone(), attrs.clone(), pk.clone(), rows, "3NF_Synthesized");
+            r.original_fd = Some(orig_fd.clone());
+            r
+        })
+        .collect();
     for rel in &mut non {
         let current = keys
             .iter()
@@ -1804,6 +1829,26 @@ pub fn apply_bcnf(relations: &[Relation], fds: &[Fd]) -> Vec<Relation> {
     for (rel, ok) in relations.iter().zip(ok) {
         if ok {
             out.push(rel.clone());
+        } else {
+            out.extend(bcnf_split(&rel.attributes, &rel.rows, &rel.name, fds).0);
+        }
+    }
+    let mut uniq = prune_redundant(out);
+    establish_foreign_keys(&mut uniq);
+    uniq
+}
+
+/// Same as [`apply_bcnf`] but takes ownership of `relations`, avoiding cloning row data for
+/// relations that are already in BCNF (which is common on large tables).
+pub fn apply_bcnf_owned(relations: Vec<Relation>, fds: &[Fd]) -> Vec<Relation> {
+    if relations.is_empty() {
+        return vec![];
+    }
+    let ok: Vec<bool> = crate::par_map(&relations, |rel| is_bcnf_ok(&rel.attributes, fds));
+    let mut out = Vec::with_capacity(relations.len());
+    for (rel, is_ok) in relations.into_iter().zip(ok) {
+        if is_ok {
+            out.push(rel);
         } else {
             out.extend(bcnf_split(&rel.attributes, &rel.rows, &rel.name, fds).0);
         }

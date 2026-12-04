@@ -7,7 +7,7 @@
 
 use crate::analysis::{self, analyze_rows, suggest_primary_key, Ctx, Options, Progress, TableAnalysis};
 use crate::csv;
-use crate::ddl::{generate_ddl, rows_to_csv, Dialect};
+use crate::ddl::{generate_ddl_with_options, rows_to_csv, DdlOptions, Dialect};
 use crate::encoding::{decode_bytes, Encoding};
 use crate::identifiers::IdentifierRegistry;
 use crate::input_check::{self, InputChecks};
@@ -124,7 +124,8 @@ struct Loaded {
 }
 
 /// `processCSVWithStreaming`: large files use the streaming reader, smaller ones the full parser.
-fn load_csv(file: &InputFile, log: &mut Logger) -> Result<Loaded, String> {
+fn load_csv(file: &InputFile, options: &Options, log: &mut Logger) -> Result<Loaded, String> {
+    let skip_preamble = options.skip_preamble_rows.unwrap_or(true);
     if file.bytes.len() > STREAMING_THRESHOLD {
         log.info("Large file detected, using streaming CSV processing");
         let enc = crate::encoding::detect_encoding(&file.bytes[..file.bytes.len().min(65_536)]);
@@ -132,7 +133,7 @@ fn load_csv(file: &InputFile, log: &mut Logger) -> Result<Loaded, String> {
             log.info(format!("{}: detected {} encoding", file.name, enc.label()));
         }
         let (text, _) = decode_bytes(&file.bytes);
-        let (rows, _, truncated) = csv::parse_streaming(&text, HARD_ROW_LIMIT, None);
+        let (rows, _, truncated) = csv::parse_streaming_with_preamble(&text, HARD_ROW_LIMIT, None, skip_preamble);
         if truncated {
             log.warn(format!(
                 "{}: more than {} rows — only the first {} are analysed.",
@@ -151,9 +152,22 @@ fn load_csv(file: &InputFile, log: &mut Logger) -> Result<Loaded, String> {
         &text,
         &csv::CsvOptions {
             file_name: Some(file.name.clone()),
+            skip_preamble_rows: Some(skip_preamble),
             ..Default::default()
         },
     )?;
+    if parsed.metadata.skipped_preamble_rows > 0 {
+        log.info(format!(
+            "{}: skipped {} leading title/metadata row{} before header row.",
+            file.name,
+            parsed.metadata.skipped_preamble_rows,
+            if parsed.metadata.skipped_preamble_rows == 1 {
+                ""
+            } else {
+                "s"
+            }
+        ));
+    }
     Ok(Loaded {
         rows: parsed.data,
         size: file.bytes.len(),
@@ -812,7 +826,7 @@ fn prepare_single(
             "duration": d, "selectedOperations": p.ops,
         })
     };
-    let loaded = match load_csv(file, &mut run.log) {
+    let loaded = match load_csv(file, &p.options, &mut run.log) {
         Ok(l) => l,
         Err(e) => return Err(fail(&mut run, format!("Enhanced CSV processing failed: {e}"))),
     };
@@ -978,6 +992,9 @@ fn parallel_file_workers(options: &Options, files: usize) -> usize {
     if cfg!(target_arch = "wasm32") || !options.enable_parallel_processing.unwrap_or(true) {
         return 1;
     }
+    if options.low_memory_mode.unwrap_or(false) && options.max_parallel_files.is_none() {
+        return 1;
+    }
     let cores = crate::engine_threads();
     let wanted = options.max_parallel_files.map(|n| n.max(1.0) as usize).unwrap_or(cores);
     wanted.min(files).max(1)
@@ -1020,7 +1037,7 @@ fn analyze_file(
 ) -> Result<FileOutcome, String> {
     ctx.check()?;
     let mut scratch = Logger::new();
-    let rows = match load_csv(file, &mut scratch) {
+    let rows = match load_csv(file, &p.options, &mut scratch) {
         Ok(l) => l.rows,
         Err(e) => return Ok(FileOutcome::Skipped(format!("could not be read ({e})."))),
     };
@@ -1336,8 +1353,20 @@ fn finish_single(
         checkpoint(&mut run, &format!("{label} Complete"));
         run.log.success(format!("{label} completed"));
     }
-    if let Some(d) = options.sql_dialect.as_deref().and_then(Dialect::parse) {
-        if has(ops, "SQL Generator") && !a.relations_3nf.is_empty() {
+    let ddl_opts = DdlOptions {
+        include_drop_table: options.sql_include_drop_table.unwrap_or(false),
+        include_fk_indexes: options.sql_include_fk_indexes.unwrap_or(false),
+        include_comments: options.sql_include_comments,
+    };
+    let custom_ddl =
+        ddl_opts.include_drop_table || ddl_opts.include_fk_indexes || ddl_opts.include_comments == Some(false);
+    if has(ops, "SQL Generator") && !a.relations_3nf.is_empty() {
+        if let Some(d) = options
+            .sql_dialect
+            .as_deref()
+            .and_then(Dialect::parse)
+            .or_else(|| custom_ddl.then_some(Dialect::Postgresql))
+        {
             let schema = build_schema(
                 vec![TableSchemaInput {
                     table_name: table_name.clone(),
@@ -1348,7 +1377,7 @@ fn finish_single(
                 }],
                 &[],
             );
-            sql = generate_ddl(&to_decomposed_relations(&schema), d);
+            sql = generate_ddl_with_options(&to_decomposed_relations(&schema), d, &ddl_opts);
         }
     }
     progress(Progress {
@@ -1979,15 +2008,20 @@ fn finish_multi(
                 primary_key: t.pk.clone(),
             })
             .collect();
-        links = detect_foreign_keys(&det, 0.95, 0.7);
+        let fk_cont = options
+            .fk_min_containment
+            .filter(|&v| v > 0.0 && v <= 1.0)
+            .unwrap_or(0.95);
+        let fk_score = options.fk_min_score.filter(|&v| v > 0.0 && v <= 1.0).unwrap_or(0.7);
+        links = detect_foreign_keys(&det, fk_cont, fk_score);
         logs.push(format!(
             "[SUCCESS] Relation Detector identified {} foreign key relationship(s).",
             links.len()
         ));
     }
     let row_counts: Vec<usize> = tables.iter().map(|t| t.analysis.rows.len()).collect();
-    // Large runs move each table's rows into the schema instead of copying them (the result then reports
-    // row counts only); small runs keep both, as the result includes the rows.
+    // Large runs move each table's rows into the schema instead of copying them (and drop raw table
+    // rows immediately when normalized relations already carry the data), cutting peak RAM during finish.
     let schema_inputs: Vec<TableSchemaInput> = tables
         .iter_mut()
         .map(|t| {
@@ -2009,7 +2043,11 @@ fn finish_multi(
                         copy
                     })
                     .collect();
-                (std::mem::take(&mut a.rows), moved)
+                let raw_rows = std::mem::take(&mut a.rows);
+                // When normalized relations are present, build_schema ignores TableSchemaInput.rows,
+                // so drop raw_rows immediately to reclaim gigabytes before SQL/CSV export.
+                let kept_raw = if moved.is_empty() { raw_rows } else { Table::new() };
+                (kept_raw, moved)
             } else {
                 (t.analysis.rows.clone(), t.analysis.final_set().to_vec())
             };
@@ -2022,7 +2060,7 @@ fn finish_multi(
             }
         })
         .collect();
-    let schema = build_schema(schema_inputs, &links);
+    let mut schema = build_schema(schema_inputs, &links);
     for u in &schema.unplaced {
         logs.push(format!(
             "[WARN] Foreign key {}.{} → {}.{} skipped: {}.",
@@ -2034,6 +2072,11 @@ fn finish_multi(
         .as_deref()
         .and_then(Dialect::parse)
         .unwrap_or(Dialect::Sqlite);
+    let ddl_opts = DdlOptions {
+        include_drop_table: options.sql_include_drop_table.unwrap_or(false),
+        include_fk_indexes: options.sql_include_fk_indexes.unwrap_or(false),
+        include_comments: options.sql_include_comments,
+    };
     let mut erd = String::new();
     if has(ops, "ERD Generator") {
         progress(Progress {
@@ -2054,7 +2097,7 @@ fn finish_multi(
             message: "Generating SQL DDL…".into(),
             ..Default::default()
         });
-        sql = generate_ddl(&to_decomposed_relations(&schema), dialect);
+        sql = generate_ddl_with_options(&to_decomposed_relations(&schema), dialect, &ddl_opts);
     }
     progress(Progress {
         phase: "OUTPUT".into(),
@@ -2111,6 +2154,13 @@ fn finish_multi(
             let n = js::len16(&f.content);
             let cat = if f.kind == "csv" { "Data" } else { "SQL" };
             out.push(out_file(&f.name, &f.kind, desc, text(f.content), n, cat));
+        }
+        // Release schema relation rows immediately after exporting CSVs in compact mode so peak RAM
+        // during final JSON assembly does not hold both the Tables and the serialized CSV strings.
+        if compact {
+            for r in &mut schema.relations {
+                r.release_rows();
+            }
         }
     }
     out.push(out_file(

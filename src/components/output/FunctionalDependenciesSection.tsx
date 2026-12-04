@@ -1,12 +1,37 @@
 import { Fragment, useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { GitBranch, ArrowRight, ChevronRight, ChevronDown, Info, Search, X } from 'lucide-react';
+import { GitBranch, ArrowRight, ChevronRight, ChevronDown, Info, Search, X, AlertTriangle, GraduationCap } from 'lucide-react';
 import { FunctionalDependency } from '../../types';
 import { Button } from '@/components/ui/button';
 import { StatCard } from './StatCard';
+import { useAppSettings } from '../../hooks/useAppSettings';
+
+/** Heuristic warning for FDs that may hold only by coincidence on small or wide tables. */
+export function spuriousRiskReason(fd: FunctionalDependency & { table?: string }, rowCount?: number): string | null {
+  const lhsLen = Array.isArray(fd.lhs) ? fd.lhs.length : 1;
+  const cov = fd.coverage ?? 0;
+  if (rowCount !== undefined && rowCount > 0 && rowCount < 100 && lhsLen >= 2) {
+    return `Composite determinant (${lhsLen} columns) on a small table (${rowCount} rows) may hold by chance.`;
+  }
+  if (cov >= 0.85 && cov < 1.0 && lhsLen >= 2) {
+    return `Determinant is ${(cov * 100).toFixed(0)}% unique across rows; verify this reflects a real domain rule rather than coincidental uniqueness.`;
+  }
+  if (lhsLen >= 3 && cov >= 0.75) {
+    return `Wide determinant (${lhsLen} columns) with high group uniqueness (${(cov * 100).toFixed(0)}%); inspect before relying on it for schema splits.`;
+  }
+  return null;
+}
 
 /** The analysis for one dependency; rendered directly under the row it belongs to. */
-function DependencyAnalysis({ fd }: { fd: FunctionalDependency }) {
+function DependencyAnalysis({
+  fd,
+  spuriousWarning,
+  showTheory,
+}: {
+  fd: FunctionalDependency;
+  spuriousWarning: string | null;
+  showTheory: boolean;
+}) {
   return (
       <div className="p-6">
         <h4 className="font-semibold text-gray-900 mb-3 flex items-center gap-2">
@@ -40,6 +65,14 @@ function DependencyAnalysis({ fd }: { fd: FunctionalDependency }) {
             </div>
           </div>
         </div>
+        {spuriousWarning && (
+          <div role="note" className="mt-4 flex items-start gap-2.5 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+            <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
+            <div>
+              <span className="font-semibold">Plausibility check:</span> {spuriousWarning}
+            </div>
+          </div>
+        )}
         <div className="mt-4 p-3 bg-white rounded-lg border border-gray-200">
           <span className="font-medium text-gray-700">Interpretation:</span>
           <p className="text-gray-600 mt-1">
@@ -49,6 +82,11 @@ function DependencyAnalysis({ fd }: { fd: FunctionalDependency }) {
               ? 'This dependency has moderate confidence and may be useful for normalization. Consider reviewing the violations to understand data quality issues.'
               : 'This dependency has low confidence and should be reviewed carefully. High violation count suggests potential data quality issues or complex relationships.'}
           </p>
+          {showTheory && (
+            <p className="mt-2 border-t border-gray-100 pt-2 text-xs text-gray-600">
+              In relational theory, <span className="font-mono">X → Y</span> means any two tuples agreeing on <span className="font-mono">X</span> must agree on <span className="font-mono">Y</span>. Exact FDs (100% confidence) drive candidate key discovery and 2NF/3NF/BCNF decomposition.
+            </p>
+          )}
         </div>
       </div>
   );
@@ -64,11 +102,15 @@ export const SMALL_TABLE_ROWS = 100;
 export function FunctionalDependenciesSection({
   fdData,
   tableRows,
+  singleTableRows,
 }: {
   fdData: Array<FunctionalDependency & { table?: string }>;
   /** Row count per table, so the page can warn about dependencies mined from very small tables. */
   tableRows?: Record<string, number>;
+  /** Row count for single-table runs so small-table plausibility warnings apply there too. */
+  singleTableRows?: number;
 }) {
+  const { settings } = useAppSettings();
   const [expandedFD, setExpandedFD] = useState<number | null>(null);
   const [query, setQuery] = useState('');
   const [quality, setQuality] = useState<Quality>('all');
@@ -111,6 +153,15 @@ export function FunctionalDependenciesSection({
         <StatCard label="Medium confidence (90-98%)" value={mediumConfFDs.length} tone="watch" />
         <StatCard label="Low confidence (<90%)" value={lowConfFDs.length} tone="bad" />
       </div>
+
+      {settings.teachingMode && (
+        <div role="note" className="flex gap-3 rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-xs text-gray-700">
+          <GraduationCap className="mt-0.5 size-4 shrink-0 text-teal-700" aria-hidden />
+          <p>
+            <strong className="font-semibold text-gray-900">Teaching note:</strong> Only exact (100% confidence) functional dependencies are used for candidate keys and normal forms. Approximate FDs highlight rows with data-entry inconsistencies; expand any row to inspect violations and plausibility.
+          </p>
+        </div>
+      )}
 
       {smallTables.length > 0 && (
         <div role="note" className="flex gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
@@ -190,16 +241,27 @@ export function FunctionalDependenciesSection({
                 const coverage = ((fd.coverage || 0) * 100).toFixed(2);
                 const qualityLevel = (fd.confidence || 0) > 0.98 ? 'High' : (fd.confidence || 0) > 0.90 ? 'Medium' : 'Low';
                 const qualityColor = (fd.confidence || 0) > 0.98 ? 'text-green-800 bg-green-100' : (fd.confidence || 0) > 0.90 ? 'text-yellow-800 bg-yellow-100' : 'text-red-800 bg-red-100';
+                const riskReason = settings.flagSpuriousFds
+                  ? spuriousRiskReason(fd, fd.table ? tableRows?.[fd.table] : singleTableRows)
+                  : null;
 
                 return (
                   <Fragment key={index}>
                   <tr className={`transition-colors ${expandedFD === index ? 'bg-teal-50/40' : 'hover:bg-gray-50'}`}>
                     {hasTables && <td className="px-4 py-2.5 text-sm text-gray-500">{fd.table}</td>}
                     <td className="px-4 py-2.5">
-                      <div className="flex flex-wrap items-center gap-x-2 text-sm font-medium text-gray-900">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium text-gray-900">
                         <span className="font-mono">{lhsStr}</span>
                         <ArrowRight className="w-4 h-4 text-gray-500" />
                         <span className="font-mono">{rhsStr}</span>
+                        {riskReason && (
+                          <span
+                            title={riskReason}
+                            className="inline-flex items-center gap-1 rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-800"
+                          >
+                            <AlertTriangle className="size-3" aria-hidden /> Check plausibility
+                          </span>
+                        )}
                       </div>
                     </td>
                     <td className="whitespace-nowrap px-4 py-2.5 text-sm tabular-nums text-gray-900">{confidence}%</td>
@@ -231,7 +293,11 @@ export function FunctionalDependenciesSection({
                             exit={{ opacity: 0, height: 0 }}
                             className="overflow-hidden border-y border-gray-200 bg-gray-50"
                           >
-                            <DependencyAnalysis fd={fd} />
+                            <DependencyAnalysis
+                              fd={fd}
+                              spuriousWarning={riskReason}
+                              showTheory={settings.teachingMode || settings.showTheoryExplanations}
+                            />
                           </motion.div>
                         </td>
                       </tr>
