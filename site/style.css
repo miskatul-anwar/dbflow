@@ -299,22 +299,6 @@ code {
   gap: 4px;
 }
 
-.topbar-link {
-  display: inline-flex;
-  align-items: center;
-  height: 32px;
-  padding: 0 10px;
-  border-radius: 8px;
-  color: var(--nf-text-2);
-  font-size: 0.84rem;
-  font-weight: 500;
-  text-decoration: none;
-  transition: background-color 150ms ease, color 150ms ease;
-}
-.topbar-link:hover {
-  background: var(--nf-hover);
-  color: var(--nf-text);
-}
 
 .theme-toggle {
   display: inline-flex;
@@ -363,10 +347,6 @@ code {
   grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
   gap: 32px;
   align-items: start;
-}
-
-.workbench--solo {
-  grid-template-columns: minmax(0, 1fr);
 }
 
 .hero-col {
@@ -554,6 +534,165 @@ code {
   width: 24px;
   height: 12px;
   margin: 0 2px;
+  color: var(--nf-text-3);
+}
+
+/* ========== HOME: WORKED EXAMPLE ==========
+   One flat table, the dependencies found in it, and the tables they become.
+   Repeated values are tinted with the colour of the table they move to. */
+.schema-demo {
+  --sd-a: var(--nf-accent);
+  --sd-b: #8b5cf6;
+  align-self: center;
+  margin: 0;
+  padding: 18px;
+  background: var(--nf-surface);
+  border: 1px solid var(--nf-border);
+  border-radius: 14px;
+  box-shadow: var(--nf-shadow-md);
+  font-size: 0.8125rem;
+}
+
+.sd-file {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.sd-file-name {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--nf-text);
+}
+.sd-file-note {
+  font-size: 0.75rem;
+  color: var(--nf-text-3);
+}
+
+.sd-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--nf-border);
+  border-radius: 8px;
+}
+.sd-flat {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+}
+.sd-flat th,
+.sd-flat td {
+  padding: 6px 10px;
+  white-space: nowrap;
+}
+.sd-flat th {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 500;
+}
+.sd-dup--a {
+  background: color-mix(in srgb, var(--sd-a) 13%, transparent);
+}
+.sd-dup--b {
+  background: color-mix(in srgb, var(--sd-b) 13%, transparent);
+}
+
+/* The step between: the dependencies, then a downward rule into the result. */
+.sd-step {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 18px 0;
+}
+.sd-step::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 4px;
+  bottom: 4px;
+  width: 1px;
+  background: var(--nf-border-strong);
+}
+.sd-fd {
+  position: relative;
+  display: flex;
+  gap: 6px;
+}
+.sd-fd code {
+  font-size: 0.7rem;
+  background: var(--nf-surface);
+}
+.sd-fd code:first-child {
+  color: var(--sd-a);
+}
+.sd-fd code:last-child {
+  color: var(--sd-b);
+}
+.sd-step-label {
+  position: relative;
+  padding: 1px 7px;
+  border-radius: 4px;
+  background: var(--nf-btn-bg);
+  color: var(--nf-btn-text);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 600;
+}
+
+.sd-entities {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.sd-entity {
+  border: 1px solid var(--nf-border);
+  border-top: 2px solid var(--nf-text-3);
+  border-radius: 8px;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+}
+.sd-entity--a {
+  border-top-color: var(--sd-a);
+}
+.sd-entity--b {
+  border-top-color: var(--sd-b);
+}
+.sd-entity p {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin: 0;
+  padding: 4px 9px;
+  color: var(--nf-text-2);
+  border-top: 1px solid var(--nf-border);
+}
+.sd-entity .sd-entity-name {
+  border-top: 0;
+  padding: 6px 9px;
+  background: var(--nf-surface-2);
+  color: var(--nf-text);
+  font-weight: 600;
+}
+.sd-entity b {
+  color: var(--nf-text);
+  font-weight: 600;
+}
+.sd-entity i {
+  font-style: normal;
+  font-size: 0.62rem;
+  color: var(--nf-text-3);
+}
+.sd-entity i.sd-fk {
+  color: var(--nf-accent);
+}
+
+.schema-demo figcaption {
+  margin-top: 12px;
+  font-size: 0.78rem;
+  line-height: 1.5;
   color: var(--nf-text-3);
 }
 
@@ -1086,28 +1225,7 @@ code {
   font-weight: 500;
 }
 
-/* ========== FILES & CHECKSUMS ========== */
-.files-card {
-  background: var(--nf-surface);
-  border: 1px solid var(--nf-border);
-  border-radius: 12px;
-  box-shadow: var(--nf-shadow-sm);
-  overflow: hidden;
-}
-.files-card .table-scroll {
-  margin: 0;
-  border: 0;
-  border-radius: 0;
-}
-
-.table-scroll {
-  overflow-x: auto;
-  margin-top: 14px;
-  border: 1px solid var(--nf-border);
-  border-radius: 9px;
-  background: var(--nf-surface);
-}
-
+/* ========== TABLES ========== */
 table {
   border-collapse: collapse;
   width: 100%;
@@ -1137,46 +1255,41 @@ td {
   font-variant-numeric: tabular-nums;
 }
 
-td[data-label="Size"] {
-  white-space: nowrap;
+/* ========== CHECKSUMS (in each installer row) ========== */
+.installer-hash {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  margin: 5px 0 0;
 }
-
-td a {
-  overflow-wrap: anywhere;
-  font-weight: 500;
-}
-
-.hash-cell code {
-  font-size: 0.72rem;
-  overflow-wrap: anywhere;
-  background: transparent;
-  border: 0;
+.installer-hash code {
   padding: 0;
-  color: var(--nf-text-2);
+  border: 0;
+  background: none;
+  font-size: 0.68rem;
+  color: var(--nf-text-3);
 }
-
-.copy-button {
-  margin-left: 8px;
-  border: 1px solid var(--nf-border-strong);
-  border-radius: 6px;
-  background: var(--nf-surface);
-  color: var(--nf-text);
-  font-size: 0.72rem;
-  font-weight: 500;
-  padding: 2px 8px;
+.hash-copy {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: var(--nf-accent);
   cursor: pointer;
-  transition: background-color 150ms ease, border-color 150ms ease;
 }
-.copy-button:hover {
-  background: var(--nf-hover-solid);
+.hash-copy:hover {
+  text-decoration: underline;
 }
-
-.checksum-help {
+.verify-note {
+  margin: 0;
+  font-size: 0.75rem;
+  line-height: 1.55;
   color: var(--nf-text-2);
-  font-size: 0.8rem;
-  margin: 14px 0 0;
-  max-width: 72ch;
-  line-height: 1.6;
+}
+.verify-note code {
+  white-space: nowrap;
 }
 
 /* ========== FOOTER ========== */
@@ -1213,6 +1326,7 @@ td a {
   color: var(--nf-text);
 }
 .page-head p {
+  margin: 0;
   color: var(--nf-text-2);
   font-size: 1rem;
   line-height: 1.6;
@@ -1223,9 +1337,10 @@ td a {
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 14px;
+  margin-bottom: 8px;
 }
 .section-head h2 {
+  margin: 0;
   font-size: 1.125rem;
   font-weight: 600;
   letter-spacing: -0.025em;
@@ -1253,7 +1368,7 @@ td a {
 
 /* Home: highlights as a numbered two-column index, not a card grid. */
 .highlights {
-  padding-top: 26px;
+  padding-top: 24px;
   border-top: 1px solid var(--nf-border);
 }
 .highlight-list {
@@ -1270,8 +1385,11 @@ td a {
   display: grid;
   align-content: start;
   grid-template-columns: 34px minmax(0, 1fr);
-  padding: 14px 0;
+  padding: 12px 0;
   border-bottom: 1px solid var(--nf-border);
+}
+.highlight-list li:nth-last-child(-n + 2) {
+  border-bottom: 0;
 }
 .highlight-list li::before {
   content: counter(hl, decimal-leading-zero);
@@ -1289,6 +1407,7 @@ td a {
   margin-bottom: 3px;
 }
 .highlight-list p {
+  margin: 0;
   font-size: 0.875rem;
   line-height: 1.55;
   color: var(--nf-text-2);
@@ -1298,7 +1417,6 @@ td a {
 .os-index {
   display: grid;
   border-top: 1px solid var(--nf-border);
-  max-width: 760px;
 }
 .os-index-row {
   display: grid;
@@ -1335,11 +1453,8 @@ td a {
   transform: translateX(3px);
 }
 
-/* Install guide page: OS rail | article | installers, then checksums
-   lined up with the article. */
-.doc-layout + .files-section {
-  margin-left: 190px;
-}
+/* Install guide page: OS rail | article | installers */
+
 .doc-layout {
   display: grid;
   grid-template-columns: 150px minmax(0, 1fr) 300px;
@@ -1441,9 +1556,7 @@ td a {
     grid-template-columns: minmax(0, 1fr);
     gap: 28px;
   }
-  .doc-layout + .files-section {
-    margin-left: 0;
-  }
+
   .os-nav {
     position: static;
     flex-direction: row;
@@ -1493,64 +1606,10 @@ td a {
     grid-column: 3;
     grid-row: 1 / span 2;
   }
-  .table-scroll {
-    overflow-x: visible;
-  }
-  .table-scroll table,
-  .table-scroll tbody,
-  .table-scroll tr,
-  .table-scroll td {
-    display: block;
-    width: 100%;
-  }
-  .table-scroll thead {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-    white-space: nowrap;
-  }
-  .table-scroll tr {
-    padding: 12px;
-    border-bottom: 1px solid var(--nf-border);
-  }
-  .table-scroll tr:last-child {
-    border-bottom: 0;
-  }
-  .table-scroll td {
-    display: grid;
-    grid-template-columns: 74px minmax(0, 1fr);
-    gap: 8px;
-    padding: 3px 0;
-    border: 0;
-  }
-  .table-scroll td::before {
-    content: attr(data-label);
-    color: var(--nf-text-3);
-    font-size: 0.72rem;
-    font-weight: 600;
-  }
-  .table-scroll td[colspan]::before {
-    content: none;
-  }
-  .table-scroll td[colspan] {
-    display: block;
-  }
-  .hash-cell code {
-    display: block;
-  }
-  .copy-button {
-    margin-left: 0;
-    margin-top: 4px;
-  }
 }
 
 @media (max-width: 520px) {
-  .topbar-link {
-    display: none;
-  }
-  .pipeline-flow {
+    .pipeline-flow {
     flex-wrap: nowrap;
     overflow-x: auto;
     padding-bottom: 2px;
@@ -1600,6 +1659,25 @@ td a {
 }
 
 @media (max-width: 400px) {
+  .schema-demo {
+    padding: 14px;
+  }
+  .sd-flat th,
+  .sd-flat td {
+    padding: 5px 6px;
+  }
+  .sd-flat {
+    font-size: 0.7rem;
+  }
+  .sd-entities {
+    gap: 6px;
+  }
+  .sd-entity p {
+    padding: 4px 6px;
+  }
+  .sd-fd code:last-child {
+    display: none;
+  }
   .e2-legend {
     gap: 5px;
     font-size: 0.85rem;

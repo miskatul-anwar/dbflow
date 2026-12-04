@@ -112,6 +112,29 @@ function systemLogo(systemId) {
 const DOWNLOAD_ICON =
   '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12"/><path d="m6 11 6 6 6-6"/><path d="M5 20h14"/></svg>';
 
+// The SHA-256 shortened for reading; the copy button copies all of it.
+function hashLine(hash, fileName) {
+  const line = node("p", "installer-hash");
+  const code = node("code", "", `${hash.slice(0, 10)}…${hash.slice(-6)}`);
+  code.title = hash;
+  const copy = node("button", "hash-copy", "copy SHA-256");
+  copy.type = "button";
+  copy.setAttribute("aria-label", `Copy SHA-256 for ${fileName}`);
+  copy.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(hash);
+      copy.textContent = "copied";
+      window.setTimeout(() => {
+        copy.textContent = "copy SHA-256";
+      }, 1600);
+    } catch {
+      copy.textContent = "n/a";
+    }
+  });
+  line.append(code, copy);
+  return line;
+}
+
 function installerRow(installer, primary) {
   const card = node("article", `installer-card${primary ? " is-primary" : ""}`);
   const info = node("div", "installer-info");
@@ -123,6 +146,8 @@ function installerRow(installer, primary) {
   );
   if (ext) headingRow.append(node("span", "installer-ext", ext[0]));
   info.append(headingRow, node("p", "installer-meta", installer.detail));
+  const hash = sha256(installer.digest);
+  if (hash) info.append(hashLine(hash, installer.name));
   const specs = node("span", "installer-specs");
   specs.append(
     node("span", "", installer.arch === "arm64" ? "arm64" : "x64"),
@@ -176,56 +201,6 @@ function installerList(system, { recommend = true } = {}) {
   return fragment;
 }
 
-const FILE_COLUMNS = ["Format", "File", "Size", "SHA-256"];
-
-// Files and checksums for the system this page is about.
-function renderAllFiles() {
-  const target = $("all-files");
-  target.replaceChildren();
-  for (const installer of state.installers) {
-    if (installer.system !== target.dataset.system) continue;
-    const row = node("tr");
-    row.append(
-      node(
-        "td",
-        "",
-        `${installer.kind} · ${installer.arch === "arm64" ? "ARM64" : "x64"}`,
-      ),
-    );
-    const fileCell = node("td");
-    const fileLink = node("a", "", installer.name);
-    fileLink.href = installer.url;
-    fileCell.append(fileLink);
-    row.append(fileCell, node("td", "", formatSize(installer.bytes)));
-    const hashCell = node("td", "hash-cell");
-    const hash = sha256(installer.digest);
-    if (hash) {
-      hashCell.append(node("code", "", hash));
-      const copy = node("button", "copy-button", "Copy");
-      copy.type = "button";
-      copy.setAttribute("aria-label", `Copy SHA-256 for ${installer.name}`);
-      copy.addEventListener("click", async () => {
-        try {
-          await navigator.clipboard.writeText(hash);
-          copy.textContent = "Copied";
-          window.setTimeout(() => {
-            copy.textContent = "Copy";
-          }, 1800);
-        } catch {
-          copy.textContent = "Unavailable";
-        }
-      });
-      hashCell.append(copy);
-    } else hashCell.textContent = "Not provided";
-    row.append(hashCell);
-    // Column names for the stacked (phone) layout, where the table header is hidden.
-    [...row.children].forEach((cell, i) => {
-      cell.dataset.label = FILE_COLUMNS[i];
-    });
-    target.append(row);
-  }
-}
-
 function renderRelease(release) {
   state.installers = getInstallers(release);
   if (!state.installers.length)
@@ -252,7 +227,6 @@ function renderRelease(release) {
 
   const osTarget = $("os-installers");
   if (osTarget) osTarget.replaceChildren(installerList(osTarget.dataset.system));
-  if ($("all-files")) renderAllFiles();
 }
 
 function renderFailure(error) {
@@ -263,17 +237,6 @@ function renderFailure(error) {
   }
   if ($("release-tag")) $("release-tag").hidden = true;
   if ($("release-date")) $("release-date").textContent = "";
-  const files = $("all-files");
-  if (files) {
-    files.replaceChildren(node("tr"));
-    const cell = node(
-      "td",
-      "",
-      "Could not load release files. Use the GitHub release link above.",
-    );
-    cell.colSpan = 4;
-    files.firstChild.append(cell);
-  }
   if ($("release-content")) $("release-content").hidden = true;
   const loading = $("loading-state");
   if (loading) {

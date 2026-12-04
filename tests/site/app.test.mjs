@@ -72,14 +72,11 @@ test("an install guide lists that system's installers whatever the visitor runs"
     [url("DBE2_6.0.0_amd64.AppImage"), url("DBE2_6.0.0_amd64.deb")],
   );
   assert.equal(document.querySelectorAll(".install-cmd .cmd-copy").length, 4);
-  // Checksums cover only this system's files; each cell names its column for phones.
-  const files = [...document.querySelectorAll("#all-files tr")];
-  assert.equal(files.length, 2);
-  assert.deepEqual(
-    [...files[0].children].map((td) => td.dataset.label),
-    ["Format", "File", "Size", "SHA-256"],
-  );
-  assert.match(files[0].textContent, /a{64}/);
+  // Each row carries its checksum: shortened on screen, whole in the tooltip.
+  const hashes = [...target.querySelectorAll(".installer-hash code")];
+  assert.equal(hashes.length, 2);
+  assert.equal(hashes[0].title, "a".repeat(64));
+  assert.match(document.querySelector(".verify-note").textContent, /sha256sum/);
   assert.equal(
     document.querySelector('.topbar-nav [aria-current="page"]').textContent,
     "Install",
@@ -98,10 +95,7 @@ test("provides the GitHub fallback on API failure", async () => {
     document.querySelector("#release-link").href,
     "https://github.com/monks-lab/dbe2/releases/latest",
   );
-  assert.match(
-    document.querySelector("#all-files").textContent,
-    /Could not load release files/,
-  );
+  assert.equal(document.querySelector("#release-content").hidden, true);
   dom.window.close();
 });
 
