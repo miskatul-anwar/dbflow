@@ -365,6 +365,10 @@ code {
   align-items: start;
 }
 
+.workbench--solo {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .hero-col {
   display: grid;
   gap: 28px;
@@ -1287,32 +1291,6 @@ td a {
 .highlight-list p {
   font-size: 0.875rem;
   line-height: 1.55;
-  color: var(--nf-text-2);
-}
-
-/* Home: quick download panel */
-.quick-system {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 0 4px;
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: var(--nf-text-3);
-}
-.quick-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 22px;
-  padding: 14px 0 4px;
-  border-top: 1px solid var(--nf-border);
-}
-.quick-others {
-  padding: 6px 0 18px;
-  font-size: 0.8125rem;
-  color: var(--nf-text-3);
-}
-.quick-others a {
   color: var(--nf-text-2);
 }
 

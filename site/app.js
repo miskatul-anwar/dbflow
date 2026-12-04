@@ -18,9 +18,6 @@ const RELEASE_CACHE_TTL_MS = 10 * 60 * 1000;
 const SITE_ROOT = new URL("./", import.meta.url);
 const STATIC_RELEASE_URL = new URL("release.json", SITE_ROOT);
 const detected = detectSystem(navigator);
-const preferredSystem = SYSTEMS.some((item) => item.id === detected.id)
-  ? detected.id
-  : "windows";
 const state = { installers: [] };
 
 const siteUrl = (path) => new URL(path, SITE_ROOT).href;
@@ -179,45 +176,6 @@ function installerList(system, { recommend = true } = {}) {
   return fragment;
 }
 
-function link(className, text, href) {
-  const anchor = node("a", className, text);
-  anchor.href = href;
-  return anchor;
-}
-
-// Home: the recommended installer for this visitor, with ways onward.
-function renderQuick(target) {
-  const header = node("div", "quick-system");
-  header.append(
-    systemLogo(preferredSystem),
-    node("span", "", `For ${systemName(preferredSystem)}`),
-  );
-  const first = state.installers.find((item) => item.system === preferredSystem);
-  const body = node("div", "quick-body");
-  if (first) {
-    const list = node("div", "installer-grid");
-    list.append(installerRow(first, true));
-    body.append(list);
-  } else {
-    body.append(installerList(preferredSystem));
-  }
-  const onward = node("div", "quick-links");
-  onward.append(
-    link(
-      "arrow-link",
-      `All ${systemName(preferredSystem)} installers and install guide`,
-      siteUrl(`install/${preferredSystem}.html`),
-    ),
-  );
-  const others = node("p", "quick-others");
-  others.append("Other systems: ");
-  SYSTEMS.filter((item) => item.id !== preferredSystem).forEach((item, i, rest) => {
-    others.append(link("", item.name, siteUrl(`install/${item.id}.html`)));
-    if (i < rest.length - 1) others.append(" · ");
-  });
-  target.replaceChildren(header, body, onward, others);
-}
-
 const FILE_COLUMNS = ["Format", "File", "Size", "SHA-256"];
 
 // Files and checksums for the system this page is about.
@@ -292,7 +250,6 @@ function renderRelease(release) {
   if ($("release-content")) $("release-content").hidden = false;
   if ($("loading-state")) $("loading-state").hidden = true;
 
-  if ($("quick-download")) renderQuick($("quick-download"));
   const osTarget = $("os-installers");
   if (osTarget) osTarget.replaceChildren(installerList(osTarget.dataset.system));
   if ($("all-files")) renderAllFiles();

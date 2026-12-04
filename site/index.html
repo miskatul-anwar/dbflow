@@ -65,7 +65,7 @@
       </header>
 
       <main class="page" id="top">
-        <div class="workbench">
+        <div class="workbench workbench--solo">
           <div class="hero-col">
             <section class="intro" aria-labelledby="app-title">
                           <div class="icon-pedestal">
@@ -132,31 +132,6 @@
                           </div>
                         </section>
           </div>
-          <section class="release-panel" aria-labelledby="release-version" aria-live="polite">
-            <button id="refresh-release" class="refresh-button" type="button" aria-label="Refresh release information" title="Refresh">
-                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                          <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-                          <path d="M3 3v5h5" />
-                          <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
-                          <path d="M16 16h5v5" />
-                        </svg>
-                      </button>
-            <div class="release-header">
-              <div class="release-title-row">
-                <h2 id="release-version">Latest version</h2>
-                <span class="release-tag" id="release-tag" hidden>latest</span>
-              </div>
-              <p class="release-date-line"><span id="release-date">One moment…</span></p>
-            </div>
-            <p id="loading-state" class="loading-state" role="status">Looking up available installers…</p>
-            <div id="release-content" hidden>
-              <div id="quick-download"></div>
-            </div>
-            <noscript><p class="loading-state">JavaScript is needed to list installers here. Use the GitHub release link below.</p></noscript>
-            <div class="release-footer">
-              <a id="release-link" href="https://github.com/monks-lab/dbe2/releases/latest">Release on GitHub</a>
-            </div>
-          </section>
         </div>
 
         <section class="highlights" aria-labelledby="highlights-title">

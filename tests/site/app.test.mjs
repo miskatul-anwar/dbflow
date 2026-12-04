@@ -50,18 +50,15 @@ async function mount(page, platform, responder) {
 
 const ok = { ok: true, json: async () => release };
 
-test("home recommends the installer for the visitor's system", async () => {
-  const dom = await mount("index.html", "Win32", ok);
+test("home shows no release panel and makes no release lookup", async () => {
+  let calls = 0;
+  const dom = await mount("index.html", "Win32", async () => {
+    calls += 1;
+    return ok;
+  });
   const document = dom.window.document;
-  assert.equal(document.querySelector("#release-version").textContent, "6.0.0");
-  const rows = document.querySelectorAll("#quick-download .installer-card");
-  assert.equal(rows.length, 1);
-  assert.equal(rows[0].querySelector("a").href, url("DBE2_6.0.0_x64-setup.exe"));
-  assert.match(document.querySelector("#quick-download").textContent, /For Windows/);
-  const links = [...document.querySelectorAll("#quick-download a")].map((a) => a.href);
-  assert.ok(links.some((href) => href.endsWith("install/windows.html")));
-  assert.ok(links.some((href) => href.endsWith("install/linux.html")));
-  assert.ok(!links.some((href) => href.includes("download.html")));
+  assert.equal(document.querySelector(".release-panel"), null);
+  assert.equal(calls, 0);
   dom.window.close();
 });
 
