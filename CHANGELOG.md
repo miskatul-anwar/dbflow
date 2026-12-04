@@ -5,6 +5,26 @@ All notable changes to DB2E are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [9.9.0] - 2026-12-04
+
+### Changed
+
+- **Settings decide what is generated**: A run renders the SQL dialect chosen in Settings, and the ER diagram page draws the chosen notation. The new **All** option in each setting renders every SQL dialect (one `database_schema.<dialect>.sql` file each) and brings back the notation and dialect switchers. Everything else does less work and uses less power.
+- **Settings are the single control point**: The ER diagram toolbar no longer repeats the Settings toggles for layout direction, attributes, the minimap and print export, and the ERD Download menu leaves SQL to the SQL page.
+- **Leaner Settings page**: Each row now shows just a label and its control; descriptions, tips and profile blurbs are moved to the documentation site.
+
+### Added
+
+- A control for **Minimum rows for non-key determinants**, an engine option that previously had no control in Settings.
+
+### Fixed
+
+- The naming mode in Settings now follows the on-device naming switch (off by default on phones), and Reset returns it to the device default.
+- Profiles keep your Appearance choices, and the active profile stays highlighted after you leave and reopen Settings.
+- Importing a partial settings file keeps the settings it leaves out; Export no longer reports success when the save dialog is cancelled.
+- Settings search matches every word typed (for example "dark mode" or "sql dialect").
+- The Settings header matches the height of the other pages, and its dropdowns use the outlined button style.
+
 ## [9.1.0] - 2026-12-04
 
 ### Added
