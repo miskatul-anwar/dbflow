@@ -336,20 +336,13 @@ code {
 /* ========== HERO IDENTITY & PIPELINE SCHEMATIC ========== */
 .icon-pedestal {
   display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 76px;
-  height: 76px;
-  border-radius: 18px;
-  background: var(--prism-soft);
-  border: 1px solid var(--nf-border);
-  box-shadow: var(--nf-shadow-sm);
   margin-bottom: 18px;
 }
 .icon-pedestal img {
-  width: 56px;
-  height: 56px;
-  border-radius: 12px;
+  width: auto;
+  height: 158px;
+  border-radius: 0;
+  display: block;
 }
 
 .intro h1 {
@@ -372,25 +365,22 @@ code {
 }
 
 .e2-legend {
-  display: inline-flex;
+  display: flex;
+  flex-wrap: nowrap;
+  white-space: nowrap;
   align-items: center;
   gap: 8px;
   margin: 4px 0 18px;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--nf-text);
 }
 
 .e2-badge {
   display: inline-flex;
   align-items: baseline;
-  justify-content: center;
-  padding: 5px 10px;
-  border-radius: 9px;
-  border: 1px solid var(--nf-border);
-  background: var(--nf-surface);
-  font-size: 0.9375rem;
   font-weight: 700;
-  color: var(--nf-text);
   letter-spacing: -0.02em;
-  box-shadow: var(--nf-shadow-sm);
 }
 
 .e2-badge sub {
@@ -403,42 +393,16 @@ code {
   color: transparent;
 }
 
-.e2-arrows {
-  display: block;
-  flex: none;
-  overflow: visible;
-}
-
-.e2-arrow {
-  stroke-width: 1.7;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.e2-arrow--eng {
-  stroke: var(--nf-accent);
-}
-
-.e2-arrow--edu {
-  stroke: #6366f1;
-}
-
-.e2-stack {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  min-width: 112px;
+.e2-eq,
+.e2-amp {
+  font-weight: 500;
+  color: var(--nf-text-3);
 }
 
 .e2-term {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 2px 2px;
-  font-size: 0.875rem;
-  font-weight: 600;
-  line-height: 1.3;
-  color: var(--nf-text);
 }
 
 .e2-term--eng svg {
@@ -447,13 +411,6 @@ code {
 
 .e2-term--edu svg {
   color: #6366f1;
-}
-
-.e2-divider {
-  display: block;
-  height: 1px;
-  margin: 4px 0;
-  background: var(--nf-border-strong);
 }
 
 .lead {
@@ -467,10 +424,9 @@ code {
 /* Mini DBE₂ canvas node strip (echoes .nf-node from App.css) */
 .pipeline-flow {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 0;
-  row-gap: 8px;
 }
 
 .flow-node {
@@ -482,6 +438,11 @@ code {
   border: 1px solid var(--nf-border);
   border-radius: 9px;
   box-shadow: var(--nf-shadow-sm);
+  flex: none;
+}
+.flow-node:has(.flow-chip--teal) {
+  flex: 0 1 auto;
+  min-width: 0;
 }
 
 .flow-chip {
@@ -523,27 +484,21 @@ code {
 .flow-label {
   font-size: 0.78rem;
   font-weight: 500;
+  line-height: 1.25;
   color: var(--nf-text);
   white-space: nowrap;
 }
+.flow-chip--teal + .flow-label {
+  white-space: normal;
+}
 
 .flow-edge {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  width: 20px;
-  height: 2px;
-  background: var(--nf-border-strong);
+  display: block;
   flex: none;
-}
-.flow-handle {
-  position: absolute;
-  left: -3px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--nf-accent);
-  border: 1.5px solid var(--nf-bg);
+  width: 24px;
+  height: 12px;
+  margin: 0 2px;
+  color: var(--nf-text-3);
 }
 
 /* ========== INSTALL GUIDANCE ========== */
@@ -1148,7 +1103,7 @@ td a {
     font-size: 0.73rem;
   }
   .flow-edge {
-    width: 12px;
+    width: 16px;
   }
   .system-tabs {
     grid-template-columns: repeat(2, minmax(0, 1fr));
