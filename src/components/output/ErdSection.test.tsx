@@ -3,6 +3,7 @@ import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { cleanup, render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { ErdSection } from './ErdSection';
 import type { BoxRelation } from '../../services/erd/boxNotations';
+import { _resetSettingsCacheForTests, saveAppSettings } from '../../services/appSettings';
 
 // ResizeObserver polyfill for React Flow in jsdom
 class ResizeObserverStub {
@@ -14,6 +15,7 @@ class ResizeObserverStub {
 beforeEach(() => {
   vi.stubGlobal('ResizeObserver', ResizeObserverStub);
   localStorage.clear();
+  _resetSettingsCacheForTests();
 });
 
 afterEach(() => {
@@ -56,7 +58,20 @@ describe('ErdSection interactive React renderer', () => {
     expect(screen.getByRole('button', { name: /Download/i })).toBeTruthy();
   });
 
-  it('switches notations and opens the unified Download menu with SVG, PNG, HTML, and source formats', async () => {
+  it('draws only the Settings notation, with no switcher and no Settings toggles on the page', async () => {
+    saveAppSettings({ erdNotation: 'barker' });
+    render(<ErdSection relations={CONNECTED} />);
+    await waitFor(() => {
+      expect(screen.getByRole('region', { name: /Interactive Barker ER diagram/i })).toBeTruthy();
+    });
+    expect(screen.queryByRole('group', { name: 'ER notation' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Attributes/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /minimap/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /left-to-right|top-to-bottom/i })).toBeNull();
+  });
+
+  it('with All notations, switches notations and opens the unified Download menu', async () => {
+    saveAppSettings({ erdNotation: 'all' });
     render(<ErdSection relations={CONNECTED} />);
 
     await waitFor(() => {
@@ -75,13 +90,12 @@ describe('ErdSection interactive React renderer', () => {
     fireEvent.keyDown(downloadBtn, { key: 'ArrowDown' });
 
     await waitFor(() => {
-      expect(screen.getByText(/SVG \(Print \/ Paper B&W\)/i)).toBeTruthy();
-      expect(screen.getByText(/PNG Image/i)).toBeTruthy();
+      expect(screen.getByText(/SVG image/i)).toBeTruthy();
+      expect(screen.getByText(/PNG image/i)).toBeTruthy();
       expect(screen.getByText(/Interactive HTML Viewer/i)).toBeTruthy();
       expect(screen.getByText(/Mermaid Source/i)).toBeTruthy();
       expect(screen.getByText(/DBML Source/i)).toBeTruthy();
       expect(screen.getByText(/Schema & Layout/i)).toBeTruthy();
-      expect(screen.getByText(/SQL DDL/i)).toBeTruthy();
       expect(screen.getByText(/Graphviz DOT/i)).toBeTruthy();
     });
   });

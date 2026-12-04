@@ -38,6 +38,8 @@ export interface ProcessingOptions {
   acceptApproximateFDs?: boolean;
   /** SQL dialect for multi-table DDL (default `sqlite`). */
   sqlDialect?: SQLDialect;
+  /** Render the DDL in every dialect (Settings "All"), not only `sqlDialect`. */
+  sqlAllDialects?: boolean;
   /** Emit DROP TABLE IF EXISTS before CREATE TABLE. */
   sqlIncludeDropTable?: boolean;
   /** Emit CREATE INDEX statements for foreign-key columns. */

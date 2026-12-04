@@ -14,8 +14,6 @@ import {
 import '@xyflow/react/dist/style.css';
 import {
   AlertCircle,
-  ArrowDownUp,
-  ArrowLeftRight,
   Check,
   ChevronDown,
   Code2,
@@ -27,10 +25,7 @@ import {
   FileJson,
   Globe,
   Info,
-  ListTree,
-  Map as MapIcon,
   Maximize2,
-  Printer,
   RotateCcw,
   Search,
   ZoomIn,
@@ -67,7 +62,6 @@ import {
   exportErdJson,
   exportErdMermaid,
   exportErdPng,
-  exportErdSql,
   exportErdSvg,
   type ErdThemeMode,
 } from '../../services/erd/erdExport';
@@ -178,14 +172,16 @@ function ErdCanvasInner({ relations }: Props) {
   const { fitView, zoomIn, zoomOut, setCenter } = useReactFlow();
   const { copied, copy } = useCopy();
 
-  const [notation, setNotation] = useState<ErdNotation>(() => settings.erdNotation);
-  const [direction, setDirection] = useState<ErdDirection>(() => settings.erdDirection);
-  const [showAttributes, setShowAttributes] = useState<boolean>(() => {
-    if (settings.erdShowAttributes === 'always') return true;
-    if (settings.erdShowAttributes === 'never') return false;
-    return relations.length <= 12 && attributeCount(relations) <= 80;
-  });
-  const [showMinimap, setShowMinimap] = useState<boolean>(() => settings.showMinimap);
+  // Settings decides the notation; "All" puts a switcher on the page. Direction, attributes and the minimap are
+  // Settings only.
+  const allNotations = settings.erdNotation === 'all';
+  const [pickedNotation, setNotation] = useState<ErdNotation>('crow');
+  const notation: ErdNotation = settings.erdNotation === 'all' ? pickedNotation : settings.erdNotation;
+  const direction: ErdDirection = settings.erdDirection;
+  const showAttributes =
+    settings.erdShowAttributes === 'always' ||
+    (settings.erdShowAttributes === 'auto' && relations.length <= 12 && attributeCount(relations) <= 80);
+  const showMinimap = settings.showMinimap;
   const [searchQuery, setSearchQuery] = useState('');
   const [model, setModel] = useState<ErdModel | null>(null);
   const [loading, setLoading] = useState(true);
@@ -398,24 +394,6 @@ function ErdCanvasInner({ relations }: Props) {
     save(new Blob([exportErdJson(model, layout)], { type: 'application/json;charset=utf-8' }), `erd_${notation}.json`);
   }, [currentExportLayout, model, notation]);
 
-  const handleDownloadSql = useCallback(() => {
-    if (!model) return;
-    save(
-      new Blob(
-        [
-          exportErdSql(model, {
-            sqlDialect: settings.sqlDialect,
-            sqlIncludeDropTable: settings.sqlIncludeDropTable,
-            sqlIncludeFkIndexes: settings.sqlIncludeFkIndexes,
-            sqlIncludeComments: settings.sqlIncludeComments,
-          }),
-        ],
-        { type: 'text/sql;charset=utf-8' },
-      ),
-      `erd_schema_${settings.sqlDialect}.sql`,
-    );
-  }, [model, settings.sqlDialect, settings.sqlIncludeComments, settings.sqlIncludeDropTable, settings.sqlIncludeFkIndexes]);
-
   const handleDownloadDot = useCallback(async () => {
     setExporting(true);
     try {
@@ -487,20 +465,23 @@ function ErdCanvasInner({ relations }: Props) {
     <div className="space-y-3">
       {/* Top Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        {/* Notation Switcher */}
-        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="ER notation">
-          {(['crow', 'chen', 'barker', 'uml'] as const).map(id => (
-            <Button
-              key={id}
-              size="sm"
-              variant={notation === id ? 'primary' : 'secondary'}
-              onClick={() => setNotation(id)}
-              aria-pressed={notation === id}
-            >
-              {LABELS[id]}
-            </Button>
-          ))}
-        </div>
+        {allNotations ? (
+          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="ER notation">
+            {(['crow', 'chen', 'barker', 'uml'] as const).map(id => (
+              <Button
+                key={id}
+                size="sm"
+                variant={notation === id ? 'primary' : 'secondary'}
+                onClick={() => setNotation(id)}
+                aria-pressed={notation === id}
+              >
+                {LABELS[id]}
+              </Button>
+            ))}
+          </div>
+        ) : (
+          <span className="text-sm font-medium text-gray-900">{LABELS[notation]}</span>
+        )}
 
         {/* Interactive Controls + Unified Download Menu */}
         <div className="flex flex-wrap items-center gap-2">
@@ -519,13 +500,6 @@ function ErdCanvasInner({ relations }: Props) {
           )}
 
           <div className="flex items-center gap-1" role="group" aria-label="Diagram view controls">
-            <IconButton
-              label={direction === 'TB' ? 'Switch to left-to-right layout' : 'Switch to top-to-bottom layout'}
-              size="icon-sm"
-              variant="secondary"
-              icon={direction === 'TB' ? <ArrowDownUp /> : <ArrowLeftRight />}
-              onClick={() => setDirection(d => (d === 'TB' ? 'LR' : 'TB'))}
-            />
             <IconButton
               label="Zoom out"
               size="icon-sm"
@@ -554,28 +528,7 @@ function ErdCanvasInner({ relations }: Props) {
               icon={<RotateCcw />}
               onClick={() => setLayoutVersion(v => v + 1)}
             />
-            <IconButton
-              label={showMinimap ? 'Hide minimap' : 'Show minimap'}
-              size="icon-sm"
-              variant="secondary"
-              icon={<MapIcon className={showMinimap ? 'text-teal-700' : undefined} />}
-              aria-pressed={showMinimap}
-              onClick={() => setShowMinimap(m => !m)}
-            />
           </div>
-
-          {/* A toggle button like the minimap switch: pressed shows a tinted icon and fill. */}
-          <Button
-            size="sm"
-            variant="secondary"
-            aria-pressed={showAttributes}
-            title={showAttributes ? 'Hide attributes (entity overview)' : 'Show attributes'}
-            onClick={() => setShowAttributes(v => !v)}
-            className={showAttributes ? 'bg-gray-100' : undefined}
-          >
-            <ListTree className={showAttributes ? 'text-teal-700' : 'text-gray-500'} aria-hidden />
-            Attributes
-          </Button>
 
           {/* Unified Download Dropdown */}
           <DropdownMenu>
@@ -596,21 +549,11 @@ function ErdCanvasInner({ relations }: Props) {
               <DropdownMenuLabel>Image & Interactive</DropdownMenuLabel>
               <DropdownMenuItem onSelect={() => handleDownloadSvg()}>
                 <FileImage aria-hidden />
-                <span>
-                  SVG (
-                  {settings.erdExportTheme === 'match'
-                    ? `${theme === 'dark' ? 'Dark' : 'Light'} UI theme`
-                    : `${settings.erdExportTheme} default`}
-                  )
-                </span>
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => handleDownloadSvg('print')}>
-                <Printer aria-hidden />
-                <span>SVG (Print / Paper B&W)</span>
+                <span>SVG image</span>
               </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => void handleDownloadPng()}>
                 <FileImage aria-hidden />
-                <span>PNG Image ({settings.erdPngScale}× High-DPI)</span>
+                <span>PNG image ({settings.erdPngScale}×)</span>
               </DropdownMenuItem>
               <DropdownMenuItem onSelect={handleDownloadHtml}>
                 <Globe aria-hidden />
@@ -630,10 +573,6 @@ function ErdCanvasInner({ relations }: Props) {
               <DropdownMenuItem onSelect={handleDownloadJson}>
                 <FileJson aria-hidden />
                 <span>Schema & Layout (.json)</span>
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={handleDownloadSql}>
-                <FileCode aria-hidden />
-                <span>SQL DDL (.sql)</span>
               </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => void handleDownloadDot()}>
                 <FileCode aria-hidden />

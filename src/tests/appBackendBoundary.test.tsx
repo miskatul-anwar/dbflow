@@ -134,6 +134,8 @@ describe('the app reaches the engine only through the backend', () => {
   });
 
   it('runs a file and shows every result view, including the diagrams and a rename', async () => {
+    const { saveAppSettings } = await import('../services/appSettings');
+    saveAppSettings({ erdNotation: 'all' });
     const { pane, palette } = await renderApp();
     await settle();
     for (const op of ['3NF', 'ERD Generator', 'SQL Generator', 'Report Generator']) {
@@ -172,7 +174,7 @@ describe('the app reaches the engine only through the backend', () => {
     for (const section of [/^Overview/, /^Normal Forms/, /^Functional Dependencies/, /^Cardinality/, /^Keys/, /^Quality/, /^SQL Schema/, /^Full Report/, /^Generated Files/, /^ERD Diagram/]) {
       await open(section);
     }
-    // The four notations are built by the backend.
+    // The four notations are built by the backend ("All notations" in Settings puts the switcher on the page).
     const notations = within(await screen.findByRole('group', { name: 'ER notation' }));
     for (const b of notations.getAllByRole('button')) {
       await act(async () => {

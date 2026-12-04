@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   ArrowLeft,
-  BookOpen,
   Cpu,
   Database,
   Download,
@@ -28,15 +27,19 @@ import { Switch } from '@/components/ui/switch';
 import { useAppSettings } from '../hooks/useAppSettings';
 import {
   exportSettingsJson,
+  matchingPreset,
   parseSettingsJson,
   SETTINGS_PRESETS,
   type AppSettings,
+  type ErdNotationSetting,
+  type SqlDialectSetting,
   type SettingsPresetId,
 } from '../services/appSettings';
-import { saveFileInBackground } from '../utils/saveFile';
+import { saveFile } from '../utils/saveFile';
+import { isDesktopTauri } from '../utils/platform';
 import { toast } from '../services/notify';
-import type { SQLDialect } from '../services/api/databaseService';
-import type { ErdDirection, ErdNotation } from '../services/erd/erdModel';
+import type { ErdDirection } from '../services/erd/erdModel';
+import { SQL_DIALECTS } from '../services/sqlDialects';
 
 type CategoryId =
   | 'appearance'
@@ -51,7 +54,6 @@ type CategoryId =
 interface CategoryMeta {
   id: CategoryId;
   label: string;
-  description: string;
   icon: typeof Palette;
   keywords: string;
 }
@@ -60,77 +62,65 @@ const CATEGORIES: CategoryMeta[] = [
   {
     id: 'appearance',
     label: 'Appearance',
-    description: 'Light or dark theme, density, minimap, and workspace safeguards.',
     icon: Palette,
-    keywords: 'theme dark light system compact density minimap workspace close confirm',
+    keywords: 'theme mode dark light system compact density minimap workspace close confirm light dark theme density minimap workspace safeguards',
   },
   {
     id: 'erd',
     label: 'ER Diagrams & Export',
-    description: 'Default notation, layout orientation, and SVG/PNG export defaults.',
     icon: Network,
-    keywords: 'erd diagram crow chen barker uml notation direction attributes svg png print dpi export',
+    keywords: 'all notations erd diagram crow chen barker uml notation direction attributes svg png print dpi export default notation layout orientation svg png export defaults',
   },
   {
     id: 'ingestion',
     label: 'Data Ingestion & CSV',
-    description: 'Header detection for spreadsheets and multi-file merging.',
     icon: FileSpreadsheet,
-    keywords: 'csv spreadsheet header preamble banner skip merge overlapping files import',
+    keywords: 'csv spreadsheet header preamble banner skip merge overlapping files import header detection spreadsheets multi-file merging',
   },
   {
     id: 'analysis',
     label: 'FD Mining & Analysis',
-    description: 'Sampling, near-key pruning, null semantics, determinism, and spurious-FD warnings.',
     icon: GitBranch,
-    keywords: 'fd functional dependency sample exact near key ratio null semantics approximate confidence deterministic budget timeout combinations spurious coincidental',
+    keywords: 'fd functional dependency sample exact near key ratio null semantics approximate confidence deterministic budget timeout combinations spurious coincidental minimum rows non-key determinant sampling near-key pruning null semantics determinism spurious-fd warnings',
   },
   {
     id: 'normalization',
     label: 'Normalization & Keys',
-    description: 'Table naming, 4NF MVD search bounds, lossless verification, and foreign-key thresholds.',
     icon: Layers,
-    keywords: 'naming model rules ai 4nf mvd multivalued lossless verify join rows foreign key fk containment score',
+    keywords: 'naming model rules ai 4nf mvd multivalued lossless verify join rows foreign key fk containment score table naming 4nf mvd search bounds lossless verification foreign-key thresholds',
   },
   {
     id: 'sql',
     label: 'SQL & Code Generation',
-    description: 'Target SQL dialect, indexes, drop statements, and header comments.',
     icon: Database,
-    keywords: 'sql ddl sqlite postgresql mysql standard drop table index foreign key comments',
+    keywords: 'all dialects sql ddl dialect sqlite postgresql mysql standard drop table index foreign key comments target sql dialect indexes drop statements header comments',
   },
   {
     id: 'performance',
     label: 'Performance & Memory',
-    description: 'Low-memory mode, parallel file threads, memory budgets, and intermediate rows.',
     icon: Cpu,
-    keywords: 'memory ram low parallel threads workers cpu budget intermediate rows large csv',
+    keywords: 'memory ram low parallel threads workers cpu budget intermediate rows large csv low-memory mode parallel file threads memory budgets intermediate rows',
   },
   {
     id: 'learning',
     label: 'Learning & Teaching',
-    description: 'Guided explanations and relational theory hints for students and instructors.',
     icon: GraduationCap,
-    keywords: 'student teaching learning education hints theory explanations bcnf 3nf 4nf',
+    keywords: 'student teaching learning education hints theory explanations bcnf 3nf 4nf guided explanations relational theory hints students instructors',
   },
 ];
 
 interface SettingRowProps {
   id: string;
   label: string;
-  description: string;
   control: React.ReactNode;
 }
 
-function SettingRow({ id, label, description, control }: SettingRowProps) {
+function SettingRow({ id, label, control }: SettingRowProps) {
   return (
-    <div className="flex flex-col justify-between gap-3 py-3.5 sm:flex-row sm:items-center">
-      <div className="min-w-0 pr-2">
-        <label htmlFor={id} className="block text-sm font-medium text-gray-900">
-          {label}
-        </label>
-        <p className="mt-0.5 text-xs text-gray-600">{description}</p>
-      </div>
+    <div className="flex flex-col justify-between gap-3 py-3 sm:flex-row sm:items-center">
+      <label htmlFor={id} className="min-w-0 pr-2 text-sm font-medium text-gray-900">
+        {label}
+      </label>
       <div className="shrink-0">{control}</div>
     </div>
   );
@@ -144,7 +134,6 @@ export default function SettingsPage({ onBack }: Props) {
   const { settings, update, applyPreset, reset } = useAppSettings();
   const [activeCategory, setActiveCategory] = useState<CategoryId>('appearance');
   const [search, setSearch] = useState('');
-  const [lastPreset, setLastPreset] = useState<SettingsPresetId | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -166,13 +155,15 @@ export default function SettingsPage({ onBack }: Props) {
   const matchingCategories = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return CATEGORIES;
-    return CATEGORIES.filter(
-      c =>
-        c.label.toLowerCase().includes(q) ||
-        c.description.toLowerCase().includes(q) ||
-        c.keywords.includes(q),
-    );
+    // Every word must appear somewhere in the section, so "dark mode" or "sql dialect" still find it.
+    const words = q.split(/\s+/);
+    return CATEGORIES.filter(c => {
+      const text = `${c.label} ${c.keywords}`.toLowerCase();
+      return words.every(w => text.includes(w));
+    });
   }, [search]);
+
+  const activePreset = matchingPreset(settings);
 
   const shownCategories = search.trim()
     ? matchingCategories
@@ -180,23 +171,24 @@ export default function SettingsPage({ onBack }: Props) {
 
   const handlePreset = (id: SettingsPresetId) => {
     applyPreset(id);
-    setLastPreset(id);
     const meta = SETTINGS_PRESETS.find(p => p.id === id);
     if (meta) toast('info', `Applied ${meta.label} settings preset`);
   };
 
   const handleExport = () => {
-    saveFileInBackground('dbe2-settings.json', exportSettingsJson(settings), 'application/json');
-    toast('info', 'Exported settings to dbe2-settings.json');
+    saveFile('dbe2-settings.json', exportSettingsJson(settings), 'application/json')
+      .then(saved => {
+        // The desktop app confirms a save itself; a cancelled dialog is not an export.
+        if (saved && !isDesktopTauri()) toast('info', 'Exported settings to dbe2-settings.json');
+      })
+      .catch(() => toast('error', 'Could not save dbe2-settings.json'));
   };
 
   const handleImport = async (file: File | undefined) => {
     if (!file) return;
     try {
       const text = await file.text();
-      const parsed = parseSettingsJson(text);
-      update(parsed);
-      setLastPreset(null);
+      update(parseSettingsJson(text, settings));
       toast('info', `Imported settings from ${file.name}`);
     } catch {
       toast('error', 'Could not read settings JSON file');
@@ -207,7 +199,6 @@ export default function SettingsPage({ onBack }: Props) {
 
   const handleReset = () => {
     reset();
-    setLastPreset('balanced');
     toast('info', 'Settings restored to defaults');
   };
 
@@ -219,7 +210,6 @@ export default function SettingsPage({ onBack }: Props) {
             <SettingRow
               id="set-theme"
               label="Color theme"
-              description="Follow your operating system or lock the interface and ER diagrams to Light or Dark mode."
               control={
                 <SegmentedControl
                   id="set-theme"
@@ -236,8 +226,7 @@ export default function SettingsPage({ onBack }: Props) {
             />
             <SettingRow
               id="set-minimap"
-              label="Show ER diagram minimap"
-              description="Display a corner navigation overview on multi-table ER diagrams."
+              label="ER diagram minimap"
               control={
                 <Switch
                   id="set-minimap"
@@ -249,7 +238,6 @@ export default function SettingsPage({ onBack }: Props) {
             <SettingRow
               id="set-density"
               label="Compact density"
-              description="Tighter spacing in dense result tables and inspector lists."
               control={
                 <Switch
                   id="set-density"
@@ -261,7 +249,6 @@ export default function SettingsPage({ onBack }: Props) {
             <SettingRow
               id="set-confirm-close"
               label="Confirm before closing active workspaces"
-              description="Prompt before discarding a workspace that has pipeline steps or a running job."
               control={
                 <Switch
                   id="set-confirm-close"
@@ -278,26 +265,25 @@ export default function SettingsPage({ onBack }: Props) {
           <div className="divide-y divide-gray-200">
             <SettingRow
               id="set-erd-notation"
-              label="Default ER notation"
-              description="Notation opened first when viewing an ER diagram."
+              label="ER notation"
               control={
                 <SimpleSelect
                   id="set-erd-notation"
                   value={settings.erdNotation}
-                  onValueChange={v => update({ erdNotation: v as ErdNotation })}
+                  onValueChange={v => update({ erdNotation: v as ErdNotationSetting })}
                   options={[
                     { value: 'crow', label: 'Crow’s foot (IE)' },
                     { value: 'chen', label: 'Chen (Elmasri & Navathe)' },
                     { value: 'barker', label: 'Barker (Oracle CASE)' },
                     { value: 'uml', label: 'UML Class Diagram' },
+                    { value: 'all', label: 'All notations' },
                   ]}
                 />
               }
             />
             <SettingRow
               id="set-erd-direction"
-              label="Default layout direction"
-              description="Arrange parent and child entities top-to-bottom or left-to-right."
+              label="Layout direction"
               control={
                 <SimpleSelect
                   id="set-erd-direction"
@@ -313,7 +299,6 @@ export default function SettingsPage({ onBack }: Props) {
             <SettingRow
               id="set-erd-attrs"
               label="Attribute visibility"
-              description="Auto hides attributes on very large schemas (>12 tables or >80 columns) for fast overview."
               control={
                 <SimpleSelect
                   id="set-erd-attrs"
@@ -329,8 +314,7 @@ export default function SettingsPage({ onBack }: Props) {
             />
             <SettingRow
               id="set-erd-export-theme"
-              label="Default SVG/PNG export theme"
-              description="Use Print B&W for crisp black-on-white diagrams in IEEE/ACM papers and theses."
+              label="SVG / PNG export theme"
               control={
                 <SimpleSelect
                   id="set-erd-export-theme"
@@ -348,7 +332,6 @@ export default function SettingsPage({ onBack }: Props) {
             <SettingRow
               id="set-erd-png-scale"
               label="PNG export resolution"
-              description="Scale multiplier for rasterized PNG downloads."
               control={
                 <SimpleSelect
                   id="set-erd-png-scale"
@@ -370,7 +353,6 @@ export default function SettingsPage({ onBack }: Props) {
             <SettingRow
               id="set-skip-preamble"
               label="Auto-skip spreadsheet title & banner rows"
-              description="Detect and skip leading metadata/banner rows before the actual CSV header row (e.g. Excel exports)."
               control={
                 <Switch
                   id="set-skip-preamble"
@@ -382,7 +364,6 @@ export default function SettingsPage({ onBack }: Props) {
             <SettingRow
               id="set-merge-overlap"
               label="Merge overlapping CSV exports"
-              description="Combine input files that share identical columns and overlapping rows into a single table before analysis."
               control={
                 <Switch
                   id="set-merge-overlap"
@@ -400,7 +381,6 @@ export default function SettingsPage({ onBack }: Props) {
             <SettingRow
               id="set-max-lhs"
               label="Max determinant size (LHS)"
-              description="Maximum number of columns on the left-hand side of a mined functional dependency (1–6)."
               control={
                 <NumberField id="set-max-lhs" min={1} max={6} value={settings.maxLhsSize} onValueChange={v => update({ maxLhsSize: v })} />
               }
@@ -408,7 +388,6 @@ export default function SettingsPage({ onBack }: Props) {
             <SettingRow
               id="set-fd-sample"
               label="FD sampling row count (0 = exact full scan)"
-              description="Rows sampled to propose candidate FDs before full-table verification. Set to 0 for complete exact mining."
               control={
                 <NumberField id="set-fd-sample" min={0} max={500000} step={1000} value={settings.fdSampleSize} onValueChange={v => update({ fdSampleSize: v })} />
               }
@@ -416,7 +395,6 @@ export default function SettingsPage({ onBack }: Props) {
             <SettingRow
               id="set-near-key"
               label="Near-key pruning ratio (1.00 = off)"
-              description="Skip non-unique determinants above this distinct-value ratio on tables of 200+ rows. Set 1.00 for exhaustive research runs."
               control={
                 <NumberField id="set-near-key" min={0.5} max={1} step={0.05} value={settings.nearKeyRatio} onValueChange={v => update({ nearKeyRatio: v })} />
               }
@@ -424,7 +402,6 @@ export default function SettingsPage({ onBack }: Props) {
             <SettingRow
               id="set-null-sem"
               label="NULL comparison semantics"
-              description="Choose whether two NULLs count as equal (classic TANE) or distinct values (SQL semantics)."
               control={
                 <SimpleSelect
                   id="set-null-sem"
@@ -440,7 +417,6 @@ export default function SettingsPage({ onBack }: Props) {
             <SettingRow
               id="set-complete-det"
               label="Complete determinants only"
-              description="Exclude columns containing missing/NULL values from serving as FD determinants."
               control={
                 <Switch
                   id="set-complete-det"
@@ -452,7 +428,6 @@ export default function SettingsPage({ onBack }: Props) {
             <SettingRow
               id="set-approx-fds"
               label="Use approximate FDs for schema synthesis"
-              description="Off by default: only 100% exact FDs shape keys and normal forms. Enable to tolerate dirty rows."
               control={
                 <Switch
                   id="set-approx-fds"
@@ -464,15 +439,27 @@ export default function SettingsPage({ onBack }: Props) {
             <SettingRow
               id="set-min-conf"
               label="Minimum approximate FD confidence"
-              description="Threshold (0.50–1.00) for reporting approximate dependencies in the FD table."
               control={
                 <NumberField id="set-min-conf" min={0.5} max={1} step={0.05} value={settings.minFdConfidence} onValueChange={v => update({ minFdConfidence: v })} />
               }
             />
             <SettingRow
+              id="set-min-rows"
+              label="Minimum rows for non-key determinants"
+              control={
+                <NumberField
+                  id="set-min-rows"
+                  min={0}
+                  max={1000}
+                  step={5}
+                  value={settings.minRowsForNonKeyDeterminants}
+                  onValueChange={v => update({ minRowsForNonKeyDeterminants: v })}
+                />
+              }
+            />
+            <SettingRow
               id="set-det-budget"
               label="Deterministic FD search budget"
-              description="Stop FD mining by evaluated combination count instead of wall-clock time so results are 100% reproducible across hardware."
               control={
                 <Switch
                   id="set-det-budget"
@@ -485,7 +472,6 @@ export default function SettingsPage({ onBack }: Props) {
               <SettingRow
                 id="set-max-combos"
                 label="Max FD combinations evaluated"
-                description="Deterministic step cap per table when deterministic budget is enabled."
                 control={
                   <NumberField id="set-max-combos" min={10000} max={10000000} step={50000} value={settings.maxFdCombinations} onValueChange={v => update({ maxFdCombinations: v })} />
                 }
@@ -494,7 +480,6 @@ export default function SettingsPage({ onBack }: Props) {
               <SettingRow
                 id="set-fd-timeout"
                 label="FD mining time budget (ms, 0 = unlimited)"
-                description="Wall-clock budget per table before FD lattice exploration stops cleanly."
                 control={
                   <NumberField id="set-fd-timeout" min={0} max={600000} step={5000} value={settings.timeoutMs} onValueChange={v => update({ timeoutMs: v })} />
                 }
@@ -503,7 +488,6 @@ export default function SettingsPage({ onBack }: Props) {
             <SettingRow
               id="set-flag-spurious"
               label="Flag potentially coincidental FDs"
-              description="Highlight high-uniqueness or small-table FDs in Results so analysts and students can judge plausibility."
               control={
                 <Switch
                   id="set-flag-spurious"
@@ -521,7 +505,6 @@ export default function SettingsPage({ onBack }: Props) {
             <SettingRow
               id="set-naming-mode"
               label="Relation naming strategy"
-              description="On-device model (SmolLM2) suggests semantic table names; Rule-based naming strips prefixes instantly with zero model overhead."
               control={
                 <SimpleSelect
                   id="set-naming-mode"
@@ -537,7 +520,6 @@ export default function SettingsPage({ onBack }: Props) {
             <SettingRow
               id="set-mvd-cols"
               label="4NF MVD search max columns"
-              description="Largest relation width scanned for multivalued dependencies (default 24, up from 16)."
               control={
                 <NumberField id="set-mvd-cols" min={6} max={36} value={settings.mvdMaxAttributes} onValueChange={v => update({ mvdMaxAttributes: v })} />
               }
@@ -545,7 +527,6 @@ export default function SettingsPage({ onBack }: Props) {
             <SettingRow
               id="set-mvd-timeout"
               label="4NF MVD time budget (ms)"
-              description="Per-relation time budget for exact MVD discovery."
               control={
                 <NumberField id="set-mvd-timeout" min={1000} max={120000} step={1000} value={settings.mvdTimeoutMs} onValueChange={v => update({ mvdTimeoutMs: v })} />
               }
@@ -553,7 +534,6 @@ export default function SettingsPage({ onBack }: Props) {
             <SettingRow
               id="set-lossless-rows"
               label="Lossless instance verification row limit"
-              description="Maximum table rows checked directly on data (streaming absorption checks up to 2M+ rows in O(N))."
               control={
                 <NumberField id="set-lossless-rows" min={10000} max={10000000} step={100000} value={settings.losslessVerifyMaxRows} onValueChange={v => update({ losslessVerifyMaxRows: v })} />
               }
@@ -561,7 +541,6 @@ export default function SettingsPage({ onBack }: Props) {
             <SettingRow
               id="set-fk-cont"
               label="Cross-table FK minimum containment"
-              description="Fraction of non-null child values that must exist in the parent key (default 0.95)."
               control={
                 <NumberField id="set-fk-cont" min={0.5} max={1} step={0.05} value={settings.fkMinContainment} onValueChange={v => update({ fkMinContainment: v })} />
               }
@@ -569,7 +548,6 @@ export default function SettingsPage({ onBack }: Props) {
             <SettingRow
               id="set-fk-score"
               label="Cross-table FK minimum confidence score"
-              description="Combined containment, name, coverage, and type threshold for accepting a foreign key (default 0.70)."
               control={
                 <NumberField id="set-fk-score" min={0.4} max={0.95} step={0.05} value={settings.fkMinScore} onValueChange={v => update({ fkMinScore: v })} />
               }
@@ -582,26 +560,19 @@ export default function SettingsPage({ onBack }: Props) {
           <div className="divide-y divide-gray-200">
             <SettingRow
               id="set-sql-dialect"
-              label="Default SQL dialect"
-              description="Target DBMS for generated CREATE TABLE statements and data types."
+              label="SQL dialect"
               control={
                 <SimpleSelect
                   id="set-sql-dialect"
                   value={settings.sqlDialect}
-                  onValueChange={v => update({ sqlDialect: v as SQLDialect })}
-                  options={[
-                    { value: 'sqlite', label: 'SQLite' },
-                    { value: 'postgresql', label: 'PostgreSQL' },
-                    { value: 'mysql', label: 'MySQL' },
-                    { value: 'ansi', label: 'Standard SQL (ANSI)' },
-                  ]}
+                  onValueChange={v => update({ sqlDialect: v as SqlDialectSetting })}
+                  options={[...SQL_DIALECTS.map(d => ({ value: d.id, label: d.label })), { value: 'all', label: 'All dialects' }]}
                 />
               }
             />
             <SettingRow
               id="set-sql-drop"
               label="Emit DROP TABLE IF EXISTS"
-              description="Prefix each table definition with a safe drop statement for repeatable migrations."
               control={
                 <Switch
                   id="set-sql-drop"
@@ -613,7 +584,6 @@ export default function SettingsPage({ onBack }: Props) {
             <SettingRow
               id="set-sql-indexes"
               label="Generate foreign-key indexes"
-              description="Add CREATE INDEX statements on every foreign-key column set for faster joins."
               control={
                 <Switch
                   id="set-sql-indexes"
@@ -625,7 +595,6 @@ export default function SettingsPage({ onBack }: Props) {
             <SettingRow
               id="set-sql-comments"
               label="Include descriptive SQL comments"
-              description="Emit schema summary and generation headers in exported SQL files."
               control={
                 <Switch
                   id="set-sql-comments"
@@ -643,7 +612,6 @@ export default function SettingsPage({ onBack }: Props) {
             <SettingRow
               id="set-low-mem"
               label="Low-memory mode"
-              description="Reduces peak RAM on large multi-file CSVs by analyzing one file at a time and dropping intermediate rows early."
               control={
                 <Switch
                   id="set-low-mem"
@@ -655,7 +623,6 @@ export default function SettingsPage({ onBack }: Props) {
             <SettingRow
               id="set-parallel"
               label="Parallel multi-file processing"
-              description="Analyze multiple input CSVs concurrently on desktop CPU cores."
               control={
                 <Switch
                   id="set-parallel"
@@ -667,7 +634,6 @@ export default function SettingsPage({ onBack }: Props) {
             <SettingRow
               id="set-max-files"
               label="Max parallel files (0 = auto)"
-              description="Limit concurrent file workers to balance throughput against RAM consumption."
               control={
                 <NumberField id="set-max-files" min={0} max={32} value={settings.maxParallelFiles} onValueChange={v => update({ maxParallelFiles: v })} />
               }
@@ -675,7 +641,6 @@ export default function SettingsPage({ onBack }: Props) {
             <SettingRow
               id="set-mem-budget"
               label="Memory budget in MB (0 = auto)"
-              description="Target RAM ceiling used by the parallel file scheduler before queuing additional files."
               control={
                 <NumberField id="set-mem-budget" min={0} max={131072} step={512} value={settings.memoryBudgetMb} onValueChange={v => update({ memoryBudgetMb: v })} />
               }
@@ -683,7 +648,6 @@ export default function SettingsPage({ onBack }: Props) {
             <SettingRow
               id="set-keep-inter"
               label="Retain intermediate 2NF rows on large tables"
-              description="Keep full 2NF row copies in memory for export on huge inputs (uses more RAM)."
               control={
                 <Switch
                   id="set-keep-inter"
@@ -701,7 +665,6 @@ export default function SettingsPage({ onBack }: Props) {
             <SettingRow
               id="set-teaching-mode"
               label="Student & Teaching mode"
-              description="Show guided callouts explaining why each normal form split occurred and what BCNF/4NF trade-offs mean."
               control={
                 <Switch
                   id="set-teaching-mode"
@@ -713,7 +676,6 @@ export default function SettingsPage({ onBack }: Props) {
             <SettingRow
               id="set-theory-notes"
               label="Show relational theory notes"
-              description="Include definitions of functional dependencies, candidate keys, chase proofs, and dependency preservation."
               control={
                 <Switch
                   id="set-theory-notes"
@@ -722,17 +684,6 @@ export default function SettingsPage({ onBack }: Props) {
                 />
               }
             />
-            <div className="pt-4">
-              <div className="flex items-start gap-2.5 rounded-lg border border-gray-200 bg-gray-50 p-3 text-xs text-gray-700">
-                <BookOpen className="mt-0.5 size-4 shrink-0 text-teal-700" aria-hidden />
-                <p>
-                  Tip: Switch to the <strong className="font-medium text-gray-900">Student</strong> preset above to pair
-                  Chen textbook diagrams with teaching explanations and instant rule-based naming, or use{' '}
-                  <strong className="font-medium text-gray-900">Researcher</strong> for deterministic, full-scan FD
-                  experiments.
-                </p>
-              </div>
-            </div>
           </div>
         );
     }
@@ -802,7 +753,6 @@ export default function SettingsPage({ onBack }: Props) {
                       setActiveCategory(cat.id);
                     }}
                     aria-current={selected ? 'page' : undefined}
-                    title={cat.description}
                     className={[
                       'group relative flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors',
                       'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-400',
@@ -851,8 +801,7 @@ export default function SettingsPage({ onBack }: Props) {
             <section aria-label="Role presets" className="overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm">
               <div className="flex items-center gap-2 border-b border-gray-200 bg-gray-50 px-5 py-3">
                 <Sparkles className="size-4 text-teal-600" aria-hidden />
-                <h2 className="text-sm font-semibold text-gray-900">Quick profiles</h2>
-                <span className="text-xs text-gray-600">One-click configurations tailored to your workflow</span>
+                <h2 className="text-sm font-semibold text-gray-900">Profiles</h2>
               </div>
               <div className="p-5">
               <div className="flex flex-wrap gap-2" role="group" aria-label="Settings presets">
@@ -860,19 +809,14 @@ export default function SettingsPage({ onBack }: Props) {
                   <Button
                     key={p.id}
                     size="sm"
-                    variant={lastPreset === p.id ? 'primary' : 'secondary'}
+                    variant={activePreset === p.id ? 'primary' : 'secondary'}
+                    aria-pressed={activePreset === p.id}
                     onClick={() => handlePreset(p.id)}
-                    title={p.description}
                   >
                     {p.label}
                   </Button>
                 ))}
               </div>
-              <p className="mt-2.5 text-xs text-gray-600">
-                {lastPreset
-                  ? SETTINGS_PRESETS.find(p => p.id === lastPreset)?.description
-                  : 'All changes save automatically and apply across every workspace and output page.'}
-              </p>
               </div>
             </section>
 
@@ -890,14 +834,11 @@ export default function SettingsPage({ onBack }: Props) {
                     aria-labelledby={`heading-${cat.id}`}
                     className="overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm"
                   >
-                    <div className="flex items-start gap-2 border-b border-gray-200 bg-gray-50 px-5 py-3">
-                      <Icon className="mt-0.5 size-4 shrink-0 text-teal-600" aria-hidden />
-                      <div>
-                        <h2 id={`heading-${cat.id}`} className="text-sm font-semibold text-gray-900">
-                          {cat.label}
-                        </h2>
-                        <p className="mt-0.5 text-xs text-gray-600">{cat.description}</p>
-                      </div>
+                    <div className="flex items-center gap-2 border-b border-gray-200 bg-gray-50 px-5 py-3">
+                      <Icon className="size-4 shrink-0 text-teal-600" aria-hidden />
+                      <h2 id={`heading-${cat.id}`} className="text-sm font-semibold text-gray-900">
+                        {cat.label}
+                      </h2>
                     </div>
                     <div className="px-5 py-1">{renderCategory(cat)}</div>
                   </section>

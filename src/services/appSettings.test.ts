@@ -6,6 +6,7 @@ import {
   DEFAULT_APP_SETTINGS,
   exportSettingsJson,
   loadAppSettings,
+  matchingPreset,
   parseSettingsJson,
   resetAppSettings,
   sanitizeAppSettings,
@@ -103,5 +104,43 @@ describe('appSettings store & Rust option mapping', () => {
     expect(reset.erdDirection).toBe('TB');
     expect(reset.sqlIncludeFkIndexes).toBe(false);
     expect(reset.skipPreambleRows).toBe(true);
+  });
+
+  it('follows the naming switch, which is off by default on phones', () => {
+    saveAppSettings({ namingMode: 'model' });
+    localStorage.setItem('dbe2.modelNaming', 'off');
+    _resetSettingsCacheForTests();
+    expect(loadAppSettings().namingMode).toBe('rules');
+    expect(settingsToProcessingOptions(loadAppSettings()).namingMode).toBe('rules');
+  });
+
+  it('presets keep the appearance choices and are recognised afterwards', () => {
+    saveAppSettings({ compactDensity: true, showMinimap: false, confirmCloseWorkspace: false });
+    expect(matchingPreset(loadAppSettings())).toBe('balanced');
+
+    const researcher = applySettingsPreset('researcher');
+    expect(researcher.compactDensity).toBe(true);
+    expect(researcher.showMinimap).toBe(false);
+    expect(researcher.confirmCloseWorkspace).toBe(false);
+    expect(matchingPreset(researcher)).toBe('researcher');
+
+    // Changing an analysis setting by hand leaves the preset.
+    expect(matchingPreset(saveAppSettings({ maxLhsSize: 2 }))).toBeNull();
+    expect(matchingPreset(applySettingsPreset('balanced'))).toBe('balanced');
+  });
+
+  it('imports a partial settings file without resetting the rest', () => {
+    const current = saveAppSettings({ sqlDialect: 'mysql', erdDirection: 'LR' });
+    const imported = parseSettingsJson(JSON.stringify({ settings: { erdNotation: 'uml' } }), current);
+    expect(imported.erdNotation).toBe('uml');
+    expect(imported.sqlDialect).toBe('mysql');
+    expect(imported.erdDirection).toBe('LR');
+  });
+
+  it('All renders every SQL dialect; one dialect renders only that one', () => {
+    expect(settingsToProcessingOptions(saveAppSettings({ sqlDialect: 'mysql' }))).toMatchObject({ sqlDialect: 'mysql', sqlAllDialects: false });
+    const all = saveAppSettings({ sqlDialect: 'all', erdNotation: 'all' });
+    expect(all.erdNotation).toBe('all');
+    expect(settingsToProcessingOptions(all)).toMatchObject({ sqlDialect: 'postgresql', sqlAllDialects: true });
   });
 });

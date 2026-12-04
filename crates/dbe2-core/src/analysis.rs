@@ -55,6 +55,8 @@ pub struct Options {
     #[serde(rename = "acceptApproximateFDs")]
     pub accept_approximate_fds: Option<bool>,
     pub sql_dialect: Option<String>,
+    /// Render the DDL in every dialect (Settings "All"); otherwise only `sql_dialect` is generated.
+    pub sql_all_dialects: Option<bool>,
     pub user_names: Option<std::collections::HashMap<String, String>>,
     /// Notes from converting inputs before the run (e.g. skipped spreadsheet sheets).
     pub input_notes: Option<Vec<String>>,

@@ -17,6 +17,9 @@ pub enum Dialect {
 }
 
 impl Dialect {
+    /// Every dialect, in the order the SQL page lists them.
+    pub const ALL: [Dialect; 4] = [Dialect::Postgresql, Dialect::Mysql, Dialect::Sqlite, Dialect::Ansi];
+
     pub fn parse(s: &str) -> Option<Dialect> {
         match s {
             "postgresql" => Some(Dialect::Postgresql),

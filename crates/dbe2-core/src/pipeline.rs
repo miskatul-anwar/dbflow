@@ -1360,8 +1360,9 @@ fn finish_single(
     };
     let custom_ddl =
         ddl_opts.include_drop_table || ddl_opts.include_fk_indexes || ddl_opts.include_comments == Some(false);
-    // The relations behind the DDL travel with the result, so the page can render the schema in any dialect.
-    let mut sql_schema = Value::Null;
+    // With Settings "All" every dialect is rendered; otherwise only the chosen one (less work, less power).
+    let mut other_sql: Vec<(Dialect, String)> = Vec::new();
+    let mut sql_dialect: Option<Dialect> = None;
     if has(ops, "SQL Generator") && !a.relations_3nf.is_empty() {
         let schema = build_schema(
             vec![TableSchemaInput {
@@ -1381,8 +1382,11 @@ fn finish_single(
             .or_else(|| custom_ddl.then_some(Dialect::Postgresql));
         if let Some(d) = chosen {
             sql = generate_ddl_with_options(&ddl_relations, d, &ddl_opts);
+            sql_dialect = Some(d);
+            if options.sql_all_dialects.unwrap_or(false) {
+                other_sql = other_dialects(&ddl_relations, d, &ddl_opts);
+            }
         }
-        sql_schema = sql_schema_value(&ddl_relations, chosen, &ddl_opts);
     }
     progress(Progress {
         phase: "OUTPUT".into(),
@@ -1441,7 +1445,9 @@ fn finish_single(
             a.attributes.len()
         ));
     }
-    let files = output_files(&a, ops, &erd, &schemas, &sql, &perf, compact);
+    let sql_files = sql_files(&sql, sql_dialect, &other_sql);
+    let sql_by_dialect = sql_dialects_value(&sql, sql_dialect, &other_sql);
+    let files = output_files(&a, ops, &erd, &schemas, &sql_files, &perf, compact);
     run.log.success(format!(
         "Optimized database normalization completed successfully in {dur}"
     ));
@@ -1501,7 +1507,7 @@ fn finish_single(
         ("multivaluedDependencies", raw(&a.mvds)),
         ("relationships", raw(&relationships)),
         ("erdContent", raw(&erd)),
-        ("sqlSchema", raw(&sql_schema)),
+        ("sqlDialects", raw(&sql_by_dialect)),
         ("cardinalityAnalysis", raw(&a.cardinality)),
         ("losslessCheck", raw(&a.lossless_check)),
         ("dependencyPreservation", raw(&a.dependency_preservation)),
@@ -1512,18 +1518,54 @@ fn finish_single(
     ])
 }
 
-/// What `ddl.generateDDLWithOptions` needs to render this run's schema in another dialect: the decomposed relations,
-/// the DDL options of the run, and the dialect the shown SQL is in (null for the legacy generator's output).
-fn sql_schema_value(
+/// The DDL in every dialect other than `primary`, in the order of `Dialect::ALL`.
+fn other_dialects(
     relations: &[crate::ddl::DecomposedRelation],
-    dialect: Option<Dialect>,
+    primary: Dialect,
     options: &DdlOptions,
-) -> Value {
-    json!({
-        "dialect": dialect.map(Dialect::name),
-        "relations": relations,
-        "options": options,
-    })
+) -> Vec<(Dialect, String)> {
+    Dialect::ALL
+        .into_iter()
+        .filter(|&d| d != primary)
+        .map(|d| (d, generate_ddl_with_options(relations, d, options)))
+        .collect()
+}
+
+/// The SQL files of a run: one file, or with every dialect rendered one file per dialect (the run's own first).
+fn sql_files(sql: &str, primary: Option<Dialect>, others: &[(Dialect, String)]) -> Vec<(String, String)> {
+    if sql.is_empty() {
+        return Vec::new();
+    }
+    match primary {
+        Some(p) if !others.is_empty() => std::iter::once((p, sql.to_string()))
+            .chain(others.iter().cloned())
+            .map(|(d, text)| (d.name().to_string(), text))
+            .collect(),
+        _ => vec![(String::new(), sql.to_string())],
+    }
+}
+
+/// `result.sqlDialects`: `{ dialect: ddl }` for every dialect when all were rendered, else null.
+fn sql_dialects_value(sql: &str, primary: Option<Dialect>, others: &[(Dialect, String)]) -> Value {
+    match primary {
+        Some(p) if !others.is_empty() => {
+            let mut map = serde_json::Map::new();
+            for d in Dialect::ALL {
+                let text = if d == p {
+                    sql.to_string()
+                } else {
+                    others
+                        .iter()
+                        .find(|(o, _)| *o == d)
+                        .map(|(_, t)| t.clone())
+                        .unwrap_or_default()
+                };
+                map.insert(d.name().to_string(), Value::String(text));
+            }
+            Value::Object(map)
+        }
+        _ => Value::Null,
+    }
 }
 
 fn engine_name() -> &'static str {
@@ -1539,7 +1581,7 @@ fn output_files(
     ops: &[String],
     erd: &str,
     schemas: &str,
-    sql: &str,
+    sql_files: &[(String, String)],
     perf: &Value,
     compact: bool,
 ) -> Vec<Raw> {
@@ -1916,15 +1958,22 @@ fn output_files(
             "Entity Relationship Diagram",
         ));
     }
-    if has(ops, "SQL Generator") && !sql.is_empty() {
-        f.push(out_file(
-            "database_schema.sql",
-            "sql",
-            "Complete SQL Data Definition Language",
-            text(sql),
-            js::len16(sql),
-            "SQL Generation",
-        ));
+    if has(ops, "SQL Generator") {
+        for (dialect, sql) in sql_files {
+            let name = if dialect.is_empty() {
+                "database_schema.sql".to_string()
+            } else {
+                format!("database_schema.{dialect}.sql")
+            };
+            f.push(out_file(
+                &name,
+                "sql",
+                "Complete SQL Data Definition Language",
+                text(sql.as_str()),
+                js::len16(sql),
+                "SQL Generation",
+            ));
+        }
     }
     if has(ops, "Report Generator") {
         let report = reports::process_report(&reports::ReportInput {
@@ -2108,7 +2157,7 @@ fn finish_multi(
         erd = emit_mermaid_erd(&schema);
     }
     let mut sql = String::new();
-    let mut sql_schema = Value::Null;
+    let mut other_sql: Vec<(Dialect, String)> = Vec::new();
     if has(ops, "SQL Generator") {
         progress(Progress {
             phase: "OUTPUT".into(),
@@ -2119,7 +2168,9 @@ fn finish_multi(
         });
         let ddl_relations = to_decomposed_relations(&schema);
         sql = generate_ddl_with_options(&ddl_relations, dialect, &ddl_opts);
-        sql_schema = sql_schema_value(&ddl_relations, Some(dialect), &ddl_opts);
+        if options.sql_all_dialects.unwrap_or(false) {
+            other_sql = other_dialects(&ddl_relations, dialect, &ddl_opts);
+        }
     }
     progress(Progress {
         phase: "OUTPUT".into(),
@@ -2152,14 +2203,21 @@ fn finish_multi(
         ));
     }
     if !sql.is_empty() {
-        out.push(out_file(
-            "consolidated_schema.sql",
-            "sql",
-            &format!("Consolidated {} DDL for the normalized relations", dialect.name()),
-            text(sql.clone()),
-            js::len16(&sql),
-            "SQL",
-        ));
+        for (d, text_sql) in sql_files(&sql, Some(dialect), &other_sql) {
+            let (name, d) = if d.is_empty() {
+                ("consolidated_schema.sql".to_string(), dialect.name().to_string())
+            } else {
+                (format!("consolidated_schema.{d}.sql"), d)
+            };
+            out.push(out_file(
+                &name,
+                "sql",
+                &format!("Consolidated {d} DDL for the normalized relations"),
+                text(text_sql.as_str()),
+                js::len16(&text_sql),
+                "SQL",
+            ));
+        }
         if compact {
             logs.push(format!(
                 "[INFO] Large input ({total_cells} cells): normalized data is exported as one CSV per relation; the INSERT script and repeated row data are left out."
@@ -2244,7 +2302,7 @@ fn finish_multi(
         ("erdDiagram", raw(&erd)),
         ("erdContent", raw(&erd)),
         ("sqlStatements", raw(&sql)),
-        ("sqlSchema", raw(&sql_schema)),
+        ("sqlDialects", raw(&sql_dialects_value(&sql, Some(dialect), &other_sql))),
         ("reportMarkdown", raw(&report)),
         ("duration", raw(&dur)),
         ("selectedOperations", raw(ops)),

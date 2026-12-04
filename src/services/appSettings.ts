@@ -6,8 +6,13 @@
 import type { ProcessingOptions, SQLDialect } from './api/databaseService';
 import type { ErdDirection, ErdNotation } from './erd/erdModel';
 import { getStoredSetting, setStoredSetting } from './settingsStore';
-import { modelNamingEnabled, setModelNaming } from './naming/userNames';
+import { modelNamingDefault, modelNamingEnabled, setModelNaming } from './naming/userNames';
 import { setThemePreference, themePreference, type ThemePreference } from '../theme/theme';
+
+/** A notation, or every notation with a switcher on the ER diagram page. */
+export type ErdNotationSetting = ErdNotation | 'all';
+/** A dialect, or every dialect rendered and a switcher on the SQL page. */
+export type SqlDialectSetting = SQLDialect | 'all';
 
 export type SettingsPresetId = 'balanced' | 'researcher' | 'engineer' | 'student' | 'lowMemory';
 
@@ -19,7 +24,7 @@ export interface AppSettings {
   confirmCloseWorkspace: boolean;
 
   // ER Diagrams & Exports
-  erdNotation: ErdNotation;
+  erdNotation: ErdNotationSetting;
   erdDirection: ErdDirection;
   erdShowAttributes: 'auto' | 'always' | 'never';
   erdExportTheme: 'match' | 'light' | 'dark' | 'print';
@@ -52,7 +57,7 @@ export interface AppSettings {
   fkMinScore: number;
 
   // SQL & Code Generation
-  sqlDialect: SQLDialect;
+  sqlDialect: SqlDialectSetting;
   sqlIncludeDropTable: boolean;
   sqlIncludeFkIndexes: boolean;
   sqlIncludeComments: boolean;
@@ -135,7 +140,7 @@ export const SETTINGS_PRESETS: SettingsPreset[] = [
     label: 'Balanced',
     audience: 'Default',
     description: 'Fast parallel analysis, smart near-key pruning, and interactive Crow’s foot ERDs.',
-    patch: { ...DEFAULT_APP_SETTINGS },
+    patch: {},
   },
   {
     id: 'researcher',
@@ -225,7 +230,7 @@ export function sanitizeAppSettings(raw: Partial<AppSettings> | null | undefined
     confirmCloseWorkspace:
       typeof s.confirmCloseWorkspace === 'boolean' ? s.confirmCloseWorkspace : d.confirmCloseWorkspace,
 
-    erdNotation: oneOf(s.erdNotation, ['crow', 'chen', 'barker', 'uml'] as const, d.erdNotation),
+    erdNotation: oneOf(s.erdNotation, ['crow', 'chen', 'barker', 'uml', 'all'] as const, d.erdNotation),
     erdDirection: oneOf(s.erdDirection, ['TB', 'LR'] as const, d.erdDirection),
     erdShowAttributes: oneOf(s.erdShowAttributes, ['auto', 'always', 'never'] as const, d.erdShowAttributes),
     erdExportTheme: oneOf(s.erdExportTheme, ['match', 'light', 'dark', 'print'] as const, d.erdExportTheme),
@@ -260,7 +265,7 @@ export function sanitizeAppSettings(raw: Partial<AppSettings> | null | undefined
     fkMinContainment: Number(clampNum(s.fkMinContainment, d.fkMinContainment, 0.5, 1.0).toFixed(2)),
     fkMinScore: Number(clampNum(s.fkMinScore, d.fkMinScore, 0.4, 0.95).toFixed(2)),
 
-    sqlDialect: oneOf(s.sqlDialect, ['sqlite', 'postgresql', 'mysql', 'ansi'] as const, d.sqlDialect),
+    sqlDialect: oneOf(s.sqlDialect, ['sqlite', 'postgresql', 'mysql', 'ansi', 'all'] as const, d.sqlDialect),
     sqlIncludeDropTable:
       typeof s.sqlIncludeDropTable === 'boolean' ? s.sqlIncludeDropTable : d.sqlIncludeDropTable,
     sqlIncludeFkIndexes:
@@ -290,6 +295,39 @@ export function applyDensity(compact: boolean): void {
   }
 }
 
+/**
+ * The applied theme (`dbe2.theme`) and the naming switch (`dbe2.modelNaming`, off by default on phones) are the
+ * source of truth; the copies kept in these settings can lag behind them.
+ */
+function withLiveSwitches(s: AppSettings): AppSettings {
+  return { ...s, theme: themePreference(), namingMode: modelNamingEnabled() ? 'model' : 'rules' };
+}
+
+/** Settings the role presets leave alone: how the app looks and behaves, not how it analyses. */
+const PRESET_KEEPS = ['theme', 'compactDensity', 'showMinimap', 'confirmCloseWorkspace'] as const;
+
+/** The full settings a preset gives, over `current` (whose appearance choices it keeps). */
+export function presetSettings(id: SettingsPresetId, current: AppSettings): AppSettings {
+  const preset = SETTINGS_PRESETS.find(p => p.id === id);
+  const kept = Object.fromEntries(PRESET_KEEPS.map(k => [k, current[k]])) as Partial<AppSettings>;
+  // Merge over clean defaults so flags from an earlier preset never leak into this one.
+  return sanitizeAppSettings({
+    ...DEFAULT_APP_SETTINGS,
+    namingMode: modelNamingDefault() ? 'model' : 'rules',
+    ...preset?.patch,
+    ...kept,
+  });
+}
+
+/** The preset the settings match exactly, if any. */
+export function matchingPreset(settings: AppSettings): SettingsPresetId | null {
+  for (const p of SETTINGS_PRESETS) {
+    const want = presetSettings(p.id, settings);
+    if ((Object.keys(want) as (keyof AppSettings)[]).every(k => want[k] === settings[k])) return p.id;
+  }
+  return null;
+}
+
 function notify() {
   listeners.forEach(fn => fn());
 }
@@ -299,8 +337,7 @@ export function loadAppSettings(): AppSettings {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     const stored = raw ? (JSON.parse(raw) as Partial<AppSettings>) : undefined;
-    // The applied theme (`dbe2.theme`) is the source of truth; the copy kept here can lag behind it.
-    cachedSettings = sanitizeAppSettings({ ...stored, theme: themePreference() });
+    cachedSettings = withLiveSwitches(sanitizeAppSettings(stored));
   } catch {
     cachedSettings = sanitizeAppSettings(undefined);
   }
@@ -328,15 +365,13 @@ export function saveAppSettings(patch: Partial<AppSettings>): AppSettings {
 }
 
 export function applySettingsPreset(id: SettingsPresetId): AppSettings {
-  const preset = SETTINGS_PRESETS.find(p => p.id === id);
-  if (!preset) return loadAppSettings();
-  const current = loadAppSettings();
-  // Always merge over clean defaults (preserving user's chosen theme) so flags from prior presets never leak.
-  return saveAppSettings({ ...DEFAULT_APP_SETTINGS, theme: current.theme, ...preset.patch });
+  if (!SETTINGS_PRESETS.some(p => p.id === id)) return loadAppSettings();
+  return saveAppSettings(presetSettings(id, loadAppSettings()));
 }
 
 export function resetAppSettings(): AppSettings {
-  const next = sanitizeAppSettings({ ...DEFAULT_APP_SETTINGS, theme: 'system', namingMode: 'model' });
+  const naming = modelNamingDefault();
+  const next = sanitizeAppSettings({ ...DEFAULT_APP_SETTINGS, theme: 'system', namingMode: naming ? 'model' : 'rules' });
   cachedSettings = next;
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
@@ -346,7 +381,7 @@ export function resetAppSettings(): AppSettings {
   setStoredSetting(STORAGE_KEY, next);
   applyDensity(next.compactDensity);
   setThemePreference('system');
-  setModelNaming(true);
+  setModelNaming(naming);
   notify();
   return next;
 }
@@ -354,7 +389,7 @@ export function resetAppSettings(): AppSettings {
 export async function hydrateAppSettings(): Promise<AppSettings> {
   const stored = await getStoredSetting<Partial<AppSettings>>(STORAGE_KEY);
   if (stored && typeof stored === 'object') {
-    const merged = sanitizeAppSettings({ ...loadAppSettings(), ...stored });
+    const merged = withLiveSwitches(sanitizeAppSettings({ ...loadAppSettings(), ...stored }));
     cachedSettings = merged;
     applyDensity(merged.compactDensity);
     try {
@@ -378,12 +413,13 @@ export function exportSettingsJson(settings: AppSettings): string {
   return `${JSON.stringify({ app: 'dbe2', settingsVersion: 1, settings }, null, 2)}\n`;
 }
 
-export function parseSettingsJson(raw: string): Partial<AppSettings> {
+/** Reads an exported settings file. Settings the file leaves out keep their value in `base`. */
+export function parseSettingsJson(raw: string, base: AppSettings = DEFAULT_APP_SETTINGS): AppSettings {
   const parsed = JSON.parse(raw) as unknown;
   if (!parsed || typeof parsed !== 'object') throw new Error('Invalid settings file');
   const obj = parsed as Record<string, unknown>;
   const inner = obj.settings && typeof obj.settings === 'object' ? obj.settings : obj;
-  return sanitizeAppSettings(inner as Partial<AppSettings>);
+  return sanitizeAppSettings({ ...base, ...(inner as Partial<AppSettings>) });
 }
 
 /** Map workspace-agnostic user settings onto Rust engine `ProcessingOptions`. */
@@ -407,7 +443,9 @@ export function settingsToProcessingOptions(settings: AppSettings): ProcessingOp
     fkMinScore: settings.fkMinScore,
     skipPreambleRows: settings.skipPreambleRows,
     mergeOverlappingFiles: settings.mergeOverlappingFiles,
-    sqlDialect: settings.sqlDialect,
+    // "All" renders every dialect; PostgreSQL, first on the SQL page, is the one shown first.
+    sqlDialect: settings.sqlDialect === 'all' ? 'postgresql' : settings.sqlDialect,
+    sqlAllDialects: settings.sqlDialect === 'all',
     sqlIncludeDropTable: settings.sqlIncludeDropTable,
     sqlIncludeFkIndexes: settings.sqlIncludeFkIndexes,
     sqlIncludeComments: settings.sqlIncludeComments,

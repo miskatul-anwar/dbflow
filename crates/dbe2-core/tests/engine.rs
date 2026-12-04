@@ -911,16 +911,8 @@ fn pipeline_always_rejects_unknown_ops_and_invalid_sequences() {
     );
 }
 
-/// The shown SQL without its timestamp line, which differs between two renders.
-fn without_timestamp(sql: &str) -> String {
-    sql.lines()
-        .filter(|l| !l.starts_with("-- Generated:"))
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
 #[test]
-fn sql_schema_renders_the_same_schema_in_every_dialect() {
+fn sql_is_rendered_in_one_dialect_unless_all_are_asked_for() {
     let mut csv = String::from("order_id,customer,city,country,amount\n");
     for i in 0..60 {
         let c = i % 6;
@@ -932,60 +924,79 @@ fn sql_schema_renders_the_same_schema_in_every_dialect() {
             i * 3
         );
     }
-    let r = process(
+    let sql_names = |r: &serde_json::Value| -> Vec<String> {
+        r["outputFiles"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|f| f["type"] == "sql")
+            .map(|f| f["name"].as_str().unwrap().to_string())
+            .collect()
+    };
+
+    // One dialect by default: one SQL file, nothing else rendered.
+    let one = process(
         vec![file("orders.csv", &csv)],
         ops(),
-        json!({"sqlDialect": "postgresql", "sqlIncludeDropTable": true}),
+        json!({"sqlDialect": "postgresql"}),
     );
-    assert_eq!(r["success"], json!(true), "{}", r["error"]);
-    let schema = &r["sqlSchema"];
-    assert_eq!(schema["dialect"], json!("postgresql"));
-    assert_eq!(schema["options"]["includeDropTable"], json!(true));
-    assert_eq!(
-        schema["relations"].as_array().unwrap().len(),
-        r["relations"].as_array().unwrap().len()
-    );
+    assert_eq!(one["success"], json!(true), "{}", one["error"]);
+    assert_eq!(sql_names(&one), vec!["database_schema.sql"]);
+    assert_eq!(one["sqlDialects"], json!(null));
 
-    let shown = r["outputFiles"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|f| f["name"] == "database_schema.sql")
-        .unwrap()["content"]
-        .as_str()
-        .unwrap()
-        .to_string();
-    let render = |dialect: &str| {
-        call(
-            "ddl.generateDDLWithOptions",
-            json!([schema["relations"], dialect, schema["options"]]),
-        )
-        .unwrap()
-        .as_str()
-        .unwrap()
-        .to_string()
-    };
-    // Rendering the run's own dialect gives back exactly the SQL on screen.
-    assert_eq!(without_timestamp(&render("postgresql")), without_timestamp(&shown));
-    let mysql = render("mysql");
+    // "All": every dialect, the chosen one first, with the same DDL options.
+    let all = process(
+        vec![file("orders.csv", &csv)],
+        ops(),
+        json!({"sqlDialect": "postgresql", "sqlAllDialects": true, "sqlIncludeDropTable": true}),
+    );
+    assert_eq!(all["success"], json!(true), "{}", all["error"]);
+    assert_eq!(
+        sql_names(&all),
+        vec![
+            "database_schema.postgresql.sql",
+            "database_schema.mysql.sql",
+            "database_schema.sqlite.sql",
+            "database_schema.ansi.sql"
+        ]
+    );
+    let d = &all["sqlDialects"];
+    let mysql = d["mysql"].as_str().unwrap();
     assert!(
         mysql.contains("-- Dialect: MYSQL") && mysql.contains("DROP TABLE IF EXISTS `"),
         "{mysql}"
     );
-    let sqlite = render("sqlite");
-    assert!(sqlite.contains("PRAGMA foreign_keys = OFF;"), "{sqlite}");
-    assert!(render("ansi").contains("-- Dialect: ANSI"));
+    assert!(d["sqlite"].as_str().unwrap().contains("PRAGMA foreign_keys = OFF;"));
+    assert!(d["ansi"].as_str().unwrap().contains("-- Dialect: ANSI"));
+    assert!(d["postgresql"].as_str().unwrap().contains("DROP TABLE IF EXISTS \""));
 
-    // Multi-file runs carry the consolidated schema too.
+    // Multi-file runs too.
     let customers: String = std::iter::once("customer_id,name\n".to_string())
         .chain((1..=8).map(|i| format!("{i},Name {i}\n")))
         .collect();
-    let multi = process(
-        vec![file("customers.csv", &customers), file("orders.csv", &orders_csv())],
-        ops(),
-        json!({}),
-    );
+    let input = || vec![file("customers.csv", &customers), file("orders.csv", &orders_csv())];
+    let multi = process(input(), ops(), json!({}));
     assert_eq!(multi["success"], json!(true), "{}", multi["error"]);
-    assert_eq!(multi["sqlSchema"]["dialect"], json!("sqlite"));
-    assert!(!multi["sqlSchema"]["relations"].as_array().unwrap().is_empty());
+    assert_eq!(sql_names(&multi)[0], "consolidated_schema.sql");
+    assert_eq!(
+        sql_names(&multi)
+            .iter()
+            .filter(|n| n.starts_with("consolidated_schema"))
+            .count(),
+        1
+    );
+    assert_eq!(multi["sqlDialects"], json!(null));
+    let multi_all = process(input(), ops(), json!({"sqlAllDialects": true}));
+    assert_eq!(sql_names(&multi_all)[0], "consolidated_schema.sqlite.sql");
+    assert_eq!(
+        sql_names(&multi_all)
+            .iter()
+            .filter(|n| n.starts_with("consolidated_schema."))
+            .count(),
+        4
+    );
+    assert!(multi_all["sqlDialects"]["postgresql"]
+        .as_str()
+        .unwrap()
+        .contains("CREATE TABLE"));
 }

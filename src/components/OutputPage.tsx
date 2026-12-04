@@ -360,7 +360,7 @@ function OutputContent({
           {activeTab === 'sql' && sqlFile?.content && (
             <SqlSchemaSection
               sql={sqlFile.content}
-              schema={safeResults?.sqlSchema}
+              dialects={safeResults?.sqlDialects}
               note={isMultiTable ? 'Consolidated schema of all tables' : undefined}
             />
           )}

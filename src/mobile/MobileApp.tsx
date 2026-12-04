@@ -210,11 +210,11 @@ export default function MobileApp() {
             </div>
             <div className="m-row">
               <span className="m-row-text">
-                <strong>Default ER notation</strong>
+                <strong>ER notation</strong>
                 <small>Crow’s foot, Chen, Barker, or UML</small>
               </span>
               <select
-                aria-label="Default ER notation"
+                aria-label="ER notation"
                 value={settings.erdNotation}
                 onChange={e => updateSettings({ erdNotation: e.target.value as typeof settings.erdNotation })}
                 className="m-select"
@@ -223,14 +223,15 @@ export default function MobileApp() {
                 <option value="chen">Chen</option>
                 <option value="barker">Barker</option>
                 <option value="uml">UML</option>
+                <option value="all">All notations</option>
               </select>
             </div>
             <div className="m-row">
               <span className="m-row-text">
-                <strong>Default SQL dialect</strong>
+                <strong>SQL dialect</strong>
               </span>
               <select
-                aria-label="Default SQL dialect"
+                aria-label="SQL dialect"
                 value={settings.sqlDialect}
                 onChange={e => updateSettings({ sqlDialect: e.target.value as typeof settings.sqlDialect })}
                 className="m-select"

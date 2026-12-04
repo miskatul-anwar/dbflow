@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import databaseService from '../../services/api/databaseService';
 import { validPipeline } from '../../tests/validPipeline';
-import { dialectFileName, renderSchemaSql, SQL_DIALECTS, type SqlSchema } from '../../services/sqlDialects';
+import { dialectFileName, SQL_DIALECTS } from '../../services/sqlDialects';
 
 const saved = vi.hoisted(() => [] as Array<{ name: string; text: string }>);
 vi.mock('../../utils/saveFile', () => ({
@@ -24,49 +24,37 @@ async function run(options: Record<string, unknown>) {
   const file = new File([csv], 'orders.csv', { type: 'text/csv' });
   const r = (await databaseService.processFiles([file], validPipeline(['3NF', 'SQL Generator']), undefined, options)) as any;
   expect(r.success, r.error).toBe(true);
-  const sql: string = r.outputFiles.find((f: any) => f.name === 'database_schema.sql').content;
-  return { sql, schema: r.sqlSchema as SqlSchema };
+  const sqlFiles = r.outputFiles.filter((f: any) => f.type === 'sql');
+  return { sql: sqlFiles[0].content as string, names: sqlFiles.map((f: any) => f.name), dialects: r.sqlDialects };
 }
 
-const withoutTimestamp = (s: string) => s.split('\n').filter(l => !l.startsWith('-- Generated:')).join('\n');
-const codeText = () => (screen.getByRole('region', { name: 'Code' }).textContent ?? '');
+const codeText = () => screen.getByRole('region', { name: 'Code' }).textContent ?? '';
 
-describe('SQL in several dialects', () => {
-  it('renders the run schema in every dialect, matching the generated SQL for its own', async () => {
-    const { sql, schema } = await run({ sqlDialect: 'postgresql', sqlIncludeDropTable: true });
-    expect(schema.dialect).toBe('postgresql');
-    expect(withoutTimestamp(await renderSchemaSql(schema, 'postgresql'))).toBe(withoutTimestamp(sql));
-    const mysql = await renderSchemaSql(schema, 'mysql');
-    expect(mysql).toContain('-- Dialect: MYSQL');
-    expect(mysql).toContain('DROP TABLE IF EXISTS `'); // the run's DDL options carry over
-    expect(await renderSchemaSql(schema, 'sqlite')).toContain('PRAGMA foreign_keys = OFF;');
-    expect(dialectFileName('schema.sql', 'mysql')).toBe('schema.mysql.sql');
+describe('SQL dialects', () => {
+  it('one dialect: one file, no switcher, a plain download', async () => {
+    const { sql, names, dialects } = await run({ sqlDialect: 'sqlite' });
+    expect(names).toEqual(['database_schema.sql']);
+    expect(dialects).toBeNull();
+    render(<SqlSchemaSection sql={sql} dialects={dialects} />);
+    expect(screen.queryByRole('group', { name: 'SQL dialect' })).toBeNull();
+    expect(codeText()).toContain('-- Dialect: SQLITE');
+    fireEvent.click(screen.getByRole('button', { name: 'Download' }));
+    expect(saved[0]).toEqual({ name: 'schema.sql', text: sql });
   });
 
-  it('switching dialect shows that code, and Download saves what is on screen', async () => {
-    const { sql, schema } = await run({ sqlDialect: 'sqlite' });
-    render(<SqlSchemaSection sql={sql} schema={schema} />);
+  it('All: every dialect is generated, and the switcher picks the one shown and saved', async () => {
+    const { sql, names, dialects } = await run({ sqlDialect: 'postgresql', sqlAllDialects: true, sqlIncludeDropTable: true });
+    expect(names).toEqual(SQL_DIALECTS.map(d => `database_schema.${d.id}.sql`));
+    render(<SqlSchemaSection sql={sql} dialects={dialects} />);
     const group = screen.getByRole('group', { name: 'SQL dialect' });
     expect(group.querySelectorAll('button')).toHaveLength(SQL_DIALECTS.length);
-    expect(screen.getByRole('button', { name: 'SQLite' }).getAttribute('aria-pressed')).toBe('true');
-    expect(codeText()).toContain('-- Dialect: SQLITE');
-
-    fireEvent.click(screen.getByRole('button', { name: 'Download' }));
-    expect(saved[0]).toEqual({ name: 'schema.sqlite.sql', text: sql }); // the run's own dialect, exactly as generated
+    expect(screen.getByRole('button', { name: 'PostgreSQL' }).getAttribute('aria-pressed')).toBe('true');
+    expect(codeText()).toContain('-- Dialect: POSTGRESQL');
 
     fireEvent.click(screen.getByRole('button', { name: 'MySQL / MariaDB' }));
-    await waitFor(() => expect(codeText()).toContain('-- Dialect: MYSQL'));
-    expect(codeText()).toContain('`');
-    expect(screen.getByRole('button', { name: 'MySQL / MariaDB' }).getAttribute('aria-busy')).toBeNull(); // spinner cleared
+    expect(codeText()).toContain('-- Dialect: MYSQL');
     fireEvent.click(screen.getByRole('button', { name: 'Download' }));
-    expect(saved[1].name).toBe('schema.mysql.sql');
-    expect(saved[1].text).toContain('ENGINE=InnoDB');
-  });
-
-  it('without a schema it shows the generated SQL and a plain download', () => {
-    render(<SqlSchemaSection sql="CREATE TABLE t (id INT);" schema={null} />);
-    expect(screen.queryByRole('group', { name: 'SQL dialect' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Download' }));
-    expect(saved[0]).toEqual({ name: 'schema.sql', text: 'CREATE TABLE t (id INT);' });
+    expect(saved[0].name).toBe(dialectFileName('schema.sql', 'mysql'));
+    expect(saved[0].text).toContain('DROP TABLE IF EXISTS `'); // the run's DDL options apply to every dialect
   });
 });

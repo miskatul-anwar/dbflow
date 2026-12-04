@@ -306,6 +306,13 @@ code, pre, kbd, samp, .font-mono, pre *, code * {
   column-gap: 0;
 }
 
+/* One header height on every page (workspace, Results, Settings): 36px controls + padding + border. Below 769px the
+   header may wrap, so it sizes to its content there. */
+@media (min-width: 769px) {
+  .nf-header {
+    height: 58px;
+  }
+}
 .nf-header {
   grid-area: header;
   display: flex;
