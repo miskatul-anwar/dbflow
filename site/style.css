@@ -437,10 +437,24 @@ code {
   color: var(--nf-text-3);
 }
 
+/* Each meaning of E sits in its own pill, tinted with its icon's colour. */
 .e2-term {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  padding: 4px 12px 4px 9px;
+  border: 1px solid var(--nf-border);
+  border-radius: 999px;
+  background: var(--nf-surface);
+  line-height: 1.2;
+}
+.e2-term--eng {
+  border-color: color-mix(in srgb, var(--nf-accent) 35%, var(--nf-border));
+  background: color-mix(in srgb, var(--nf-accent) 8%, var(--nf-surface));
+}
+.e2-term--edu {
+  border-color: color-mix(in srgb, #6366f1 35%, var(--nf-border));
+  background: color-mix(in srgb, #6366f1 8%, var(--nf-surface));
 }
 
 .e2-term--eng svg {
@@ -1609,8 +1623,12 @@ td a {
 
 @media (max-width: 400px) {
   .e2-legend {
-    gap: 6px;
-    font-size: 0.9rem;
+    gap: 5px;
+    font-size: 0.85rem;
+  }
+  .e2-term {
+    gap: 5px;
+    padding: 3px 9px 3px 7px;
   }
   .pipeline-flow .flow-node {
     padding: 4px 6px 4px 4px;
