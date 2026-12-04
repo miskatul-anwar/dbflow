@@ -5,6 +5,17 @@ All notable changes to DB2E are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [9.1.0] - 2026-12-04
+
+### Added
+
+- **Multi-dialect SQL DDL switcher & themed code views**: Added an interactive SQL dialect switcher (matching the ERD notation switcher) to preview and download generated SQL schemas in any supported dialect, honouring the Settings SQL dialect preference and app theme.
+
+### Changed
+
+- **UI & Settings polish**: Moved the theme switch into Settings, relocated the Settings gear button to the top-right, restyled the Settings page, made the ERD "Attributes" control a consistent toggle button, and kept the Generated Files preview dark in both themes.
+- **Website & install guides**: Restructured the download site into Home and per-OS Install guide pages with a worked normalization example in the hero, OS-aware install CTAs, copyable terminal commands, per-system SHA-256 checksums, dark-mode contrast improvements, and a `release.json` fallback.
+
 ## [9.0.0] - 2026-12-04
 
 ### Added
