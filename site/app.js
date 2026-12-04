@@ -203,55 +203,31 @@ function renderQuick(target) {
   }
   const onward = node("div", "quick-links");
   onward.append(
-    link("arrow-link", `All ${systemName(preferredSystem)} installers`, siteUrl(`download.html#${preferredSystem}`)),
-    link("arrow-link", "Install guide", siteUrl(`install/${preferredSystem}.html`)),
+    link(
+      "arrow-link",
+      `All ${systemName(preferredSystem)} installers and install guide`,
+      siteUrl(`install/${preferredSystem}.html`),
+    ),
   );
   const others = node("p", "quick-others");
   others.append("Other systems: ");
   SYSTEMS.filter((item) => item.id !== preferredSystem).forEach((item, i, rest) => {
-    others.append(link("", item.name, siteUrl(`download.html#${item.id}`)));
+    others.append(link("", item.name, siteUrl(`install/${item.id}.html`)));
     if (i < rest.length - 1) others.append(" · ");
   });
   target.replaceChildren(header, body, onward, others);
 }
 
-// Download page: every system, the visitor's first.
-function renderGroups(target) {
-  target.replaceChildren();
-  const order = [
-    ...SYSTEMS.filter((item) => item.id === preferredSystem),
-    ...SYSTEMS.filter((item) => item.id !== preferredSystem),
-  ];
-  for (const system of order) {
-    const group = node("section", "os-group");
-    group.id = system.id;
-    const head = node("header", "os-group-head");
-    const title = node("h2", "");
-    title.append(systemLogo(system.id), node("span", "", system.name));
-    head.append(title);
-    if (system.id === preferredSystem) head.append(node("span", "os-mine", "your system"));
-    head.append(link("arrow-link", "Install guide", siteUrl(`install/${system.id}.html`)));
-    group.append(head, installerList(system.id, { recommend: system.id === preferredSystem }));
-    target.append(group);
-  }
-}
+const FILE_COLUMNS = ["Format", "File", "Size", "SHA-256"];
 
-const FILE_COLUMNS = ["System", "Format", "File", "Size", "SHA-256"];
-
+// Files and checksums for the system this page is about.
 function renderAllFiles() {
   const target = $("all-files");
   target.replaceChildren();
   for (const installer of state.installers) {
+    if (installer.system !== target.dataset.system) continue;
     const row = node("tr");
-    const platform =
-      SYSTEMS.find((item) => item.id === installer.system)?.name ||
-      installer.system;
-    const systemCell = node("td");
-    const systemWrap = node("span", "table-system");
-    systemWrap.append(systemLogo(installer.system), node("span", "", platform));
-    systemCell.append(systemWrap);
     row.append(
-      systemCell,
       node(
         "td",
         "",
@@ -317,12 +293,6 @@ function renderRelease(release) {
   if ($("loading-state")) $("loading-state").hidden = true;
 
   if ($("quick-download")) renderQuick($("quick-download"));
-  if ($("download-groups")) {
-    renderGroups($("download-groups"));
-    // The groups did not exist when the browser first tried the #fragment.
-    const target = location.hash && document.getElementById(location.hash.slice(1));
-    target?.scrollIntoView?.();
-  }
   const osTarget = $("os-installers");
   if (osTarget) osTarget.replaceChildren(installerList(osTarget.dataset.system));
   if ($("all-files")) renderAllFiles();
@@ -344,7 +314,7 @@ function renderFailure(error) {
       "",
       "Could not load release files. Use the GitHub release link above.",
     );
-    cell.colSpan = 5;
+    cell.colSpan = 4;
     files.firstChild.append(cell);
   }
   if ($("release-content")) $("release-content").hidden = true;

@@ -26,7 +26,6 @@
         </a>
         <nav class="topbar-nav" aria-label="Site">
           <a class="nav-link" href="../index.html">Home</a>
-          <a class="nav-link" href="../download.html">Download</a>
           <a class="nav-link" href="../install/index.html" aria-current="page">Install</a>
         </nav>
         <div class="topbar-actions">
@@ -114,11 +113,25 @@
             </div>
             <noscript><p class="loading-state">JavaScript is needed to list installers here. Use the GitHub release link below.</p></noscript>
             <div class="release-footer">
-              <a href="../download.html#checksums">All files and checksums</a>
+              <a href="#checksums">Checksums</a>
               <a id="release-link" href="https://github.com/monks-lab/dbe2/releases/latest">Release on GitHub</a>
             </div>
           </section>
         </div>
+        <section class="files-section" id="checksums" aria-labelledby="checksums-title">
+          <div class="section-head">
+            <h2 id="checksums-title">Linux files and SHA-256 checksums</h2>
+          </div>
+          <div class="files-card">
+            <div class="table-scroll">
+              <table>
+                <thead><tr><th scope="col">Format</th><th scope="col">File</th><th scope="col">Size</th><th scope="col">SHA-256</th></tr></thead>
+                <tbody id="all-files" data-system="linux"><tr><td colspan="4">Loading release files…</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+          <p class="checksum-help">To check a download is intact, compare its checksum with the one above: <code>sha256sum FILE</code> on Linux, <code>shasum -a 256 FILE</code> on macOS, or <code>Get-FileHash FILE</code> in PowerShell.</p>
+        </section>
       </main>
     </div>
   </body>

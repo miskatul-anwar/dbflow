@@ -59,29 +59,9 @@ test("home recommends the installer for the visitor's system", async () => {
   assert.equal(rows[0].querySelector("a").href, url("DBE2_6.0.0_x64-setup.exe"));
   assert.match(document.querySelector("#quick-download").textContent, /For Windows/);
   const links = [...document.querySelectorAll("#quick-download a")].map((a) => a.href);
-  assert.ok(links.some((href) => href.endsWith("download.html#windows")));
   assert.ok(links.some((href) => href.endsWith("install/windows.html")));
-  dom.window.close();
-});
-
-test("download page groups every system, the visitor's first, and lists all files", async () => {
-  const dom = await mount("download.html", "MacIntel", ok);
-  const document = dom.window.document;
-  const groups = [...document.querySelectorAll("#download-groups .os-group")];
-  assert.deepEqual(
-    groups.map((group) => group.id),
-    ["macos", "windows", "linux", "android"],
-  );
-  assert.equal(groups[0].querySelectorAll(".installer-card").length, 2);
-  assert.equal(groups[0].querySelectorAll(".is-primary").length, 1);
-  assert.equal(groups[1].querySelectorAll(".is-primary").length, 0);
-  assert.match(groups[3].textContent, /No installer for this system/);
-  assert.equal(document.querySelectorAll("#all-files tr").length, 5);
-  // Each cell names its column, for the stacked (phone) layout.
-  assert.deepEqual(
-    [...document.querySelector("#all-files tr").children].map((td) => td.dataset.label),
-    ["System", "Format", "File", "Size", "SHA-256"],
-  );
+  assert.ok(links.some((href) => href.endsWith("install/linux.html")));
+  assert.ok(!links.some((href) => href.includes("download.html")));
   dom.window.close();
 });
 
@@ -95,6 +75,14 @@ test("an install guide lists that system's installers whatever the visitor runs"
     [url("DBE2_6.0.0_amd64.AppImage"), url("DBE2_6.0.0_amd64.deb")],
   );
   assert.equal(document.querySelectorAll(".install-cmd .cmd-copy").length, 4);
+  // Checksums cover only this system's files; each cell names its column for phones.
+  const files = [...document.querySelectorAll("#all-files tr")];
+  assert.equal(files.length, 2);
+  assert.deepEqual(
+    [...files[0].children].map((td) => td.dataset.label),
+    ["Format", "File", "Size", "SHA-256"],
+  );
+  assert.match(files[0].textContent, /a{64}/);
   assert.equal(
     document.querySelector('.topbar-nav [aria-current="page"]').textContent,
     "Install",
@@ -103,7 +91,7 @@ test("an install guide lists that system's installers whatever the visitor runs"
 });
 
 test("provides the GitHub fallback on API failure", async () => {
-  const dom = await mount("download.html", "Win32", { ok: false, status: 403 });
+  const dom = await mount("install/windows.html", "Win32", { ok: false, status: 403 });
   const document = dom.window.document;
   assert.match(
     document.querySelector("#loading-state").textContent,
@@ -142,30 +130,21 @@ test("toggles between light and dark themes and persists the choice", async () =
   dom.window.close();
 });
 
-test("falls back to static release.json on GitHub 403 and renders PNG OS logos", async () => {
-  const dom = await mount("download.html", "Linux x86_64", async (reqUrl) => {
+test("falls back to static release.json on GitHub 403", async () => {
+  const dom = await mount("install/macos.html", "Linux x86_64", async (reqUrl) => {
     if (String(reqUrl).includes("api.github.com")) return { ok: false, status: 403 };
     if (String(reqUrl).includes("release.json")) return ok;
     return { ok: false, status: 404 };
   });
   const document = dom.window.document;
   assert.equal(document.querySelector("#release-version").textContent, "6.0.0");
-  const logos = [...document.querySelectorAll(".os-group-head img.system-logo")].map(
-    (img) => img.getAttribute("src").replace(/^.*\/site\//, ""),
-  );
-  assert.deepEqual(logos, [
-    "assets/os/linux.png",
-    "assets/os/windows.png",
-    "assets/os/macos.png",
-    "assets/os/android.png",
-  ]);
+  assert.equal(document.querySelectorAll("#os-installers .installer-card").length, 2);
   dom.window.close();
 });
 
 test("every page links to the others with the same nav", () => {
   for (const page of [
     "index.html",
-    "download.html",
     "install/index.html",
     "install/windows.html",
     "install/macos.html",
@@ -176,7 +155,7 @@ test("every page links to the others with the same nav", () => {
     const nav = [...document.querySelectorAll(".topbar-nav a")].map((a) =>
       a.textContent.trim(),
     );
-    assert.deepEqual(nav, ["Home", "Download", "Install"], page);
+    assert.deepEqual(nav, ["Home", "Install"], page);
     assert.equal(document.querySelectorAll('.topbar-nav [aria-current="page"]').length, 1, page);
   }
 });

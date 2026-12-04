@@ -891,12 +891,6 @@ code {
   vertical-align: middle;
 }
 
-.table-system {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-}
-
 .compatibility-note {
   font-size: 0.8125rem;
   line-height: 1.5;
@@ -1308,50 +1302,6 @@ td a {
   color: var(--nf-text-2);
 }
 
-/* Download page: one panel, a group per system */
-.release-panel--wide #release-content {
-  padding-top: 0;
-}
-.os-group {
-  scroll-margin-top: 16px;
-  padding: 4px 0 8px;
-}
-.os-group + .os-group {
-  border-top: 1px solid var(--nf-border-strong);
-}
-.os-group-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 18px 0 4px;
-}
-.os-group-head h2 {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  font-size: 1rem;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  color: var(--nf-text);
-}
-.os-group-head .arrow-link {
-  margin-left: auto;
-}
-.os-mine {
-  font-family: var(--font-mono);
-  font-size: 0.6875rem;
-  color: var(--nf-accent);
-}
-.os-group .installer-grid {
-  margin-bottom: 0;
-}
-.os-group .installer-card:last-child {
-  border-bottom: 0;
-}
-.os-group .empty-state {
-  padding: 8px 0 14px;
-}
-
 /* Install guides index */
 .os-index {
   display: grid;
@@ -1393,7 +1343,11 @@ td a {
   transform: translateX(3px);
 }
 
-/* Install guide page: OS rail | article | installers */
+/* Install guide page: OS rail | article | installers, then checksums
+   lined up with the article. */
+.doc-layout + .files-section {
+  margin-left: 190px;
+}
 .doc-layout {
   display: grid;
   grid-template-columns: 150px minmax(0, 1fr) 300px;
@@ -1494,6 +1448,9 @@ td a {
   .doc-layout {
     grid-template-columns: minmax(0, 1fr);
     gap: 28px;
+  }
+  .doc-layout + .files-section {
+    margin-left: 0;
   }
   .os-nav {
     position: static;
