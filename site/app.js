@@ -267,7 +267,6 @@ function renderRelease(release) {
     throw new Error("No installers in latest release");
   const version = String(release.tag_name || "latest").replace(/^v/, "");
   $("release-version").textContent = `Version ${version}`;
-  $("release-status").textContent = "Latest stable release";
   const date = release.published_at ? new Date(release.published_at) : null;
   $("release-date").textContent =
     date && !Number.isNaN(date.valueOf())
@@ -284,7 +283,6 @@ function renderRelease(release) {
 }
 
 function renderFailure(error) {
-  $("release-status").textContent = "Release information unavailable";
   $("release-version").textContent = "Download on GitHub";
   $("release-date").textContent = "";
   $("all-files").replaceChildren(node("tr"));
@@ -384,5 +382,15 @@ async function loadRelease(forceRefresh = false) {
 
 initTheme();
 syncInstallHelp();
-$("refresh-release").addEventListener("click", () => void loadRelease(true));
+$("refresh-release").addEventListener("click", async () => {
+  const button = $("refresh-release");
+  button.classList.add("is-loading");
+  button.disabled = true;
+  try {
+    await loadRelease(true);
+  } finally {
+    button.classList.remove("is-loading");
+    button.disabled = false;
+  }
+});
 loadRelease();
