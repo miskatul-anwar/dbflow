@@ -19,13 +19,13 @@
 //! Every string is escaped (names come from untrusted CSV headers); node ids are generated.
 
 use crate::types::Relation;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 
 // ----- Structured ER Model (consumed by the interactive React ERD renderer) ----------------------
 
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
 pub struct ErdAttribute {
     pub name: String,
     pub data_type: String,
@@ -35,8 +35,8 @@ pub struct ErdAttribute {
     pub is_partial_key: bool,
 }
 
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
 pub struct ErdEntity {
     pub id: String,
     pub name: String,
@@ -49,8 +49,8 @@ pub struct ErdEntity {
     pub primary_key: Vec<String>,
 }
 
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
 pub struct ErdRelationship {
     pub id: String,
     pub parent_id: String,
@@ -66,8 +66,8 @@ pub struct ErdRelationship {
     pub label: String,
 }
 
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
 pub struct ErdJunctionLink {
     pub id: String,
     pub junction_id: String,
@@ -79,8 +79,8 @@ pub struct ErdJunctionLink {
     pub own_attributes: Vec<ErdAttribute>,
 }
 
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
 pub struct ErdModel {
     pub entities: Vec<ErdEntity>,
     pub relationships: Vec<ErdRelationship>,

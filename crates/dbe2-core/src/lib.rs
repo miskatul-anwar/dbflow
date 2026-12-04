@@ -84,6 +84,8 @@ pub mod data_utils;
 pub mod ddl;
 pub mod encoding;
 pub mod erd_dot;
+pub mod erd_export;
+pub mod erd_layout;
 pub mod fd_miner;
 pub mod file_list;
 pub mod identifiers;

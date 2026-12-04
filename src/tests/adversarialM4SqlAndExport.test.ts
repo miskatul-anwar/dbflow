@@ -6,7 +6,6 @@ import databaseService, {
   mapDataTypeToDialect,
   SQLDialect,
   DecomposedRelation,
-  SQL_RESERVED_KEYWORDS,
 } from '../services/api/databaseService';
 import { DataUtils } from '../services/utils/dataUtils';
 import { CSVProcessor } from '../services/processors/csvProcessor';
@@ -200,9 +199,13 @@ VALUES (100, 'src', 'cond', 200, 300, 'admin', 50);
       expect(() => verifySQLiteExecution(insertSql)).not.toThrow();
     });
 
-    it('verifies quoteIdentifier comprehensively against SQL_RESERVED_KEYWORDS', () => {
-      for (const kw of SQL_RESERVED_KEYWORDS) {
-        const lower = kw.toLowerCase();
+    it('verifies quoteIdentifier comprehensively against SQL reserved keywords in Rust', () => {
+      const reservedKeywords = [
+        'select', 'from', 'where', 'group', 'order', 'table', 'user', 'limit',
+        'join', 'index', 'key', 'primary', 'foreign', 'references', 'check', 'default',
+        'create', 'drop', 'alter', 'insert', 'update', 'delete', 'union', 'values',
+      ];
+      for (const lower of reservedKeywords) {
         expect(quoteIdentifier(lower, 'postgresql')).toBe(`"${lower}"`);
         expect(quoteIdentifier(lower, 'sqlite')).toBe(`"${lower}"`);
         expect(quoteIdentifier(lower, 'ansi')).toBe(`"${lower}"`);

@@ -67,6 +67,15 @@ export interface RelationSchema {
   };
 }
 
+export type FdConfidenceTier = 'high' | 'medium' | 'low';
+
+export interface FdAssessmentSummary {
+  smallTableRowsThreshold: number;
+  counts: { high: number; medium: number; low: number };
+  smallTables: Array<{ table: string; rowCount: number }>;
+  smallTableFdCount: number;
+}
+
 export interface FunctionalDependency {
   lhs: string[];
   rhs: string;
@@ -76,6 +85,12 @@ export interface FunctionalDependency {
   uniqueGroups?: number;
   sourceTable?: string;
   isAiEnriched?: boolean;
+  /** Assigned by the Rust engine (`result_views::assess_fds`). */
+  confidenceTier?: FdConfidenceTier;
+  /** Plausibility warning assigned by the Rust engine (`result_views::spurious_risk_reason`). */
+  spuriousRiskReason?: string | null;
+  /** Interpretation text assigned by the Rust engine (`result_views::fd_interpretation`). */
+  interpretation?: string;
 }
 
 export interface CandidateKey {

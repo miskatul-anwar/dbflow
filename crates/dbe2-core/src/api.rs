@@ -721,8 +721,70 @@ pub fn call(method: &str, args: Value) -> Result<Value, String> {
                 .map(|x| json!({"final": x.final_set, "others": x.others}))
                 .collect::<Vec<_>>())
         }
-        // ---- ERD (Structured Model & Graphviz DOT source) -------------------------
+        // ---- ERD (Structured Model, Layout, Multi-Format Exporters & DOT) ---------
         "erd.model" => to(erd_dot::build_erd_model(&a.rels(0))),
+        "erd.layout" => {
+            let model: erd_dot::ErdModel = a.get(0)?;
+            let notation = crate::erd_layout::ErdNotation::parse(&a.str(1));
+            let show_attributes = a.opt::<bool>(2).unwrap_or(true);
+            let direction = crate::erd_layout::ErdDirection::parse(&a.str(3));
+            to(crate::erd_layout::build_erd_layout(
+                &model,
+                notation,
+                show_attributes,
+                direction,
+            ))
+        }
+        "erd.applyPositions" => {
+            let layout: crate::erd_layout::ErdLayoutGraph = a.get(0)?;
+            let positions: HashMap<String, crate::erd_layout::Point> = a.opt(1).unwrap_or_default();
+            to(crate::erd_layout::apply_positions_to_layout(&layout, &positions))
+        }
+        "erd.exportSvg" => {
+            let layout: crate::erd_layout::ErdLayoutGraph = a.get(0)?;
+            let model: erd_dot::ErdModel = a.get(1)?;
+            let theme = crate::erd_export::ErdThemeMode::parse(&a.str(2));
+            to(crate::erd_export::export_erd_svg(&layout, &model, theme))
+        }
+        "erd.exportHtml" => {
+            let layout: crate::erd_layout::ErdLayoutGraph = a.get(0)?;
+            let model: erd_dot::ErdModel = a.get(1)?;
+            let initial_theme = if a.raw(2).is_null() {
+                "light".to_string()
+            } else {
+                a.str(2)
+            };
+            to(crate::erd_export::export_erd_html(&layout, &model, &initial_theme))
+        }
+        "erd.exportMermaid" => {
+            let model: erd_dot::ErdModel = a.get(0)?;
+            to(crate::erd_export::export_erd_mermaid(&model))
+        }
+        "erd.exportDbml" => {
+            let model: erd_dot::ErdModel = a.get(0)?;
+            to(crate::erd_export::export_erd_dbml(&model))
+        }
+        "erd.exportJson" => {
+            let model: erd_dot::ErdModel = a.get(0)?;
+            let layout: crate::erd_layout::ErdLayoutGraph = a.get(1)?;
+            to(crate::erd_export::export_erd_json(&model, &layout))
+        }
+        "erd.umlMultiplicity" => {
+            let min_one = a.opt::<bool>(0).unwrap_or(false);
+            let many = a.opt::<bool>(1).unwrap_or(false);
+            to(crate::erd_layout::uml_multiplicity(min_one, many))
+        }
+        "erd.crowEndMarkers" => {
+            let rel: erd_dot::ErdRelationship = a.get(0)?;
+            let (parent, child) = crate::erd_layout::crow_end_markers(&rel);
+            to(json!({ "parent": parent, "child": child }))
+        }
+        "fd.assess" => {
+            let fds: Vec<Value> = a.opt(0).unwrap_or_default();
+            let table_rows: Option<HashMap<String, usize>> = a.opt(1);
+            let single_rows: Option<usize> = a.opt(2);
+            Ok(crate::result_views::assess_fds(&fds, table_rows.as_ref(), single_rows))
+        }
         "erd.chenDot" => {
             let o = a.raw(1);
             to(erd_dot::build_chen_dot(

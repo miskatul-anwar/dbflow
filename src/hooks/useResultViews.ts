@@ -6,6 +6,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useEffect, useState } from 'react';
 import { loadResultViews } from '../services/api/resultViews';
+import type { FdAssessmentSummary } from '../types';
 
 export interface ResultViews {
   isMultiTable: boolean;
@@ -23,6 +24,7 @@ export interface ResultViews {
   losslessCheck: any;
   dependencyPreservation: any;
   fdData: any[];
+  fdSummary?: FdAssessmentSummary;
   keyData: any;
   sqlFile: { content: string };
   reportFile: { content: string };

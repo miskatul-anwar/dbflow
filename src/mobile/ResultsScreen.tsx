@@ -233,6 +233,7 @@ function ResultsContent({ results, onMerge, v }: Omit<ResultsScreenProps, "onGoD
           <Card>
             <FunctionalDependenciesSection
               fdData={v.fdData}
+              fdSummary={v.fdSummary}
               tableRows={v.isMultiTable ? Object.fromEntries(v.multiTables.map((t: any) => [t.tableName, t.rowCount])) : undefined}
             />
           </Card>

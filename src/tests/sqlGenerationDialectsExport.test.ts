@@ -3,7 +3,6 @@ import DatabaseService, {
   quoteIdentifier,
   SQLDialect,
   DecomposedRelation,
-  SQL_RESERVED_KEYWORDS,
 } from '../services/api/databaseService';
 import { DataUtils } from '../services/utils/dataUtils';
 
@@ -139,9 +138,9 @@ describe('Milestone 4: SQL DDL Generation, Quoting, Dialects & Data Export', () 
       expect(quoteSQLIdentifier('123column', 'postgresql')).toBe('"_123column"');
       expect(quoteSQLIdentifier('column with space', 'postgresql')).toBe('"column_with_space"');
       expect(quoteSQLIdentifier('col-dash', 'mysql')).toBe('`col_dash`');
-      expect(SQL_RESERVED_KEYWORDS.has('USER')).toBe(true);
-      expect(SQL_RESERVED_KEYWORDS.has('ORDER')).toBe(true);
-      expect(SQL_RESERVED_KEYWORDS.has('TABLE')).toBe(true);
+      expect(quoteSQLIdentifier('user', 'postgresql')).toBe('"user"');
+      expect(quoteSQLIdentifier('order', 'postgresql')).toBe('"order"');
+      expect(quoteSQLIdentifier('table', 'mysql')).toBe('`table`');
     });
   });
 

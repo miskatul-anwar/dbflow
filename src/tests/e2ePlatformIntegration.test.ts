@@ -28,7 +28,6 @@ import DatabaseService, {
   SQLDialect,
   quoteIdentifier,
   mapDataTypeToDialect,
-  SQL_RESERVED_KEYWORDS,
 } from '../services/api/databaseService';
 import {
   topologicalSortWorkflow,
@@ -553,7 +552,8 @@ INSERT INTO "warehouse_slotting" VALUES (1, 2, 3, 4, 'SKU-DUPE', 20); -- Fails c
     it('2.5 handles tables and columns named with SQL reserved keywords', () => {
       const reservedKeywords = ['order', 'user', 'group', 'table', 'select', 'where', 'check', 'from'];
       for (const kw of reservedKeywords) {
-        expect(SQL_RESERVED_KEYWORDS.has(kw.toUpperCase())).toBe(true);
+        expect(quoteIdentifier(kw, 'postgresql')).toBe(`"${kw}"`);
+        expect(quoteIdentifier(kw, 'mysql')).toBe(`\`${kw}\``);
       }
 
       // Identifier quoting

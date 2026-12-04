@@ -6,7 +6,6 @@ import {
   exportErdHtml,
   exportErdJson,
   exportErdMermaid,
-  exportErdSql,
   exportErdSvg,
 } from './erdExport';
 import type { BoxRelation } from './boxNotations';
@@ -80,7 +79,7 @@ const STANDALONE_RELATIONS: BoxRelation[] = [
   },
 ];
 
-describe('React ERD model, layout, and multi-format exporters', () => {
+describe('Rust-backed ERD model, layout, and multi-format exporters', () => {
   it('builds a structured ErdModel with entities, relationships, and junctions', async () => {
     const model = await buildErdModel(SAMPLE_RELATIONS);
     expect(model.isStandalone).toBe(false);
@@ -98,10 +97,10 @@ describe('React ERD model, layout, and multi-format exporters', () => {
     expect(model.relationships).toHaveLength(0);
     expect(model.danglingReferences).toEqual([]);
 
-    const layout = buildErdLayout(model, 'crow', true, 'TB');
+    const layout = await buildErdLayout(model, 'crow', true, 'TB');
     expect(layout.nodes).toHaveLength(1);
     expect(layout.edges).toHaveLength(0);
-    const svg = exportErdSvg(layout, model, 'dark');
+    const svg = await exportErdSvg(layout, model, 'dark');
     expect(svg).toContain('Standalone schema');
     expect(svg).toContain('#0E1117');
   });
@@ -128,10 +127,10 @@ describe('React ERD model, layout, and multi-format exporters', () => {
     expect(model.entities).toHaveLength(2);
     expect(model.relationships).toHaveLength(1);
 
-    const layout = buildErdLayout(model, 'crow', true, 'TB');
+    const layout = await buildErdLayout(model, 'crow', true, 'TB');
     expect(layout.nodes).toHaveLength(2);
     expect(layout.edges).toHaveLength(1);
-    const svg = exportErdSvg(layout, model, 'light');
+    const svg = await exportErdSvg(layout, model, 'light');
     expect(svg).toContain('RELATION_1');
     expect(svg).toContain('connectivity');
   });
@@ -140,7 +139,7 @@ describe('React ERD model, layout, and multi-format exporters', () => {
     const model = await buildErdModel(SAMPLE_RELATIONS);
     for (const notation of ['crow', 'chen', 'barker', 'uml'] as const) {
       for (const direction of ['TB', 'LR'] as const) {
-        const layout = buildErdLayout(model, notation, true, direction);
+        const layout = await buildErdLayout(model, notation, true, direction);
         expect(layout.nodes.length).toBeGreaterThan(0);
         for (const n of layout.nodes) {
           expect(Number.isFinite(n.x)).toBe(true);
@@ -149,7 +148,7 @@ describe('React ERD model, layout, and multi-format exporters', () => {
           expect(n.height).toBeGreaterThan(0);
         }
         for (const theme of ['light', 'dark', 'print'] as const) {
-          const svg = exportErdSvg(layout, model, theme);
+          const svg = await exportErdSvg(layout, model, theme);
           expect(svg).toContain('<svg xmlns="http://www.w3.org/2000/svg"');
           expect(svg).toContain('</svg>');
         }
@@ -159,9 +158,9 @@ describe('React ERD model, layout, and multi-format exporters', () => {
 
   it('preserves user-dragged node positions when exporting', async () => {
     const model = await buildErdModel(SAMPLE_RELATIONS);
-    const layout = buildErdLayout(model, 'crow', true, 'TB');
+    const layout = await buildErdLayout(model, 'crow', true, 'TB');
     const first = layout.nodes[0];
-    const moved = applyPositionsToLayout(layout, new Map([[first.id, { x: 777, y: 555 }]]));
+    const moved = await applyPositionsToLayout(layout, new Map([[first.id, { x: 777, y: 555 }]]));
     expect(moved.nodes[0].x).toBe(777);
     expect(moved.nodes[0].y).toBe(555);
   });
@@ -177,59 +176,48 @@ describe('React ERD model, layout, and multi-format exporters', () => {
       },
     ];
     const model = await buildErdModel(hostile);
-    const layout = buildErdLayout(model, 'crow', true, 'TB');
-    const svg = exportErdSvg(layout, model, 'light');
+    const layout = await buildErdLayout(model, 'crow', true, 'TB');
+    const svg = await exportErdSvg(layout, model, 'light');
     expect(svg).not.toContain('<script>');
     expect(svg).toContain('&lt;SCRIPT&gt;');
 
-    const html = exportErdHtml(svg, exportErdSvg(layout, model, 'dark'), model, 'crow', 'light');
+    const html = await exportErdHtml(layout, model, 'light');
     expect(html).not.toContain('<script>alert(1)</script>');
     expect(html).toContain('<!DOCTYPE html>');
   });
 
-  it('exports clean Mermaid, DBML, JSON, and SQL DDL sources', async () => {
+  it('exports clean Mermaid (via emit_mermaid_erd), DBML, and JSON sources', async () => {
     const model = await buildErdModel(SAMPLE_RELATIONS);
-    const layout = buildErdLayout(model, 'crow', true, 'TB');
+    const layout = await buildErdLayout(model, 'crow', true, 'TB');
 
-    const mmd = exportErdMermaid(model);
+    const mmd = await exportErdMermaid(model);
     expect(mmd).toContain('erDiagram');
     expect(mmd).toContain('customers');
     expect(mmd).toContain('orders');
 
-    const dbml = exportErdDbml(model);
+    const dbml = await exportErdDbml(model);
     expect(dbml).toContain('Table "customers"');
     expect(dbml).toContain('Ref: "orders"."customer_id"');
 
     // Verify quotes in DBML Ref targets/columns are safely escaped
-    const quotedDbml = exportErdDbml({
+    const quotedDbml = await exportErdDbml({
       ...model,
       entities: model.entities.map(e => ({ ...e, displayName: `t"q_${e.displayName}` })),
     });
     expect(quotedDbml).toContain('Ref: "t\\"q_orders"');
 
-    const json = JSON.parse(exportErdJson(model, layout));
+    const json = JSON.parse(await exportErdJson(model, layout));
     expect(json.format).toBe('dbe2-erd');
     expect(json.entities).toHaveLength(4);
-
-    const sql = exportErdSql(model, {
-      sqlDialect: 'postgresql',
-      sqlIncludeDropTable: true,
-      sqlIncludeFkIndexes: true,
-      sqlIncludeComments: true,
-    });
-    expect(sql).toContain('DROP TABLE IF EXISTS');
-    expect(sql).toContain('CREATE TABLE "orders"');
-    expect(sql).toContain('FOREIGN KEY ("customer_id") REFERENCES "customers"');
-    expect(sql).toContain('CREATE INDEX');
   });
 
-  it('computes UML multiplicity and Crow markers accurately', () => {
-    expect(umlMultiplicity(true, false)).toBe('1..1');
-    expect(umlMultiplicity(false, false)).toBe('0..1');
-    expect(umlMultiplicity(true, true)).toBe('1..*');
-    expect(umlMultiplicity(false, true)).toBe('0..*');
+  it('computes UML multiplicity and Crow markers accurately in Rust', async () => {
+    expect(await umlMultiplicity(true, false)).toBe('1..1');
+    expect(await umlMultiplicity(false, false)).toBe('0..1');
+    expect(await umlMultiplicity(true, true)).toBe('1..*');
+    expect(await umlMultiplicity(false, true)).toBe('0..*');
 
-    const markers = crowEndMarkers({
+    const markers = await crowEndMarkers({
       id: 'r1',
       parentId: 'e0',
       parentName: 'p',

@@ -5,6 +5,25 @@ All notable changes to DB2E are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [10.0.0] - 2026-12-04
+
+### Changed
+
+- **Pure-Rust backend architecture (zero analysis or export logic in TypeScript)**:
+  - **ER diagram layout engine (`crates/dbe2-core/src/erd_layout.rs`)**: Moved the entire Sugiyama-style layered ranking, barycenter ordering, radial Chen attribute placement, and bounding-box engine for all four academic notations (**Crow's foot**, **Chen**, **Barker**, **UML**) from TypeScript to Rust, with parallel connected-component layout via `rayon` and non-blocking async execution via `tokio::task::spawn_blocking` in Tauri.
+  - **ER diagram multi-format exporters (`crates/dbe2-core/src/erd_export.rs`)**: Moved vector SVG, offline Interactive HTML (rendering light and dark SVGs concurrently with `rayon::join`), Mermaid (`.mmd`), DBML (`.dbml`), and Schema + Layout JSON (`.json`) generation to Rust. The Mermaid exporter now delegates directly to the engine's single canonical `schema::emit_mermaid_erd` implementation, eliminating duplicate Mermaid logic.
+  - **FD plausibility & confidence judgements (`crates/dbe2-core/src/result_views.rs`)**: Moved `spurious_risk_reason`, the 100-row small-table threshold (`SMALL_TABLE_ROWS`), confidence tier classification (`>98%`, `90–98%`, `<90%`), and interpretation judgements into `dbe2-core` so engine outputs and the Functional Dependencies UI always share a single source of truth.
+- **Improved Chen ER diagram spacing**: Widened horizontal node and component gaps when Chen attribute ovals are shown so adjacent entities' radiating attribute ovals no longer overlap.
+
+### Removed
+
+- **Dead second SQL DDL generator (`exportErdSql`)**: Deleted the divergent TypeScript SQL exporter from `erdExport.ts` and its legacy test now that all SQL DDL comes exclusively from the Rust engine.
+- **Duplicate `SQL_RESERVED_KEYWORDS` set**: Removed the unused TypeScript copy of SQL reserved keywords from `databaseService.ts`; identifier quoting is verified directly against the Rust DDL engine.
+
+### Added
+
+- **ISO/IEC 25010 (SQuaRE) software quality test suite (`src/tests/iso25010Square.test.ts`)**: Automated verification across all 8 ISO/IEC 25010 characteristics (Functional Suitability, Performance Efficiency, Compatibility, Usability, Reliability, Security, Maintainability, and Portability).
+
 ## [9.9.0] - 2026-12-04
 
 ### Changed

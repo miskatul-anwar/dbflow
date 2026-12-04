@@ -1,26 +1,30 @@
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { GitBranch, ArrowRight, ChevronRight, ChevronDown, Info, Search, X, AlertTriangle, GraduationCap } from 'lucide-react';
-import { FunctionalDependency } from '../../types';
+import type { FdAssessmentSummary, FdConfidenceTier, FunctionalDependency } from '../../types';
 import { Button } from '@/components/ui/button';
 import { StatCard } from './StatCard';
 import { useAppSettings } from '../../hooks/useAppSettings';
+import { call } from '../../services/api/backend';
 
-/** Heuristic warning for FDs that may hold only by coincidence on small or wide tables. */
-export function spuriousRiskReason(fd: FunctionalDependency & { table?: string }, rowCount?: number): string | null {
-  const lhsLen = Array.isArray(fd.lhs) ? fd.lhs.length : 1;
-  const cov = fd.coverage ?? 0;
-  if (rowCount !== undefined && rowCount > 0 && rowCount < 100 && lhsLen >= 2) {
-    return `Composite determinant (${lhsLen} columns) on a small table (${rowCount} rows) may hold by chance.`;
-  }
-  if (cov >= 0.85 && cov < 1.0 && lhsLen >= 2) {
-    return `Determinant is ${(cov * 100).toFixed(0)}% unique across rows; verify this reflects a real domain rule rather than coincidental uniqueness.`;
-  }
-  if (lhsLen >= 3 && cov >= 0.75) {
-    return `Wide determinant (${lhsLen} columns) with high group uniqueness (${(cov * 100).toFixed(0)}%); inspect before relying on it for schema splits.`;
-  }
-  return null;
+type AssessedFd = FunctionalDependency & { table?: string };
+
+interface FdAssessmentPayload {
+  fds: AssessedFd[];
+  summary: FdAssessmentSummary;
 }
+
+const TIER_LABEL: Record<FdConfidenceTier, string> = {
+  high: 'High',
+  medium: 'Medium',
+  low: 'Low',
+};
+
+const TIER_BADGE: Record<FdConfidenceTier, string> = {
+  high: 'text-green-800 bg-green-100',
+  medium: 'text-yellow-800 bg-yellow-100',
+  low: 'text-red-800 bg-red-100',
+};
 
 /** The analysis for one dependency; rendered directly under the row it belongs to. */
 function DependencyAnalysis({
@@ -28,86 +32,79 @@ function DependencyAnalysis({
   spuriousWarning,
   showTheory,
 }: {
-  fd: FunctionalDependency;
+  fd: AssessedFd;
   spuriousWarning: string | null;
   showTheory: boolean;
 }) {
   return (
-      <div className="p-6">
-        <h4 className="font-semibold text-gray-900 mb-3 flex items-center gap-2">
-          <Info className="w-4 h-4" /> Dependency Analysis
-        </h4>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="font-medium text-gray-700">Unique Groups:</span>
-              <span className="bg-blue-100 text-blue-800 px-2 py-1 rounded text-xs">
-                {fd.uniqueGroups || 'N/A'}
-              </span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="font-medium text-gray-700">Violations:</span>
-              <span className="bg-red-100 text-red-800 px-2 py-1 rounded text-xs">
-                {fd.violations || 0}
-              </span>
-            </div>
+    <div className="p-6">
+      <h4 className="font-semibold text-gray-900 mb-3 flex items-center gap-2">
+        <Info className="w-4 h-4" /> Dependency Analysis
+      </h4>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="font-medium text-gray-700">Unique Groups:</span>
+            <span className="bg-blue-100 text-blue-800 px-2 py-1 rounded text-xs">
+              {fd.uniqueGroups || 'N/A'}
+            </span>
           </div>
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="font-medium text-gray-700">LHS Size:</span>
-              <span className="bg-purple-100 text-purple-800 px-2 py-1 rounded text-xs">
-                {Array.isArray(fd.lhs) ? fd.lhs.length : 1}
-              </span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="font-medium text-gray-700">Minimality:</span>
-              <span className="bg-green-100 text-green-800 px-2 py-1 rounded text-xs">Verified</span>
-            </div>
+          <div className="flex items-center justify-between">
+            <span className="font-medium text-gray-700">Violations:</span>
+            <span className="bg-red-100 text-red-800 px-2 py-1 rounded text-xs">
+              {fd.violations || 0}
+            </span>
           </div>
         </div>
-        {spuriousWarning && (
-          <div role="note" className="mt-4 flex items-start gap-2.5 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-            <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
-            <div>
-              <span className="font-semibold">Plausibility check:</span> {spuriousWarning}
-            </div>
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="font-medium text-gray-700">LHS Size:</span>
+            <span className="bg-purple-100 text-purple-800 px-2 py-1 rounded text-xs">
+              {Array.isArray(fd.lhs) ? fd.lhs.length : 1}
+            </span>
           </div>
-        )}
-        <div className="mt-4 p-3 bg-white rounded-lg border border-gray-200">
-          <span className="font-medium text-gray-700">Interpretation:</span>
-          <p className="text-gray-600 mt-1">
-            {(fd.confidence || 0) > 0.98
-              ? 'This dependency is highly reliable and recommended for normalization. It shows a strong deterministic relationship between the left-hand side attributes and the right-hand side attribute.'
-              : (fd.confidence || 0) > 0.90
-              ? 'This dependency has moderate confidence and may be useful for normalization. Consider reviewing the violations to understand data quality issues.'
-              : 'This dependency has low confidence and should be reviewed carefully. High violation count suggests potential data quality issues or complex relationships.'}
-          </p>
-          {showTheory && (
-            <p className="mt-2 border-t border-gray-100 pt-2 text-xs text-gray-600">
-              In relational theory, <span className="font-mono">X → Y</span> means any two tuples agreeing on <span className="font-mono">X</span> must agree on <span className="font-mono">Y</span>. Exact FDs (100% confidence) drive candidate key discovery and 2NF/3NF/BCNF decomposition.
-            </p>
-          )}
+          <div className="flex items-center justify-between">
+            <span className="font-medium text-gray-700">Minimality:</span>
+            <span className="bg-green-100 text-green-800 px-2 py-1 rounded text-xs">Verified</span>
+          </div>
         </div>
       </div>
+      {spuriousWarning && (
+        <div role="note" className="mt-4 flex items-start gap-2.5 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+          <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
+          <div>
+            <span className="font-semibold">Plausibility check:</span> {spuriousWarning}
+          </div>
+        </div>
+      )}
+      <div className="mt-4 p-3 bg-white rounded-lg border border-gray-200">
+        <span className="font-medium text-gray-700">Interpretation:</span>
+        <p className="text-gray-600 mt-1">{fd.interpretation ?? ''}</p>
+        {showTheory && (
+          <p className="mt-2 border-t border-gray-100 pt-2 text-xs text-gray-600">
+            In relational theory, <span className="font-mono">X → Y</span> means any two tuples agreeing on <span className="font-mono">X</span> must agree on <span className="font-mono">Y</span>. Exact FDs (100% confidence) drive candidate key discovery and 2NF/3NF/BCNF decomposition.
+          </p>
+        )}
+      </div>
+    </div>
   );
 }
 
-type Quality = 'all' | 'high' | 'medium' | 'low';
+type Quality = 'all' | FdConfidenceTier;
 const PAGE = 50;
-const level = (c: number | undefined): Exclude<Quality, 'all'> => ((c || 0) > 0.98 ? 'high' : (c || 0) > 0.9 ? 'medium' : 'low');
-
-/** `fdData` entries may carry the `table` they were mined from (multi-table runs). */
-export const SMALL_TABLE_ROWS = 100;
 
 export function FunctionalDependenciesSection({
   fdData,
+  fdSummary,
   tableRows,
   singleTableRows,
 }: {
-  fdData: Array<FunctionalDependency & { table?: string }>;
-  /** Row count per table, so the page can warn about dependencies mined from very small tables. */
+  fdData: AssessedFd[];
+  /** Pre-computed assessment summary from the Rust engine (`result.views`). */
+  fdSummary?: FdAssessmentSummary;
+  /** Row count per table (used only if `fdSummary` was not pre-computed by `result.views`). */
   tableRows?: Record<string, number>;
-  /** Row count for single-table runs so small-table plausibility warnings apply there too. */
+  /** Row count for single-table runs (used only if `fdSummary` was not pre-computed). */
   singleTableRows?: number;
 }) {
   const { settings } = useAppSettings();
@@ -115,22 +112,48 @@ export function FunctionalDependenciesSection({
   const [query, setQuery] = useState('');
   const [quality, setQuality] = useState<Quality>('all');
   const [shown, setShown] = useState(PAGE);
+  const [assessed, setAssessed] = useState<FdAssessmentPayload | null>(null);
 
-  const hasTables = fdData.some(f => f.table);
-  const smallTables = Object.entries(tableRows ?? {}).filter(([name, rows]) => rows < SMALL_TABLE_ROWS && fdData.some(f => f.table === name));
-  const smallCount = fdData.filter(f => f.table && smallTables.some(([n]) => n === f.table)).length;
+  const alreadyAssessed = Boolean(fdSummary && fdData.every(f => f.confidenceTier));
+
+  useEffect(() => {
+    if (alreadyAssessed || !fdData || fdData.length === 0) {
+      setAssessed(null);
+      return;
+    }
+    let cancelled = false;
+    call<FdAssessmentPayload>('fd.assess', fdData, tableRows ?? null, singleTableRows ?? null)
+      .then(res => {
+        if (!cancelled) setAssessed(res);
+      })
+      .catch(() => {
+        /* ignore if unmounted */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [alreadyAssessed, fdData, tableRows, singleTableRows]);
+
+  const rows = alreadyAssessed ? fdData : (assessed?.fds ?? fdData);
+  const summary: FdAssessmentSummary | undefined = alreadyAssessed ? fdSummary : assessed?.summary;
+
+  const hasTables = rows.some(f => f.table);
+  const smallTables = summary?.smallTables ?? [];
+  const smallCount = summary?.smallTableFdCount ?? 0;
+  const smallThreshold = summary?.smallTableRowsThreshold ?? 100;
+
   // Keep the original index so an open analysis stays attached to its row while filtering.
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return fdData
+    return rows
       .map((fd, index) => ({ fd, index }))
       .filter(({ fd }) => {
-        if (quality !== 'all' && level(fd.confidence) !== quality) return false;
+        if (quality !== 'all' && fd.confidenceTier !== quality) return false;
         if (!q) return true;
         const text = `${Array.isArray(fd.lhs) ? fd.lhs.join(' ') : fd.lhs} ${fd.rhs} ${fd.table ?? ''}`.toLowerCase();
         return text.includes(q);
       });
-  }, [fdData, query, quality]);
+  }, [rows, query, quality]);
   const visible = filtered.slice(0, shown);
 
   if (!fdData || fdData.length === 0) {
@@ -142,16 +165,12 @@ export function FunctionalDependenciesSection({
     );
   }
 
-  const highConfFDs = fdData.filter(fd => (fd.confidence || 0) > 0.98);
-  const mediumConfFDs = fdData.filter(fd => (fd.confidence || 0) > 0.90 && (fd.confidence || 0) <= 0.98);
-  const lowConfFDs = fdData.filter(fd => (fd.confidence || 0) <= 0.90);
-
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-        <StatCard label="High confidence (>98%)" value={highConfFDs.length} tone="good" />
-        <StatCard label="Medium confidence (90-98%)" value={mediumConfFDs.length} tone="watch" />
-        <StatCard label="Low confidence (<90%)" value={lowConfFDs.length} tone="bad" />
+        <StatCard label="High confidence (>98%)" value={summary?.counts.high ?? 0} tone="good" />
+        <StatCard label="Medium confidence (90-98%)" value={summary?.counts.medium ?? 0} tone="watch" />
+        <StatCard label="Low confidence (<90%)" value={summary?.counts.low ?? 0} tone="bad" />
       </div>
 
       {settings.teachingMode && (
@@ -167,8 +186,8 @@ export function FunctionalDependenciesSection({
         <div role="note" className="flex gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
           <p>
-            {smallCount} of these dependencies come from {smallTables.length === 1 ? 'a table' : `${smallTables.length} tables`} with fewer than {SMALL_TABLE_ROWS} rows (
-            {smallTables.map(([n, r]) => `${n}: ${r}`).join(', ')}). With so few rows, a dependency can hold by chance, so treat those as candidates to check, not as rules.
+            {smallCount} of these dependencies come from {smallTables.length === 1 ? 'a table' : `${smallTables.length} tables`} with fewer than {smallThreshold} rows (
+            {smallTables.map(t => `${t.table}: ${t.rowCount}`).join(', ')}). With so few rows, a dependency can hold by chance, so treat those as candidates to check, not as rules.
           </p>
         </div>
       )}
@@ -178,7 +197,7 @@ export function FunctionalDependenciesSection({
           <h3 className="text-sm font-semibold text-gray-900">
             Discovered dependencies{' '}
             <span className="font-normal text-gray-500">
-              {filtered.length === fdData.length ? fdData.length : `${filtered.length} of ${fdData.length}`}
+              {filtered.length === rows.length ? rows.length : `${filtered.length} of ${rows.length}`}
             </span>
           </h3>
           <div className="flex flex-wrap items-center gap-2">
@@ -239,70 +258,67 @@ export function FunctionalDependenciesSection({
                 const rhsStr = fd.rhs || 'Unknown';
                 const confidence = ((fd.confidence || 0) * 100).toFixed(2);
                 const coverage = ((fd.coverage || 0) * 100).toFixed(2);
-                const qualityLevel = (fd.confidence || 0) > 0.98 ? 'High' : (fd.confidence || 0) > 0.90 ? 'Medium' : 'Low';
-                const qualityColor = (fd.confidence || 0) > 0.98 ? 'text-green-800 bg-green-100' : (fd.confidence || 0) > 0.90 ? 'text-yellow-800 bg-yellow-100' : 'text-red-800 bg-red-100';
-                const riskReason = settings.flagSpuriousFds
-                  ? spuriousRiskReason(fd, fd.table ? tableRows?.[fd.table] : singleTableRows)
-                  : null;
+                const tier: FdConfidenceTier = fd.confidenceTier ?? 'low';
+                const riskReason = settings.flagSpuriousFds ? (fd.spuriousRiskReason ?? null) : null;
 
                 return (
                   <Fragment key={index}>
-                  <tr className={`transition-colors ${expandedFD === index ? 'bg-teal-50/40' : 'hover:bg-gray-50'}`}>
-                    {hasTables && <td className="px-4 py-2.5 text-sm text-gray-500">{fd.table}</td>}
-                    <td className="px-4 py-2.5">
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium text-gray-900">
-                        <span className="font-mono">{lhsStr}</span>
-                        <ArrowRight className="w-4 h-4 text-gray-500" />
-                        <span className="font-mono">{rhsStr}</span>
-                        {riskReason && (
-                          <span
-                            title={riskReason}
-                            className="inline-flex items-center gap-1 rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-800"
-                          >
-                            <AlertTriangle className="size-3" aria-hidden /> Check plausibility
-                          </span>
-                        )}
-                      </div>
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-2.5 text-sm tabular-nums text-gray-900">{confidence}%</td>
-                    <td className="hidden whitespace-nowrap px-4 py-2.5 text-sm tabular-nums text-gray-900 xl:table-cell">{coverage}%</td>
-                    <td className="hidden whitespace-nowrap px-4 py-2.5 lg:table-cell">
-                      <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${qualityColor}`}>
-                        {qualityLevel}
-                      </span>
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-2.5 text-right text-sm text-gray-500">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        aria-expanded={expandedFD === index}
-                        onClick={() => setExpandedFD(expandedFD === index ? null : index)}
-                      >
-                        {expandedFD === index ? <ChevronDown /> : <ChevronRight />}
-                        {expandedFD === index ? 'Hide' : 'View'}
-                      </Button>
-                    </td>
-                  </tr>
-                  <AnimatePresence initial={false}>
-                    {expandedFD === index && (
-                      <tr>
-                        <td colSpan={hasTables ? 6 : 5} className="p-0">
-                          <motion.div
-                            initial={{ opacity: 0, height: 0 }}
-                            animate={{ opacity: 1, height: 'auto' }}
-                            exit={{ opacity: 0, height: 0 }}
-                            className="overflow-hidden border-y border-gray-200 bg-gray-50"
-                          >
-                            <DependencyAnalysis
-                              fd={fd}
-                              spuriousWarning={riskReason}
-                              showTheory={settings.teachingMode || settings.showTheoryExplanations}
-                            />
-                          </motion.div>
-                        </td>
-                      </tr>
-                    )}
-                  </AnimatePresence>
+                    <tr className={`transition-colors ${expandedFD === index ? 'bg-teal-50/40' : 'hover:bg-gray-50'}`}>
+                      {hasTables && <td className="px-4 py-2.5 text-sm text-gray-500">{fd.table}</td>}
+                      <td className="px-4 py-2.5">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium text-gray-900">
+                          <span className="font-mono">{lhsStr}</span>
+                          <ArrowRight className="w-4 h-4 text-gray-500" />
+                          <span className="font-mono">{rhsStr}</span>
+                          {riskReason && (
+                            <span
+                              title={riskReason}
+                              className="inline-flex items-center gap-1 rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-800"
+                            >
+                              <AlertTriangle className="size-3" aria-hidden /> Check plausibility
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-2.5 text-sm tabular-nums text-gray-900">{confidence}%</td>
+                      <td className="hidden whitespace-nowrap px-4 py-2.5 text-sm tabular-nums text-gray-900 xl:table-cell">{coverage}%</td>
+                      <td className="hidden whitespace-nowrap px-4 py-2.5 lg:table-cell">
+                        <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${TIER_BADGE[tier]}`}>
+                          {TIER_LABEL[tier]}
+                        </span>
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-2.5 text-right text-sm text-gray-500">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          aria-expanded={expandedFD === index}
+                          onClick={() => setExpandedFD(expandedFD === index ? null : index)}
+                        >
+                          {expandedFD === index ? <ChevronDown /> : <ChevronRight />}
+                          {expandedFD === index ? 'Hide' : 'View'}
+                        </Button>
+                      </td>
+                    </tr>
+                    <AnimatePresence initial={false}>
+                      {expandedFD === index && (
+                        <tr>
+                          <td colSpan={hasTables ? 6 : 5} className="p-0">
+                            <motion.div
+                              initial={{ opacity: 0, height: 0 }}
+                              animate={{ opacity: 1, height: 'auto' }}
+                              exit={{ opacity: 0, height: 0 }}
+                              className="overflow-hidden border-y border-gray-200 bg-gray-50"
+                            >
+                              <DependencyAnalysis
+                                fd={fd}
+                                spuriousWarning={riskReason}
+                                showTheory={settings.teachingMode || settings.showTheoryExplanations}
+                              />
+                            </motion.div>
+                          </td>
+                        </tr>
+                      )}
+                    </AnimatePresence>
                   </Fragment>
                 );
               })}

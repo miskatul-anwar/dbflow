@@ -2,8 +2,32 @@ import { memo } from 'react';
 import { BaseEdge, useInternalNode, type EdgeProps } from '@xyflow/react';
 import type { CrowMarker } from '../../../services/erd/erdModel';
 import type { ErdLayoutEdge, ErdLayoutNode } from '../../../services/erd/erdLayout';
-import { boundaryAnchor } from '../../../services/erd/erdExport';
 import type { ErdNodeData } from './ErdNodes';
+
+/** Live 60fps canvas geometry: ray intersection from a dragged node's center onto its visual boundary. */
+function boundaryAnchor(node: ErdLayoutNode, target: { x: number; y: number }): { x: number; y: number } {
+  const cx = node.x + node.width / 2;
+  const cy = node.y + node.height / 2;
+  const dx = target.x - cx;
+  const dy = target.y - cy;
+  const hw = Math.max(1, node.width / 2);
+  const hh = Math.max(1, node.height / 2);
+  if (Math.hypot(dx, dy) < 1e-4) return { x: cx, y: cy };
+  if (node.kind === 'diamond') {
+    const denom = Math.abs(dx) / hw + Math.abs(dy) / hh;
+    const t = denom > 0 ? 1 / denom : 1;
+    return { x: cx + dx * t, y: cy + dy * t };
+  }
+  if (node.kind === 'attribute' || node.kind === 'junction-dot') {
+    const denom = Math.hypot(dx / hw, dy / hh);
+    const t = denom > 0 ? 1 / denom : 1;
+    return { x: cx + dx * t, y: cy + dy * t };
+  }
+  const tx = Math.abs(dx) > 1e-6 ? hw / Math.abs(dx) : Infinity;
+  const ty = Math.abs(dy) > 1e-6 ? hh / Math.abs(dy) : Infinity;
+  const t = Math.min(tx, ty);
+  return { x: cx + dx * t, y: cy + dy * t };
+}
 
 export interface ErdEdgeData extends Record<string, unknown> {
   layoutEdge: ErdLayoutEdge;

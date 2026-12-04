@@ -141,6 +141,7 @@ function layoutToFlow(
         attribute: n.attribute,
         isIdentifying: n.isIdentifying,
         ownAttributesOnly: n.ownAttributesOnly,
+        visibleAttributes: n.visibleAttributes,
         highlighted: isHit,
         dimmed: hasFocus && !isHit,
       },
@@ -219,9 +220,24 @@ function ErdCanvasInner({ relations }: Props) {
     };
   }, [relations]);
 
-  const baseLayout = useMemo<ErdLayoutGraph | null>(() => {
-    if (!model) return null;
-    return buildErdLayout(model, notation, showAttributes, direction);
+  const [baseLayout, setBaseLayout] = useState<ErdLayoutGraph | null>(null);
+
+  useEffect(() => {
+    if (!model) {
+      setBaseLayout(null);
+      return;
+    }
+    let cancelled = false;
+    buildErdLayout(model, notation, showAttributes, direction)
+      .then(layout => {
+        if (!cancelled) setBaseLayout(layout);
+      })
+      .catch(e => {
+        if (!cancelled) setError((e as Error)?.message ?? 'Could not compute ER diagram layout');
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [model, notation, showAttributes, direction]);
 
   // Reset React Flow graph whenever model, notation, direction, attributes, or reset button changes.
@@ -326,7 +342,7 @@ function ErdCanvasInner({ relations }: Props) {
     );
   }, [focusNodes, focusEdges, setNodes, setEdges]);
 
-  const currentExportLayout = useCallback((): ErdLayoutGraph | null => {
+  const currentExportLayout = useCallback(async (): Promise<ErdLayoutGraph | null> => {
     if (!baseLayout) return null;
     const pos = new Map(liveNodesRef.current.map(n => [n.id, n.position]));
     return applyPositionsToLayout(baseLayout, pos);
@@ -342,24 +358,31 @@ function ErdCanvasInner({ relations }: Props) {
   );
 
   const handleDownloadSvg = useCallback(
-    (modeOverride?: ErdThemeMode) => {
-      const layout = currentExportLayout();
+    async (modeOverride?: ErdThemeMode) => {
+      const layout = await currentExportLayout();
       if (!layout || !model) return;
-      const mode = resolvedSvgTheme(modeOverride);
-      const svg = exportErdSvg(layout, model, mode);
-      const suffix = mode === 'print' ? '_print' : mode === 'dark' ? '_dark' : '';
-      save(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }), `erd_${notation}${suffix}.svg`);
+      setExporting(true);
+      try {
+        const mode = resolvedSvgTheme(modeOverride);
+        const svg = await exportErdSvg(layout, model, mode);
+        const suffix = mode === 'print' ? '_print' : mode === 'dark' ? '_dark' : '';
+        save(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }), `erd_${notation}${suffix}.svg`);
+      } catch (e) {
+        setError((e as Error)?.message ?? 'SVG export failed');
+      } finally {
+        setExporting(false);
+      }
     },
     [currentExportLayout, model, notation, resolvedSvgTheme],
   );
 
   const handleDownloadPng = useCallback(async () => {
-    const layout = currentExportLayout();
+    const layout = await currentExportLayout();
     if (!layout || !model) return;
     setExporting(true);
     try {
       const mode = resolvedSvgTheme();
-      const svg = exportErdSvg(layout, model, mode);
+      const svg = await exportErdSvg(layout, model, mode);
       const blob = await exportErdPng(svg, settings.erdPngScale);
       save(blob, `erd_${notation}_${settings.erdPngScale}x.png`);
     } catch (e) {
@@ -369,29 +392,58 @@ function ErdCanvasInner({ relations }: Props) {
     }
   }, [currentExportLayout, model, notation, resolvedSvgTheme, settings.erdPngScale]);
 
-  const handleDownloadHtml = useCallback(() => {
-    const layout = currentExportLayout();
+  const handleDownloadHtml = useCallback(async () => {
+    const layout = await currentExportLayout();
     if (!layout || !model) return;
-    const lightSvg = exportErdSvg(layout, model, 'light');
-    const darkSvg = exportErdSvg(layout, model, 'dark');
-    const html = exportErdHtml(lightSvg, darkSvg, model, notation, theme);
-    save(new Blob([html], { type: 'text/html;charset=utf-8' }), `erd_${notation}_interactive.html`);
+    setExporting(true);
+    try {
+      const html = await exportErdHtml(layout, model, theme);
+      save(new Blob([html], { type: 'text/html;charset=utf-8' }), `erd_${notation}_interactive.html`);
+    } catch (e) {
+      setError((e as Error)?.message ?? 'HTML export failed');
+    } finally {
+      setExporting(false);
+    }
   }, [currentExportLayout, model, notation, theme]);
 
-  const handleDownloadMermaid = useCallback(() => {
+  const handleDownloadMermaid = useCallback(async () => {
     if (!model) return;
-    save(new Blob([exportErdMermaid(model)], { type: 'text/plain;charset=utf-8' }), `erd_${notation}.mmd`);
+    setExporting(true);
+    try {
+      const mmd = await exportErdMermaid(model);
+      save(new Blob([mmd], { type: 'text/plain;charset=utf-8' }), `erd_${notation}.mmd`);
+    } catch (e) {
+      setError((e as Error)?.message ?? 'Mermaid export failed');
+    } finally {
+      setExporting(false);
+    }
   }, [model, notation]);
 
-  const handleDownloadDbml = useCallback(() => {
+  const handleDownloadDbml = useCallback(async () => {
     if (!model) return;
-    save(new Blob([exportErdDbml(model)], { type: 'text/plain;charset=utf-8' }), `schema.dbml`);
+    setExporting(true);
+    try {
+      const dbml = await exportErdDbml(model);
+      save(new Blob([dbml], { type: 'text/plain;charset=utf-8' }), `schema.dbml`);
+    } catch (e) {
+      setError((e as Error)?.message ?? 'DBML export failed');
+    } finally {
+      setExporting(false);
+    }
   }, [model]);
 
-  const handleDownloadJson = useCallback(() => {
-    const layout = currentExportLayout();
+  const handleDownloadJson = useCallback(async () => {
+    const layout = await currentExportLayout();
     if (!layout || !model) return;
-    save(new Blob([exportErdJson(model, layout)], { type: 'application/json;charset=utf-8' }), `erd_${notation}.json`);
+    setExporting(true);
+    try {
+      const jsonText = await exportErdJson(model, layout);
+      save(new Blob([jsonText], { type: 'application/json;charset=utf-8' }), `erd_${notation}.json`);
+    } catch (e) {
+      setError((e as Error)?.message ?? 'JSON export failed');
+    } finally {
+      setExporting(false);
+    }
   }, [currentExportLayout, model, notation]);
 
   const handleDownloadDot = useCallback(async () => {
@@ -413,20 +465,21 @@ function ErdCanvasInner({ relations }: Props) {
     }
   }, [notation, relations, showAttributes]);
 
-  const handleCopySvg = useCallback(() => {
-    const layout = currentExportLayout();
+  const handleCopySvg = useCallback(async () => {
+    const layout = await currentExportLayout();
     if (!layout || !model) return;
-    void copy(exportErdSvg(layout, model, resolvedSvgTheme()));
+    const svg = await exportErdSvg(layout, model, resolvedSvgTheme());
+    void copy(svg);
   }, [copy, currentExportLayout, model, resolvedSvgTheme]);
 
-  const handleCopyMermaid = useCallback(() => {
+  const handleCopyMermaid = useCallback(async () => {
     if (!model) return;
-    void copy(exportErdMermaid(model));
+    void copy(await exportErdMermaid(model));
   }, [copy, model]);
 
-  const handleCopyDbml = useCallback(() => {
+  const handleCopyDbml = useCallback(async () => {
     if (!model) return;
-    void copy(exportErdDbml(model));
+    void copy(await exportErdDbml(model));
   }, [copy, model]);
 
   const focusEntity = useCallback(

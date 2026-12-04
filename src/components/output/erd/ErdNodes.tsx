@@ -1,12 +1,11 @@
 import { memo } from 'react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
-import {
-  visibleEntityAttributes,
-  type ErdAttribute,
-  type ErdEntity,
-  type ErdJunctionLink,
-  type ErdNotation,
-  type ErdRelationship,
+import type {
+  ErdAttribute,
+  ErdEntity,
+  ErdJunctionLink,
+  ErdNotation,
+  ErdRelationship,
 } from '../../../services/erd/erdModel';
 
 export interface ErdNodeData extends Record<string, unknown> {
@@ -22,6 +21,7 @@ export interface ErdNodeData extends Record<string, unknown> {
   attribute?: ErdAttribute;
   isIdentifying?: boolean;
   ownAttributesOnly?: boolean;
+  visibleAttributes?: ErdAttribute[];
   highlighted?: boolean;
   dimmed?: boolean;
 }
@@ -74,7 +74,7 @@ export const ErdEntityNode = memo(function ErdEntityNode({ data, selected }: Nod
     );
   }
 
-  const attrs = visibleEntityAttributes(entity, d.notation, d.showAttributes, d.ownAttributesOnly);
+  const attrs = d.visibleAttributes ?? [];
   const radiusClass = d.notation === 'barker' ? 'rounded-xl' : d.notation === 'uml' ? 'rounded-sm' : 'rounded-lg';
   const hasPk = attrs.some(a => a.isPk);
   const hasNonPk = attrs.some(a => !a.isPk);

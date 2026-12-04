@@ -1,8 +1,141 @@
 //! Result-view normalization: derives a uniform UI view model from either a single-table
-//! or multi-table engine result (relations at every normal form, ERD relations, FDs, keys,
-//! MVDs, QA checks, SQL DDL text, and Markdown report text).
+//! or multi-table engine result (relations at every normal form, ERD relations, FDs with
+//! plausibility and confidence assessments, keys, MVDs, QA checks, SQL DDL text, and
+//! Markdown report text).
 
 use serde_json::{json, Value};
+use std::collections::HashMap;
+
+/// Tables with fewer than this many rows trigger small-table FD plausibility warnings.
+pub const SMALL_TABLE_ROWS: usize = 100;
+/// Strict lower bound for "high" FD confidence tier (> 98%).
+pub const HIGH_CONFIDENCE_THRESHOLD: f64 = 0.98;
+/// Strict lower bound for "medium" FD confidence tier (90–98%).
+pub const MEDIUM_CONFIDENCE_THRESHOLD: f64 = 0.90;
+
+/// Classify a functional dependency's confidence into `"high"`, `"medium"`, or `"low"`.
+pub fn confidence_tier(confidence: f64) -> &'static str {
+    if confidence > HIGH_CONFIDENCE_THRESHOLD {
+        "high"
+    } else if confidence > MEDIUM_CONFIDENCE_THRESHOLD {
+        "medium"
+    } else {
+        "low"
+    }
+}
+
+/// Human-readable interpretation for a confidence tier.
+pub fn fd_interpretation(tier: &str) -> &'static str {
+    match tier {
+        "high" => "This dependency is highly reliable and recommended for normalization. It shows a strong deterministic relationship between the left-hand side attributes and the right-hand side attribute.",
+        "medium" => "This dependency has moderate confidence and may be useful for normalization. Consider reviewing the violations to understand data quality issues.",
+        _ => "This dependency has low confidence and should be reviewed carefully. High violation count suggests potential data quality issues or complex relationships.",
+    }
+}
+
+/// Heuristic plausibility warning for FDs that may hold only by coincidence on small or wide tables.
+pub fn spurious_risk_reason(lhs_len: usize, coverage: f64, row_count: Option<usize>) -> Option<String> {
+    if let Some(rc) = row_count {
+        if rc > 0 && rc < SMALL_TABLE_ROWS && lhs_len >= 2 {
+            return Some(format!(
+                "Composite determinant ({lhs_len} columns) on a small table ({rc} rows) may hold by chance."
+            ));
+        }
+    }
+    if (0.85..1.0).contains(&coverage) && lhs_len >= 2 {
+        return Some(format!(
+            "Determinant is {:.0}% unique across rows; verify this reflects a real domain rule rather than coincidental uniqueness.",
+            coverage * 100.0
+        ));
+    }
+    if lhs_len >= 3 && coverage >= 0.75 {
+        return Some(format!(
+            "Wide determinant ({lhs_len} columns) with high group uniqueness ({:.0}%); inspect before relying on it for schema splits.",
+            coverage * 100.0
+        ));
+    }
+    None
+}
+
+/// Annotate every FD with its confidence tier, plausibility risk warning, and interpretation,
+/// and compute summary counts + small-table warning metadata.
+pub fn assess_fds(
+    fds: &[Value],
+    table_rows: Option<&HashMap<String, usize>>,
+    single_table_rows: Option<usize>,
+) -> Value {
+    let mut high = 0usize;
+    let mut medium = 0usize;
+    let mut low = 0usize;
+    let mut small_table_fd_count = 0usize;
+    let mut tables_with_fds: std::collections::HashSet<String> = std::collections::HashSet::new();
+
+    let annotated: Vec<Value> = fds
+        .iter()
+        .map(|fd| {
+            let lhs_len = fd.get("lhs").and_then(Value::as_array).map(|a| a.len()).unwrap_or(1);
+            let confidence = fd.get("confidence").and_then(Value::as_f64).unwrap_or(0.0);
+            let coverage = fd.get("coverage").and_then(Value::as_f64).unwrap_or(0.0);
+            let table_name = fd.get("table").and_then(Value::as_str);
+            if let Some(t) = table_name {
+                tables_with_fds.insert(t.to_string());
+            }
+            let row_count = match table_name {
+                Some(t) => table_rows.and_then(|m| m.get(t).copied()),
+                None => single_table_rows,
+            };
+            if let (Some(_), Some(rc)) = (table_name, row_count) {
+                if rc < SMALL_TABLE_ROWS {
+                    small_table_fd_count += 1;
+                }
+            }
+            let tier = confidence_tier(confidence);
+            match tier {
+                "high" => high += 1,
+                "medium" => medium += 1,
+                _ => low += 1,
+            }
+            let risk = spurious_risk_reason(lhs_len, coverage, row_count);
+            let interp = fd_interpretation(tier);
+
+            if let Some(obj) = fd.as_object() {
+                let mut copy = obj.clone();
+                copy.insert("confidenceTier".into(), json!(tier));
+                copy.insert("spuriousRiskReason".into(), json!(risk));
+                copy.insert("interpretation".into(), json!(interp));
+                Value::Object(copy)
+            } else {
+                fd.clone()
+            }
+        })
+        .collect();
+
+    let mut small_tables: Vec<Value> = Vec::new();
+    if let Some(rows_map) = table_rows {
+        let mut pairs: Vec<(&String, &usize)> = rows_map
+            .iter()
+            .filter(|(name, &rc)| rc < SMALL_TABLE_ROWS && tables_with_fds.contains(*name))
+            .collect();
+        pairs.sort_by(|a, b| a.0.cmp(b.0));
+        for (name, &rc) in pairs {
+            small_tables.push(json!({ "table": name, "rowCount": rc }));
+        }
+    }
+
+    json!({
+        "fds": annotated,
+        "summary": {
+            "smallTableRowsThreshold": SMALL_TABLE_ROWS,
+            "counts": {
+                "high": high,
+                "medium": medium,
+                "low": low,
+            },
+            "smallTables": small_tables,
+            "smallTableFdCount": small_table_fd_count,
+        }
+    })
+}
 
 fn non_empty_array(v: Option<&Value>) -> Option<&Vec<Value>> {
     v.and_then(Value::as_array).filter(|arr| !arr.is_empty())
@@ -227,6 +360,33 @@ pub fn extract_result_views(results: &Value) -> Value {
         .and_then(|f| f.get("content"));
     let report_content = text_from_file_or_fallback(report_found, results.get("reportMarkdown"));
 
+    let table_rows_map: Option<HashMap<String, usize>> = if is_multi_table {
+        let mut m = HashMap::new();
+        for t in &multi_tables {
+            if let (Some(name), Some(rc)) = (
+                t.get("tableName").and_then(Value::as_str),
+                t.get("rowCount").and_then(Value::as_u64),
+            ) {
+                m.insert(name.to_string(), rc as usize);
+            }
+        }
+        Some(m)
+    } else {
+        None
+    };
+    let single_table_rows: Option<usize> = if !is_multi_table {
+        results
+            .get("stats")
+            .and_then(|s| s.get("cleanedRows").or_else(|| s.get("originalRows")))
+            .and_then(Value::as_u64)
+            .map(|n| n as usize)
+    } else {
+        None
+    };
+    let assessed = assess_fds(&fd_data, table_rows_map.as_ref(), single_table_rows);
+    let assessed_fds = assessed.get("fds").cloned().unwrap_or_else(|| json!([]));
+    let fd_summary = assessed.get("summary").cloned().unwrap_or_else(|| json!({}));
+
     json!({
         "isMultiTable": is_multi_table,
         "multiTables": multi_tables,
@@ -242,7 +402,8 @@ pub fn extract_result_views(results: &Value) -> Value {
         "cardinalityAnalysis": cardinality_analysis,
         "losslessCheck": lossless_check,
         "dependencyPreservation": dependency_preservation,
-        "fdData": fd_data,
+        "fdData": assessed_fds,
+        "fdSummary": fd_summary,
         "keyData": key_data,
         "sqlFile": { "content": sql_content },
         "reportFile": { "content": report_content },
@@ -279,5 +440,40 @@ mod tests {
         assert_eq!(views["fdData"][0]["table"], json!("orders"));
         assert_eq!(views["keyData"]["candidateKeys"], json!([["id"]]));
         assert_eq!(views["sqlFile"]["content"], json!("CREATE TABLE orders (id INT);"));
+    }
+
+    #[test]
+    fn assesses_fd_confidence_tiers_and_spurious_risks() {
+        assert_eq!(confidence_tier(1.0), "high");
+        assert_eq!(confidence_tier(0.95), "medium");
+        assert_eq!(confidence_tier(0.80), "low");
+        assert!(spurious_risk_reason(2, 0.5, Some(50))
+            .unwrap()
+            .contains("small table (50 rows)"));
+        assert!(spurious_risk_reason(2, 0.9, Some(500)).unwrap().contains("90% unique"));
+        assert!(spurious_risk_reason(3, 0.8, Some(500))
+            .unwrap()
+            .contains("Wide determinant"));
+        assert!(spurious_risk_reason(1, 0.95, Some(50)).is_none());
+
+        let fds = vec![
+            json!({ "lhs": ["a", "b"], "rhs": "c", "confidence": 1.0, "coverage": 0.5, "table": "small_t" }),
+            json!({ "lhs": ["x"], "rhs": "y", "confidence": 0.85, "coverage": 0.5, "table": "big_t" }),
+        ];
+        let mut rows = HashMap::new();
+        rows.insert("small_t".into(), 42);
+        rows.insert("big_t".into(), 500);
+        let assessed = assess_fds(&fds, Some(&rows), None);
+        assert_eq!(assessed["fds"][0]["confidenceTier"], json!("high"));
+        assert!(assessed["fds"][0]["spuriousRiskReason"]
+            .as_str()
+            .unwrap()
+            .contains("small table"));
+        assert_eq!(assessed["fds"][1]["confidenceTier"], json!("low"));
+        assert!(assessed["fds"][1]["spuriousRiskReason"].is_null());
+        assert_eq!(assessed["summary"]["smallTableRowsThreshold"], json!(SMALL_TABLE_ROWS));
+        assert_eq!(assessed["summary"]["smallTableFdCount"], json!(1));
+        assert_eq!(assessed["summary"]["counts"]["high"], json!(1));
+        assert_eq!(assessed["summary"]["counts"]["low"], json!(1));
     }
 }

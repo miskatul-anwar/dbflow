@@ -199,19 +199,6 @@ export interface DecomposedRelation {
   columnSources?: Record<string, string>;
 }
 
-export const SQL_RESERVED_KEYWORDS = new Set([
-  'ADD', 'ALL', 'ALTER', 'AND', 'AS', 'ASC', 'BETWEEN', 'BY', 'CASE', 'CAST',
-  'CHECK', 'COLUMN', 'CONSTRAINT', 'CREATE', 'CROSS', 'CURRENT_DATE', 'CURRENT_TIME',
-  'CURRENT_TIMESTAMP', 'DATABASE', 'DATE', 'DAY', 'DEFAULT', 'DELETE', 'DESC',
-  'DISTINCT', 'DROP', 'ELSE', 'END', 'EXISTS', 'FOREIGN', 'FROM', 'FULL', 'GRANT',
-  'GROUP', 'HAVING', 'IN', 'INDEX', 'INNER', 'INSERT', 'INTO', 'IS', 'JOIN', 'KEY',
-  'LEFT', 'LIKE', 'LIMIT', 'MONTH', 'NOT', 'NULL', 'OFFSET', 'ON', 'OR', 'ORDER',
-  'OUTER', 'PRIMARY', 'REFERENCES', 'REVOKE', 'RIGHT', 'ROW', 'ROWS', 'SCHEMA',
-  'SELECT', 'SET', 'TABLE', 'THEN', 'TIME', 'TIMESTAMP', 'TO', 'TRIGGER', 'UNION',
-  'UNIQUE', 'UPDATE', 'USER', 'VALUE', 'VALUES', 'VIEW', 'WHEN', 'WHERE', 'WITH',
-  'YEAR'
-]);
-
 export function quoteIdentifier(ident: string, dialect: SQLDialect = 'ansi'): string {
   return engine('ddl.quoteIdentifier', ident ?? '', dialect);
 }
