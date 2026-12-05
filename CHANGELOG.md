@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [10.0.0] - 2026-12-04
 
+### Android rebuild (2026-12-05)
+
+- Fixed the phone and tablet interface: result views were unstyled, tables, buttons and file names overflowed, and
+  tooltips stayed on screen after a tap. Tablets now use their width in portrait and landscape.
+- Settings rules (defaults, limits, presets, engine options) and the ER diagram's "auto" attribute rule moved to Rust.
+
 ### Changed
 
 - **Pure-Rust backend architecture (zero analysis or export logic in TypeScript)**:

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
+  activeSettingsPreset,
   applySettingsPreset,
   loadAppSettings,
   resetAppSettings,
@@ -14,22 +15,26 @@ import { subscribeTheme, themePreference } from '../theme/theme';
 /** Live workspace-agnostic settings hook shared across pipeline, output, ERD, and Settings page. */
 export function useAppSettings() {
   const [settings, setSettings] = useState<AppSettings>(() => loadAppSettings());
+  const [activePreset, setActivePreset] = useState(activeSettingsPreset);
 
   useEffect(() => {
-    const sync = () => setSettings(loadAppSettings());
+    const sync = () => {
+      setSettings(loadAppSettings());
+      setActivePreset(activeSettingsPreset());
+    };
     const unsubSettings = subscribeAppSettings(sync);
     const unsubNaming = subscribeModelNaming(() => {
       const want = modelNamingEnabled() ? 'model' : 'rules';
       const cur = loadAppSettings();
       if (cur.namingMode !== want) {
-        saveAppSettings({ namingMode: want });
+        void saveAppSettings({ namingMode: want });
       }
     });
     const unsubTheme = subscribeTheme(() => {
       const want = themePreference();
       const cur = loadAppSettings();
       if (cur.theme !== want) {
-        saveAppSettings({ theme: want });
+        void saveAppSettings({ theme: want });
       }
     });
     return () => {
@@ -40,16 +45,16 @@ export function useAppSettings() {
   }, []);
 
   const update = useCallback((patch: Partial<AppSettings>) => {
-    setSettings(saveAppSettings(patch));
+    void saveAppSettings(patch);
   }, []);
 
   const applyPreset = useCallback((id: SettingsPresetId) => {
-    setSettings(applySettingsPreset(id));
+    void applySettingsPreset(id);
   }, []);
 
   const reset = useCallback(() => {
-    setSettings(resetAppSettings());
+    void resetAppSettings();
   }, []);
 
-  return { settings, update, applyPreset, reset };
+  return { settings, activePreset, update, applyPreset, reset };
 }

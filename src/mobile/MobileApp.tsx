@@ -4,6 +4,8 @@
  * (Data, Pipeline, Results) behind a bottom bar. Settings hold AI table names, the dark theme and a full reset.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+// Tailwind, the design tokens and the diagram / code styles the shared result views are built with.
+import '../styles/App.css';
 import './mobile.css';
 import { useWorkspaceTabs, type TabStatus } from '../hooks/useWorkspaceTabs';
 import { useModelNaming } from '../hooks/useModelNaming';

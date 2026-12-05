@@ -1,11 +1,17 @@
 // Each analysis setting in Settings changes a real run the way its description says.
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import databaseService from '../services/api/databaseService';
-import { DEFAULT_APP_SETTINGS, settingsToProcessingOptions, type AppSettings } from '../services/appSettings';
+import { DEFAULT_APP_SETTINGS, initAppSettings, settingsToProcessingOptions, type AppSettings } from '../services/appSettings';
 import { validPipeline } from './validPipeline';
 
+beforeAll(async () => {
+  await initAppSettings();
+});
+
 async function run(files: Record<string, string>, patch: Partial<AppSettings>, targets: string[]) {
-  const opts = { ...settingsToProcessingOptions({ ...DEFAULT_APP_SETTINGS, ...patch }), namingMode: 'rules' as const };
+  const opts = { ...(await settingsToProcessingOptions({ ...DEFAULT_APP_SETTINGS, ...patch })),
+    // A budget below the Settings minimum, so a 60-row file reaches it.
+    ...(patch.maxFdCombinations ? { maxFdCombinations: patch.maxFdCombinations } : {}), namingMode: 'rules' as const };
   const input = Object.entries(files).map(([n, c]) => new File([c], n));
   const r = (await databaseService.processFiles(input, validPipeline(targets), undefined, opts)) as any;
   expect(r.success).toBe(true);

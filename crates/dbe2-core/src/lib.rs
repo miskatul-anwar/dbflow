@@ -102,6 +102,7 @@ pub mod relations;
 pub mod reports;
 pub mod result_views;
 pub mod schema;
+pub mod settings;
 pub mod spreadsheet;
 pub mod sql_types;
 pub mod table;

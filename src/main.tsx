@@ -11,7 +11,7 @@ import { Toaster } from './components/ui/sonner';
 import ReactDOM from 'react-dom/client';
 import { wantsMobileUi } from './utils/platform';
 import { hydrateUserSettings } from './services/naming/userNames';
-import { hydrateAppSettings } from './services/appSettings';
+import { initAppSettings, hydrateAppSettings } from './services/appSettings';
 import './styles/theme.css';
 import { initTheme } from './theme/theme';
 import { applyShellInfo } from './services/shellInfo';
@@ -25,7 +25,6 @@ initTheme();
 applyShellInfo();
 // Hydrate persisted Tauri store settings into the synchronous localStorage cache.
 void hydrateUserSettings();
-void hydrateAppSettings();
 
 // Lazy-load both desktop and mobile shells so they evaluate after the engine (and its catalog) is ready.
 const App = lazy(() => import('./App'));
@@ -52,7 +51,11 @@ const render = () =>
 // The desktop and Android apps talk only to the native backend: the WebAssembly engine is never loaded there.
 // The browser build loads it as its stand-in backend.
 const ready = inTauri() ? loadOperationsCatalog() : initEngine();
-ready.then(render, err => {
+const settingsReady = async () => {
+  await initAppSettings();
+  void hydrateAppSettings();
+};
+ready.then(settingsReady).then(render, err => {
   console.error('Failed to start the DBE₂ engine', err);
   render();
 });

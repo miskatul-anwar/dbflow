@@ -599,6 +599,73 @@
   color: #60a5fa;
 }
 
+/* Shared result views, refitted to a narrow screen. */
+.m-journey {
+  margin-top: 12px;
+}
+.m-journey ol span.font-mono {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+/* Three counts side by side instead of three screen-high cards. */
+.m-panel .nf-fd-stats {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.m-panel .nf-fd-stats > * {
+  padding: 10px;
+  overflow-wrap: normal;
+}
+.m-panel .nf-fd-tools,
+.m-panel .nf-fd-tools > *,
+.m-panel .nf-erd-tools,
+.m-panel .nf-erd-search {
+  width: 100%;
+}
+.m-panel .nf-fd-tools > * > button {
+  flex: 1;
+}
+.m-panel .nf-fd-tools input,
+.m-panel .nf-erd-search input {
+  width: 100%;
+}
+.m-panel th {
+  overflow-wrap: normal;
+  letter-spacing: 0;
+}
+.m-panel .nf-erd-tools > button:last-child {
+  flex: 1;
+}
+/* The diagram fits the screen it is on, in either orientation. */
+.m-panel .nf-erd-canvas {
+  height: clamp(320px, 58dvh, 900px);
+}
+
+/* A file's name gets the full width; its type, size and actions sit underneath. */
+.m-panel .nf-file-row {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.m-panel .nf-file-name {
+  flex: 1 1 100%;
+}
+.m-panel .nf-file-meta {
+  flex: 1 1 100%;
+  justify-content: space-between;
+}
+.m-panel .nf-files .p-4 {
+  padding: 12px;
+}
+@media (min-width: 600px) {
+  .m-panel .nf-file-name,
+  .m-panel .nf-file-meta {
+    flex: 0 1 auto;
+  }
+  .m-panel .nf-file-row {
+    flex-wrap: nowrap;
+  }
+}
+
 /* ---- Settings, switches, toast ---------------------------------------------------------------- */
 .m-switch {
   /* A Material 3 switch: a 52 × 32 track inside a 52 × 48 touch target. */
@@ -1043,4 +1110,43 @@
   color: var(--m-ink);
   font: inherit;
   font-size: 14px;
+}
+
+/* ---- Tablets: use the width instead of stretching the phone layout ----------------------------- */
+@media (min-width: 600px) {
+  .m-panel .nf-fd-tools,
+  .m-panel .nf-erd-tools {
+    width: auto;
+  }
+  .m-panel .nf-fd-tools > * {
+    width: 18rem;
+  }
+  .m-panel .nf-erd-search {
+    width: 16rem;
+  }
+  .m-panel .nf-erd-tools > button:last-child {
+    flex: 0 0 auto;
+  }
+  .m-schema {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .m-schema > .m-table {
+    border-top: 0;
+    box-shadow: 0 0 0 0.5px var(--m-line);
+  }
+  /* An odd last table takes the whole row rather than leaving a hole. */
+  .m-schema > .m-table:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
+/* Portrait tablets: the steps of a phase sit two to a row. */
+@media (min-width: 600px) and (max-width: 839px) {
+  .m-pipe-steps section.m-group {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .m-pipe-steps .m-phase-head {
+    grid-column: 1 / -1;
+  }
 }

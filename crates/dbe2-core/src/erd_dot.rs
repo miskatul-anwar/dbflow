@@ -87,6 +87,8 @@ pub struct ErdModel {
     pub junctions: Vec<ErdJunctionLink>,
     pub dangling_references: Vec<String>,
     pub is_standalone: bool,
+    /// Small enough for "auto" to show attributes: at most 12 relations and 80 attributes.
+    pub auto_show_attributes: bool,
 }
 
 /// Build the structured ER diagram model directly from normalized relations, computing weak/junction
@@ -243,6 +245,8 @@ pub fn build_erd_model(relations: &[Relation]) -> ErdModel {
         junctions,
         dangling_references,
         is_standalone,
+        auto_show_attributes: relations.len() <= 12
+            && relations.iter().map(|r| r.attributes.len()).sum::<usize>() <= 80,
     }
 }
 

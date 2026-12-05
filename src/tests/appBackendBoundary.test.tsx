@@ -135,7 +135,7 @@ describe('the app reaches the engine only through the backend', () => {
 
   it('runs a file and shows every result view, including the diagrams and a rename', async () => {
     const { saveAppSettings } = await import('../services/appSettings');
-    saveAppSettings({ erdNotation: 'all' });
+    await saveAppSettings({ erdNotation: 'all' });
     const { pane, palette } = await renderApp();
     await settle();
     for (const op of ['3NF', 'ERD Generator', 'SQL Generator', 'Report Generator']) {

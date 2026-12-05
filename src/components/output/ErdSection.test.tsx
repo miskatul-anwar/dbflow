@@ -59,7 +59,7 @@ describe('ErdSection interactive React renderer', () => {
   });
 
   it('draws only the Settings notation, with no switcher and no Settings toggles on the page', async () => {
-    saveAppSettings({ erdNotation: 'barker' });
+    await saveAppSettings({ erdNotation: 'barker' });
     render(<ErdSection relations={CONNECTED} />);
     await waitFor(() => {
       expect(screen.getByRole('region', { name: /Interactive Barker ER diagram/i })).toBeTruthy();
@@ -71,7 +71,7 @@ describe('ErdSection interactive React renderer', () => {
   });
 
   it('with All notations, switches notations and opens the unified Download menu', async () => {
-    saveAppSettings({ erdNotation: 'all' });
+    await saveAppSettings({ erdNotation: 'all' });
     render(<ErdSection relations={CONNECTED} />);
 
     await waitFor(() => {

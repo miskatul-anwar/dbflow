@@ -44,7 +44,7 @@ export function QualityAssuranceSection({ losslessCheck, dependencyPreservation 
     <div className="space-y-6">
       {losslessCheck && (
         <div className="bg-white rounded-lg border border-gray-200 p-6">
-          <div className="flex items-center gap-3 mb-4">
+          <div className="nf-qa-head flex items-center gap-3 mb-4">
             <div className={`p-2 rounded-lg ${losslessCheck.isLossless ? 'bg-green-100' : 'bg-red-100'}`}>
               {losslessCheck.isLossless ? <Unlock className="w-5 h-5 text-green-600" /> : <Lock className="w-5 h-5 text-red-600" />}
             </div>
@@ -53,7 +53,7 @@ export function QualityAssuranceSection({ losslessCheck, dependencyPreservation 
                 Lossless Join Property
               </h4>
             </div>
-            <div className={`ml-auto px-3 py-1 rounded-full text-sm font-medium ${losslessCheck.isLossless ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
+            <div className={`ml-auto shrink-0 whitespace-nowrap px-3 py-1 rounded-full text-sm font-medium ${losslessCheck.isLossless ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
               {losslessCheck.isLossless ? 'LOSSLESS' : 'LOSSY'}
             </div>
           </div>
@@ -82,7 +82,7 @@ export function QualityAssuranceSection({ losslessCheck, dependencyPreservation 
 
       {dependencyPreservation && (
         <div className="bg-white rounded-lg border border-gray-200 p-6">
-          <div className="flex items-center gap-3 mb-4">
+          <div className="nf-qa-head flex items-center gap-3 mb-4">
             <div className={`p-2 rounded-lg ${dependencyPreservation.isPreserved ? 'bg-green-100' : 'bg-red-100'}`}>
               <Zap className={`w-5 h-5 ${dependencyPreservation.isPreserved ? 'text-green-600' : 'text-red-600'}`} />
             </div>
@@ -91,7 +91,7 @@ export function QualityAssuranceSection({ losslessCheck, dependencyPreservation 
                 Dependency Preservation
               </h4>
             </div>
-            <div className={`ml-auto px-3 py-1 rounded-full text-sm font-medium ${dependencyPreservation.isPreserved ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
+            <div className={`ml-auto shrink-0 whitespace-nowrap px-3 py-1 rounded-full text-sm font-medium ${dependencyPreservation.isPreserved ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
               {dependencyPreservation.isPreserved ? 'PRESERVED' : 'NOT PRESERVED'}
             </div>
           </div>

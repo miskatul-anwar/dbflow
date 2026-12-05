@@ -135,12 +135,12 @@ function ResultsContent({ results, onMerge, v }: Omit<ResultsScreenProps, "onGoD
           <>
             <InputChecksSection checks={results.inputChecks} onMerge={onMerge} />
             {!v.isMultiTable && (
-              <div className="m-group m-section" style={{ marginTop: 12 }}>
+              <div className="m-panel m-journey">
                 <NormalizationJourney levels={levels} />
               </div>
             )}
             <div className="m-label">New schema</div>
-            <div className="m-group">
+            <div className="m-group m-schema">
               {finalRelations.map((r: any, i: number) => {
                 const pk = new Set<string>(r.primaryKey ?? []);
                 const fk = new Set<string>((r.foreignKeys ?? []).flatMap((f: any) => f.attributes ?? []));

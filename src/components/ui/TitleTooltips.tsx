@@ -64,6 +64,8 @@ export function TitleTooltips() {
     };
 
     const onOver = (e: Event) => {
+      // A finger has no hover: a tooltip it raised would stay on screen after the tap.
+      if ((e as PointerEvent).pointerType === 'touch') return;
       const el = titled(e.target);
       if (el) show(el);
     };

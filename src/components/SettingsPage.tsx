@@ -27,7 +27,6 @@ import { Switch } from '@/components/ui/switch';
 import { useAppSettings } from '../hooks/useAppSettings';
 import {
   exportSettingsJson,
-  matchingPreset,
   parseSettingsJson,
   SETTINGS_PRESETS,
   type AppSettings,
@@ -131,7 +130,7 @@ interface Props {
 }
 
 export default function SettingsPage({ onBack }: Props) {
-  const { settings, update, applyPreset, reset } = useAppSettings();
+  const { settings, activePreset, update, applyPreset, reset } = useAppSettings();
   const [activeCategory, setActiveCategory] = useState<CategoryId>('appearance');
   const [search, setSearch] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -163,8 +162,6 @@ export default function SettingsPage({ onBack }: Props) {
     });
   }, [search]);
 
-  const activePreset = matchingPreset(settings);
-
   const shownCategories = search.trim()
     ? matchingCategories
     : CATEGORIES.filter(c => c.id === activeCategory);
@@ -188,7 +185,7 @@ export default function SettingsPage({ onBack }: Props) {
     if (!file) return;
     try {
       const text = await file.text();
-      update(parseSettingsJson(text, settings));
+      update(await parseSettingsJson(text, settings));
       toast('info', `Imported settings from ${file.name}`);
     } catch {
       toast('error', 'Could not read settings JSON file');

@@ -38,7 +38,3 @@ export function isWeak(r: ChenRelation): boolean {
 export function buildChenDot(relations: ChenRelation[], { attributes = true, tree = false }: ChenOptions = {}): Promise<string> {
   return call<string>('erd.chenDot', relations.map(wire), { attributes, tree });
 }
-
-export function attributeCount(relations: ChenRelation[]): number {
-  return relations.reduce((n, r) => n + r.attributes.length, 0);
-}

@@ -20,14 +20,14 @@ beforeEach(() => {
 
 describe('run options', () => {
   it('keeps the Settings SQL dialect when the canvas names none', async () => {
-    saveAppSettings({ sqlDialect: 'mysql' });
+    await saveAppSettings({ sqlDialect: 'mysql' });
     const { result } = renderHook(() => useNormalization());
     await act(() => result.current.processFiles([], ['Data Loader'], { sqlDialect: undefined }));
     expect(sent[0].sqlDialect).toBe('mysql');
   });
 
   it('a dialect named on the canvas wins over Settings', async () => {
-    saveAppSettings({ sqlDialect: 'mysql' });
+    await saveAppSettings({ sqlDialect: 'mysql' });
     const { result } = renderHook(() => useNormalization());
     await act(() => result.current.processFiles([], ['Data Loader'], { sqlDialect: 'postgresql' }));
     expect(sent[0].sqlDialect).toBe('postgresql');

@@ -62,6 +62,8 @@ export interface ErdModel {
   junctions: ErdJunctionLink[];
   danglingReferences: string[];
   isStandalone: boolean;
+  /** The engine's answer for the "auto" attribute setting. */
+  autoShowAttributes: boolean;
 }
 
 export type CrowMarker = 'one-exact' | 'one-optional' | 'many-mandatory' | 'many-optional';
@@ -82,7 +84,7 @@ const wireRelation = (r: BoxRelation) => ({
 /** Ask the Rust engine for the structured ER model (entities, weak/junction flags, optionality, participation). */
 export async function buildErdModel(relations: BoxRelation[]): Promise<ErdModel> {
   if (!relations || relations.length === 0) {
-    return { entities: [], relationships: [], junctions: [], danglingReferences: [], isStandalone: true };
+    return { entities: [], relationships: [], junctions: [], danglingReferences: [], isStandalone: true, autoShowAttributes: true };
   }
   return call<ErdModel>('erd.model', relations.map(wireRelation));
 }

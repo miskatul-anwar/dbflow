@@ -69,7 +69,7 @@ export const useNormalization = (): UseNormalizationReturn => {
     setProgress({ phase: 'PREP', operation: 'csv-loader', progress: 0, message: `Starting multi-CSV pipeline for ${files.length} files...` });
 
     try {
-      const appOpts = settingsToProcessingOptions(loadAppSettings());
+      const appOpts = await settingsToProcessingOptions(loadAppSettings());
       const useModel = appOpts.namingMode ? appOpts.namingMode === 'model' : modelNamingEnabled();
       const run = runEngine(files, operations, reportProgress, {
         ...appOpts,

@@ -167,7 +167,7 @@ export function FunctionalDependenciesSection({
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+      <div className="nf-fd-stats grid grid-cols-1 gap-3 md:grid-cols-3">
         <StatCard label="High confidence (>98%)" value={summary?.counts.high ?? 0} tone="good" />
         <StatCard label="Medium confidence (90-98%)" value={summary?.counts.medium ?? 0} tone="watch" />
         <StatCard label="Low confidence (<90%)" value={summary?.counts.low ?? 0} tone="bad" />
@@ -200,7 +200,7 @@ export function FunctionalDependenciesSection({
               {filtered.length === rows.length ? rows.length : `${filtered.length} of ${rows.length}`}
             </span>
           </h3>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="nf-fd-tools flex flex-wrap items-center gap-2">
             <div className="flex rounded-lg border border-gray-200 bg-white p-0.5" role="group" aria-label="Filter by confidence">
               {(['all', 'high', 'medium', 'low'] as const).map(q => (
                 <button

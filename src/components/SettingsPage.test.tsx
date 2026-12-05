@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import SettingsPage from './SettingsPage';
 import { WorkspaceTabBar } from './workflow/WorkspaceTabBar';
-import { _resetSettingsCacheForTests, loadAppSettings } from '../services/appSettings';
+import { _resetSettingsCacheForTests, initAppSettings, loadAppSettings } from '../services/appSettings';
 
-beforeEach(() => {
+beforeEach(async () => {
   localStorage.clear();
   _resetSettingsCacheForTests();
+  await initAppSettings();
 });
 
 afterEach(() => {
@@ -15,7 +16,7 @@ afterEach(() => {
 });
 
 describe('Workspace-agnostic Settings page and top-right gear button', () => {
-  it('renders the top-right Settings gear button in WorkspaceTabBar and invokes onOpenSettings', () => {
+  it('renders the top-right Settings gear button in WorkspaceTabBar and invokes onOpenSettings', async () => {
     const onOpenSettings = vi.fn();
     render(
       <WorkspaceTabBar
@@ -37,7 +38,7 @@ describe('Workspace-agnostic Settings page and top-right gear button', () => {
     expect(onOpenSettings).toHaveBeenCalledTimes(1);
   });
 
-  it('switches categories, filters via search, applies presets, and returns via Back', () => {
+  it('switches categories, filters via search, applies presets, and returns via Back', async () => {
     const onBack = vi.fn();
     render(<SettingsPage onBack={onBack} />);
 
@@ -45,7 +46,7 @@ describe('Workspace-agnostic Settings page and top-right gear button', () => {
 
     // Apply Researcher preset
     fireEvent.click(screen.getByRole('button', { name: 'Researcher' }));
-    expect(loadAppSettings().deterministicFdBudget).toBe(true);
+    await waitFor(() => expect(loadAppSettings().deterministicFdBudget).toBe(true));
     expect(loadAppSettings().fdSampleSize).toBe(0);
 
     // Search for SQL dialect setting
@@ -64,17 +65,18 @@ describe('Workspace-agnostic Settings page and top-right gear button', () => {
     expect(onBack).toHaveBeenCalledTimes(1);
   });
 
-  it('shows the active preset again after leaving and coming back', () => {
+  it('shows the active preset again after leaving and coming back', async () => {
     const { unmount } = render(<SettingsPage onBack={() => {}} />);
     expect(screen.getByRole('button', { name: 'Balanced' }).getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(screen.getByRole('button', { name: 'Student' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Student' }).getAttribute('aria-pressed')).toBe('true'));
     unmount();
     render(<SettingsPage onBack={() => {}} />);
     expect(screen.getByRole('button', { name: 'Student' }).getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByRole('button', { name: 'Balanced' }).getAttribute('aria-pressed')).toBe('false');
   });
 
-  it('finds a section by any of the words searched', () => {
+  it('finds a section by any of the words searched', async () => {
     render(<SettingsPage onBack={() => {}} />);
     const search = screen.getByRole('searchbox', { name: /Search settings/i });
     fireEvent.change(search, { target: { value: 'dark mode' } });

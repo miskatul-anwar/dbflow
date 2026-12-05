@@ -9,7 +9,7 @@ use crate::normalization as nf;
 use crate::schema::{self, BuiltSchema, Junction, TableSchemaInput, Unplaced};
 use crate::table::{Cell, Table};
 use crate::types::{CrossLink, Fd, Relation};
-use crate::{csv, data_processor as dp, data_utils as du, erd_dot, js, keys, legacy, relations, sql_types};
+use crate::{csv, data_processor as dp, data_utils as du, erd_dot, js, keys, legacy, relations, settings, sql_types};
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -722,6 +722,10 @@ pub fn call(method: &str, args: Value) -> Result<Value, String> {
                 .collect::<Vec<_>>())
         }
         // ---- ERD (Structured Model, Layout, Multi-Format Exporters & DOT) ---------
+        "settings.catalog" => Ok(settings::catalog()),
+        "settings.state" => Ok(settings::state(&a.raw(0), &a.raw(1))),
+        "settings.applyPreset" => Ok(settings::apply_preset(&a.str(0), &a.raw(1), &a.raw(2))),
+        "settings.import" => settings::import(&a.str(0), &a.raw(1), &a.raw(2)),
         "erd.model" => to(erd_dot::build_erd_model(&a.rels(0))),
         "erd.layout" => {
             let model: erd_dot::ErdModel = a.get(0)?;

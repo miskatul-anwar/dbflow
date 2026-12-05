@@ -107,12 +107,12 @@ export function GeneratedFilesSection({ outputFiles }: GeneratedFilesSectionProp
           ))}
         </div>
 
-        <div className="space-y-3">
+        <div className="nf-files space-y-3">
           {filteredFiles.map((file, index) => (
             <div key={index} className="border border-gray-200 rounded-lg overflow-hidden">
               <div className="p-4 hover:bg-gray-50">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-3">
+                <div className="nf-file-row flex items-center justify-between">
+                  <div className="nf-file-name flex items-center gap-3">
                     <div className="p-2 bg-gray-100 rounded-lg">
                       {getFileIcon(file.type)}
                     </div>
@@ -121,7 +121,7 @@ export function GeneratedFilesSection({ outputFiles }: GeneratedFilesSectionProp
                       <p className="text-sm text-gray-500">{(file as any).description || file.category}</p>
                     </div>
                   </div>
-                  <div className="flex items-center gap-3">
+                  <div className="nf-file-meta flex items-center gap-3">
                     <div className="shrink-0 whitespace-nowrap text-right text-sm text-gray-500">
                       <div>{file.type.toUpperCase()}</div>
                       <div>{formatFileSize(typeof file.content === 'string' ? file.content.length : 100)}</div>

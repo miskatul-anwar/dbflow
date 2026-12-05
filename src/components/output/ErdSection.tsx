@@ -45,7 +45,7 @@ import { useTheme } from '../../theme/theme';
 import { useAppSettings } from '../../hooks/useAppSettings';
 import { useCopy } from '../../hooks/useCopy';
 import { saveFileInBackground } from '../../utils/saveFile';
-import { attributeCount, buildChenDot } from '../../services/erd/chenErd';
+import { buildChenDot } from '../../services/erd/chenErd';
 import { buildBarkerDot, buildCrowDot, buildUmlDot, type BoxRelation } from '../../services/erd/boxNotations';
 import {
   buildErdModel,
@@ -179,12 +179,12 @@ function ErdCanvasInner({ relations }: Props) {
   const [pickedNotation, setNotation] = useState<ErdNotation>('crow');
   const notation: ErdNotation = settings.erdNotation === 'all' ? pickedNotation : settings.erdNotation;
   const direction: ErdDirection = settings.erdDirection;
-  const showAttributes =
-    settings.erdShowAttributes === 'always' ||
-    (settings.erdShowAttributes === 'auto' && relations.length <= 12 && attributeCount(relations) <= 80);
   const showMinimap = settings.showMinimap;
   const [searchQuery, setSearchQuery] = useState('');
   const [model, setModel] = useState<ErdModel | null>(null);
+  const showAttributes =
+    settings.erdShowAttributes === 'always' ||
+    (settings.erdShowAttributes === 'auto' && (model?.autoShowAttributes ?? false));
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [exporting, setExporting] = useState(false);
@@ -537,9 +537,9 @@ function ErdCanvasInner({ relations }: Props) {
         )}
 
         {/* Interactive Controls + Unified Download Menu */}
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="nf-erd-tools flex flex-wrap items-center gap-2">
           {model && model.entities.length > 1 && (
-            <div className="relative flex items-center">
+            <div className="nf-erd-search relative flex items-center">
               <Search className="pointer-events-none absolute left-2.5 size-3.5 text-gray-500" aria-hidden />
               <Input
                 type="search"
@@ -682,7 +682,7 @@ function ErdCanvasInner({ relations }: Props) {
             <p className="text-xs text-gray-600">Run normalization or load a table with columns to generate an ER diagram.</p>
           </div>
         ) : (
-          <div className="flex h-[600px] w-full">
+          <div className="nf-erd-canvas flex h-[600px] w-full">
             <div
               className="nf-diagram relative min-w-0 flex-1"
               role="region"
