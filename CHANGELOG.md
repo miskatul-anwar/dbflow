@@ -5,13 +5,20 @@ All notable changes to DB2E are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [10.0.1] - 2026-12-05
+
+### Fixed
+
+- Phone and tablet interface: result views were unstyled, tables, buttons and file names overflowed, and tooltips
+  stayed on screen after a tap. Tablets now use their width in portrait and landscape.
+
+### Changed
+
+- Settings rules (defaults, limits, presets, engine options) and the ER diagram's "auto" attribute rule moved from
+  TypeScript to Rust.
+- Added an Android-only release workflow for rebuilding the APK of a published version.
+
 ## [10.0.0] - 2026-12-04
-
-### Android rebuild (2026-12-05)
-
-- Fixed the phone and tablet interface: result views were unstyled, tables, buttons and file names overflowed, and
-  tooltips stayed on screen after a tap. Tablets now use their width in portrait and landscape.
-- Settings rules (defaults, limits, presets, engine options) and the ER diagram's "auto" attribute rule moved to Rust.
 
 ### Changed
 
